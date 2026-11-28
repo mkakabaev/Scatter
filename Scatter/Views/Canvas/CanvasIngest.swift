@@ -44,12 +44,24 @@ extension CanvasView {
     }
 
     /// AppKit canvas drop: `location` is in the empty-canvas view (flipped).
+    /// URL drops from a non-default browser pre-set Always Open in that browser (frontmost heuristic).
     func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) {
         let dropPoint = CGPoint(
             x: max(0, location.x - itemWidth / 2),
             y: max(0, location.y - itemHeight / 2)
         )
-        ingestPasteboard(contents, proposing: dropPoint)
+        var items = contents.items.compactMap {
+            LauncherItemFactory.makeItem(from: $0.url, at: dropPoint, title: $0.title)
+        }
+        if let browser = BrowserLocator.nonDefaultFrontmostBrowser {
+            let bundleID = Bundle(url: browser.url)?.bundleIdentifier
+            let bookmark = MinimalBookmark.data(for: browser.url)
+            for i in items.indices where items[i].kind == .url {
+                items[i].openWithBundleIdentifier = bundleID
+                items[i].openWithBookmarkData = bookmark
+            }
+        }
+        commitIngest(items)
     }
 
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;

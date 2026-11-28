@@ -31,11 +31,13 @@ enum IconProvider {
         scaled(NSWorkspace.shared.icon(forFile: url.path), to: size)
     }
 
-    /// Small Open With badge. `nil` when none, apps (never Open With), or workspace tiles that already use Cursor’s icon.
+    /// Small Open With badge. `nil` when none, apps (never Open With), or `.code-workspace` with Open With = Cursor (main icon is already Cursor).
     static func openWithBadgeIcon(for item: LauncherItem, size: CGFloat) -> NSImage? {
         guard item.supportsOpenWith else { return nil }
-        if ItemURLResolver.isCodeWorkspace(item) { return nil }
         guard let resolved = OpenWithResolver.resolve(for: item) else {
+            return nil
+        }
+        if ItemURLResolver.isCodeWorkspace(item), CursorLocator.matchesApplication(at: resolved.url) {
             return nil
         }
         return icon(forApplicationAt: resolved.url, size: size)

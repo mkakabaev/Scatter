@@ -4,12 +4,12 @@ Yet another launch pad for macOS.
 
 I open a lot of folders-as-projects in Cursor and didn’t want to spend time making `.code-workspace` files for each one. Drop the folder once, open it in Cursor forever — that’s why this exists.
 
-It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away.
+It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, and Quit.
 
 Inspired by [Overflow 3](https://stuntsoftware.com/overflow/) from Stunt Software.
 
 <p align="center">
-  <img src="docs/screenshot_1.png" alt="Scatter main window" width="800">
+  <img src="docs/screenshot_1.webp" alt="Scatter main window" width="800">
 </p>
 
 ## Usage
@@ -18,13 +18,24 @@ Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, pa
 
 - Apps open as usual
 - Files and folders open with the system default — or an app you choose
-- Web links keep their favicon and open in your default browser — or one you pick via **Open With**
+- Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**)
 
-Type to search across every collection. Drag tiles to rearrange. Right-click the menu bar icon for quick access.
+Type to search across every collection. Drag tiles to rearrange.
 
 <p align="center">
-  <img src="docs/screenshot_2.png" alt="Scatter type-to-search" width="800">
+  <img src="docs/screenshot_2.webp" alt="Scatter type-to-search" width="800">
 </p>
+
+### Collections
+
+Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, or step with **⌘↑** / **⌘↓**. Drag a tile onto another collection to move it.
+
+### Opening items
+
+- **Click** — open (hides the window on success)
+- **⌥-click** — open and keep the window open
+- **⌘-click** — Reveal in Finder (apps, files, folders)
+- **⇧-click** — enter select mode for that item (when the collection has more than one)
 
 ## Special options
 
