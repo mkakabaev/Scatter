@@ -7,8 +7,8 @@ Do not treat as end-user documentation.
 
 | Key | Value |
 |-----|-------|
-| Product name | Scatter (`AppIdentity.displayName`) |
-| Bundle ID | `com.kakabaev.scatter` |
+| Product name | `AppIdentity.displayName` from `CFBundleName`: **Scatter Dev** in Xcode, **Scatter** from `scripts/install.sh` |
+| Bundle ID | Xcode (Debug, Release, and Profile — Profile builds the Release config): `com.kakabaev.scatter.dev`. Installed app: `com.kakabaev.scatter` |
 | Platform | macOS 14+ only |
 | UI paradigm | Menu-bar / agent app (`LSUIElement=true`), no Dock icon |
 | Inspired by | Stunt Software Overflow 3 (`com.stuntsoftware.Overflow3`) |
@@ -50,7 +50,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey install)
 | Path | Role |
 |------|------|
 | `Scatter/App/AppMain.swift` | `@main` App + AppDelegate adaptor |
-| `Scatter/App/AppIdentity.swift` | Display name + Application Support folder name |
+| `Scatter/App/AppIdentity.swift` | Display name, dev-vs-installed identity, menu-bar symbol, Application Support folder name |
 | `Scatter/App/AppDelegate.swift` | Status item, windows, visibility bridge, quick-access menu |
 | `Scatter/Models/LauncherItem.swift` | `ItemKind`, `LauncherItem`, `CodablePoint`, `BackgroundSwatch`, Open With predicates |
 | `Scatter/Models/ColorHex.swift` | `ColorHex` (canonical sRGB `#RRGGBB` / `#AARRGGBB`) + `NSColor` parse / format / luminance; parse uses `srgbRed:` so eyedropper / ColorPicker round-trips match |
@@ -100,6 +100,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey install)
 | `Scatter/Views/FieldEditorStyle.swift` | Clear field-editor chrome + `SearchNSTextField` (shared with AppDelegate) |
 | `Scatter/Views/WindowBackgroundDragView.swift` | Empty-area window drag, AppKit drops, empty-canvas + item context menus |
 | `Scatter/Views/KeyMonitor.swift` | `NSEvent` local monitor bridge |
+| `Scatter/Views/CollectionWheelMonitor.swift` | Wheel → prev/next collection (physical direction, cooldown) |
 | `Scatter/Views/SettingsView.swift` | Settings UI |
 | `Scatter/Resources/Info.plist` | Bundle metadata (`LSUIElement`, ATS, etc.) |
 | `Scatter/Resources/Scatter.entitlements` | Sandbox off |
@@ -113,7 +114,7 @@ Sandbox: **off** (`Scatter.entitlements`) for personal Finder/bookmarks friction
 
 ## Persistence
 
-- Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`)
+- Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`). Dev (`com.kakabaev.scatter.dev`) and the installed app share this library — quit one before launching the other.
 - Favicons: `~/Library/Application Support/Scatter/icons/<itemID>.png` (not inline in JSON)
 - Format: Codable `AppState` JSON
 - Debounced save (~200ms) via `StatePersister.scheduleSave` (cancelled debounce must **not** write — `Task.sleep` cancel returns without `persistImmediately`; provider re-reads current `AppStore.state` at fire time and returns `nil` to skip if the store is gone — never fall back to a per-mutate snapshot); flush pending write on quit (`AppStore.flushPendingSave` → `StatePersister.flush` from `applicationWillTerminate`)
@@ -218,6 +219,7 @@ Default click / Return / primary context action:
 | Shift-click | Enter **select mode** seeded with that item (only when collection has **>1** items). ⌘ still wins if both held. Single-item collection → Open |
 | Escape | Single path `AppStore.handleMainWindowCancel` (KeyMonitor + `LauncherWindow.cancelOperation` / Esc). Eyedropper active → no-op (loupe owns Esc). Open-failure / ingest-failure / save-failure / Open With Cursor dialog / item Rename / collection New·Rename alerts (`isPresentingCollectionAlert`) → no-op. Palette open → close. Select mode → exit. Search session → `clearSearch()` only (window stays; suppress a follow-up `cancelOperation` hide from field-editor teardown); else hide (silent) |
 | ⌘↑ / ⌘↓ | Prev/next collection (not searching); wraps. Works in select mode |
+| Wheel | Prev/next collection, same gates as ⌘↑ / ⌘↓ (not searching; not eyedropper, blocking alerts, alert text fields, or background palette; works in select mode); wraps via `selectAdjacentCollection`. **Physical wheel down → next, physical wheel up → previous.** `isDirectionInvertedFromDevice` undoes Natural Scrolling, so System Settings scroll direction does not change this. One collection per fire: ~400ms cooldown (`CollectionWheelMonitor.stepCooldown`) drops acceleration and pixel-smoothing; `momentumPhase` never steps. Event is swallowed, so the sidebar list does not also wheel-scroll. Search overlay still scrolls (switching is off while searching). |
 | ⌘1–9 | Jump to collection N (not searching). Works in select mode |
 | ⌘, | Open Settings |
 | ⌘V | Paste Finder paths, VS Code/Cursor `code/file-list`, or http(s) onto current collection (same ingest as drop). Pointer over canvas → tile-centered `placeReplacing`; else next free cell(s). Empty usable clipboard → `NSSound.beep()`. While searching, ⌘V goes to the search field (query paste), not canvas ingest. Suppressed while alert TextFields editing |
@@ -238,7 +240,7 @@ Default click / Return / primary context action:
 
 ### Login item
 
-`SMAppService` is touched **only** when the user toggles “Launch at login” in Settings — never on cold launch. On register/unregister failure, revert `settings.launchAtLogin` to the previous value (do not leave the preference desynced). When Settings appears, **read** `SMAppService` status and mirror it into `launchAtLogin` if the preference drifted (still no register/unregister).
+`SMAppService` is touched when the user toggles “Launch at login” in Settings, and when the process is launched with `--register-login-item` (`scripts/install.sh`). A normal cold launch does not register or unregister. `--register-login-item` calls `LoginItemManager.registerIfNeeded()`: no-op when status is `.enabled` or `.requiresApproval`; otherwise `register()`. Then mirror `launchAtLogin` to `isEnabled` (approval-pending stays false until Login Items allows it). On Settings-toggle failure, revert `settings.launchAtLogin` to the previous value. When Settings appears, **read** `SMAppService` status and mirror it into `launchAtLogin` if the preference drifted (still no register/unregister).
 
 ### Layout
 
@@ -280,21 +282,29 @@ Default click / Return / primary context action:
 
 ### Menu bar
 
-- Status item: SF Symbol `square.grid.2x2` (template)
+- Status item: SF Symbol, template. Installed app (`com.kakabaev.scatter`): `square.grid.2x2`. Dev (`AppIdentity.isDevelopmentBuild`, `com.kakabaev.scatter.dev`): `square.grid.2x2.fill`.
 - Left click / hotkey: show if hidden; hide if front; raise (no re-center) if visible but inactive
 - Right click: Quick Access (collections by `sortIndex`; items within each **A–Z**), Settings… (⌘,), **Show Scatter**, Quit — text-only. Empty collections → disabled **Empty**. Quick Access opens use `keepWindowOpen: true`. At launch set `NSMenuEnableActionImages` = `false` (macOS 26+ SF Symbol injection).
 - Default hotkey: ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`)
 
 ## Build / run
 
+Xcode Debug, Release, and Profile use the dev identity (`com.kakabaev.scatter.dev`, product name `Scatter Dev`). Profile uses the Release configuration. `scripts/install.sh` builds the `Install` configuration (release optimization, `com.kakabaev.scatter` / `Scatter`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line — that rename applies to every target, including the KeyboardShortcuts resource bundle.
+
 ```bash
 cd /Users/murad/Work/Scatter
 xcodegen generate
 xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
-open "build/Build/Products/Debug/Scatter.app"
+open "build/Build/Products/Debug/Scatter Dev.app"
 ```
 
-Signing: ad-hoc (`CODE_SIGN_IDENTITY=-`) for local personal use.
+Daily app (quits `com.kakabaev.scatter` if it is running, installs `~/bin/Scatter.app`, `lsregister`, login item via `--register-login-item` when ServiceManagement has no record, then launches):
+
+```bash
+scripts/install.sh
+```
+
+Signing: automatic Apple Development for team `SCLWX5B849` (local development certificate, not Developer ID). Debug, Release, and Profile use `com.kakabaev.scatter.dev`. `Install` / `scripts/install.sh` uses `com.kakabaev.scatter` and passes `-allowProvisioningUpdates`. A Mac build of this app signs with that certificate and does **not** create a provisioning profile, so it does not register either bundle id. An iOS run does create one, which is why `com.chatlab.chatScrollLab` was registered. Sandbox stays off.
 
 ## Extension hooks (future agents)
 
@@ -314,6 +324,7 @@ When changing behavior:
 - Windows are AppKit-owned (`AppDelegate`); main is nonactivating `NSPanel`, Settings is `NSWindow`. SwiftUI `Settings` scene is an `EmptyView` stub for `@main` only — never present it. `CommandGroup(replacing: .appSettings)` routes Settings… / ⌘, to the AppKit window; `applicationShouldOpenUntitledFile` returns `false` so launch/reopen does not open the stub.
 - Window visibility / Settings reopen: `AppDelegate` Combine sinks on `$isMainWindowVisible` (show/hide on transitions) and `$settingsRequestID` (`dropFirst` + increments → show Settings). No polling.
 - Key handling via `KeyMonitor` (`NSEvent` local monitor) inside `MainWindowView`. Handler runs only when the key window is `LauncherWindow` (not while Settings or another window is key). Also suppressed while open-failure / ingest-failure / save-failure alerts, Finder-drop Open With choice (`isPresentingItemOpenChoice`), item Rename (`isPresentingItemRename`), or New/Rename Collection alerts (`isPresentingCollectionAlert`). `LauncherWindow` Esc / `cancelOperation` share the same `handleMainWindowCancel` gates.
+- Collection wheel: `CollectionWheelMonitor` on the same view. Enabled only when `MainWindowView.canSwitchCollectionByWheel` (launcher key, event window is `LauncherWindow`, same blocks as ⌘↑ / ⌘↓). Physical down/up comes from `scrollingDeltaY` (line deltas scaled by ~16pt) after undoing `isDirectionInvertedFromDevice`. Partial travel accumulates until ~8pt, then one `selectAdjacentCollection` step; further events inside ~400ms are swallowed and the momentum phase never steps.
 - Collection delete rewrites `sortIndex` from **sorted** remaining order (same as `moveCollection`), not raw array index.
 - Pasteboard: when file URLs **or** `code/file-list` paths are present but none exist on disk, ingest returns empty (beep) — do not fall through to http(s)/text. Generic `NSURL` / `.fileURL` fallbacks also drop missing file paths (keep non-file URLs); if that branch offered only missing files, return empty.
 - AppKit context menus: `MenuItem.isBold` → bold title (URL Open With selection); `MenuItem.isOn` → checkbox (Time Zone toggle). Item accent highlight clears when `popUpContextMenu` returns (not via global menu tracking notifications).

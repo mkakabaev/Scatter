@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(false, forKey: "NSMenuEnableActionImages")
 
         store = AppStore()
+        registerLoginItemIfRequested()
         HotkeyManager.toggleHandler = { [weak self] in
             self?.toggleOrRaiseMainWindow()
         }
@@ -29,6 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         setupMainWindow()
         observeStore()
+    }
+
+    /// `scripts/install.sh` passes this so the installed app becomes a login item when it is not one yet.
+    /// Cold launch without the flag does not touch `SMAppService`.
+    private func registerLoginItemIfRequested() {
+        guard CommandLine.arguments.contains("--register-login-item") else { return }
+        guard LoginItemManager.registerIfNeeded() else { return }
+        let systemOn = LoginItemManager.isEnabled
+        if store.state.settings.launchAtLogin != systemOn {
+            store.updateSettings { $0.launchAtLogin = systemOn }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -102,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: AppIdentity.displayName)
+            button.image = NSImage(systemSymbolName: AppIdentity.statusItemSymbolName, accessibilityDescription: AppIdentity.displayName)
             button.image?.isTemplate = true
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])

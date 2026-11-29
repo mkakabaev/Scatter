@@ -28,7 +28,7 @@ Type to search across every collection. Drag tiles to rearrange.
 
 ### Collections
 
-Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, or step with **⌘↑** / **⌘↓**. Drag a tile onto another collection to move it.
+Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). Drag a tile onto another collection to move it.
 
 ### Opening items
 
@@ -57,10 +57,14 @@ Useful when you want one app to behave as if it’s in another city without chan
 
 ## Build
 
+Xcode builds Scatter Dev (`com.kakabaev.scatter.dev`). The daily app is a separate identity installed by `scripts/install.sh`.
+
 ```bash
 xcodegen generate
 xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
-open "build/Build/Products/Debug/Scatter.app"
+open "build/Build/Products/Debug/Scatter Dev.app"
+
+scripts/install.sh   # ~/bin/Scatter.app, bundle id com.kakabaev.scatter
 ```
 
 ## License

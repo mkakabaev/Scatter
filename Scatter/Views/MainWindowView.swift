@@ -70,6 +70,12 @@ struct MainWindowView: View {
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 640, minHeight: 400)
         .background(KeyMonitor(handler: handleKey))
+        .background(
+            CollectionWheelMonitor(
+                isEnabled: canSwitchCollectionByWheel,
+                onStep: { store.selectAdjacentCollection(delta: $0) }
+            )
+        )
         .alert(
             store.openFailure.map { "Couldn’t Open \($0.itemName)" } ?? "Couldn’t Open Item",
             isPresented: Binding(
@@ -148,6 +154,26 @@ struct MainWindowView: View {
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {
         let stored = sidebarWidthOverride ?? store.state.settings.sidebarWidth
         return CGFloat(SidebarLayout.clamped(stored, containerWidth: Double(containerWidth)))
+    }
+
+    /// Same gates as ⌘↑ / ⌘↓: launcher is key, not searching, and no alert / palette / text field owns the window.
+    private func canSwitchCollectionByWheel(_ event: NSEvent) -> Bool {
+        guard store.isMainWindowVisible else { return false }
+        guard Self.isLauncherKeyWindow() else { return false }
+        guard event.window is LauncherWindow else { return false }
+        if store.isSamplingItemBackground { return false }
+        if store.openFailure != nil
+            || store.ingestFailureMessage != nil
+            || store.saveFailureMessage != nil
+            || store.isPresentingItemOpenChoice
+            || store.isPresentingItemRename
+            || store.isPresentingCollectionAlert {
+            return false
+        }
+        if store.isSearching { return false }
+        if Self.isEditingText() { return false }
+        if store.backgroundPickerItemID != nil { return false }
+        return true
     }
 
     private func handleKey(_ event: NSEvent) -> NSEvent? {
