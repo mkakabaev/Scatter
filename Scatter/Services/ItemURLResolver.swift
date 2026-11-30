@@ -41,6 +41,9 @@ enum ItemURLResolver {
         if let urlString = item.urlString, let url = URL(string: urlString) {
             return url.pathExtension.lowercased() == "code-workspace"
         }
+        if let urlString = item.urlString, urlString.hasPrefix("/") {
+            return (urlString as NSString).pathExtension.lowercased() == "code-workspace"
+        }
         return false
     }
 }

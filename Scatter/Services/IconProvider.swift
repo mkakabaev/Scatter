@@ -7,12 +7,12 @@ enum IconProvider {
     @MainActor
     private static var faviconCache: [FaviconCacheKey: NSImage] = [:]
 
-    /// Main tile icon. `.code-workspace` files always use Cursor’s icon.
+    /// Main tile icon. `*.code-workspace` uses the default workspace-handler app icon when one exists.
     @MainActor
     static func icon(for item: LauncherItem, size: CGFloat) -> NSImage {
         let image: NSImage
-        if ItemURLResolver.isCodeWorkspace(item), let cursor = CursorLocator.applicationURL {
-            image = NSWorkspace.shared.icon(forFile: cursor.path)
+        if ItemURLResolver.isCodeWorkspace(item), let editor = CodeWorkspaceAppLocator.application {
+            image = NSWorkspace.shared.icon(forFile: editor.url.path)
         } else if item.kind == .url, let data = item.iconPNGData, let favicon = NSImage(data: data) {
             favicon.isTemplate = false
             return insetLikeMacOSIcon(favicon, pngData: data, pointSize: size)
@@ -31,13 +31,13 @@ enum IconProvider {
         scaled(NSWorkspace.shared.icon(forFile: url.path), to: size)
     }
 
-    /// Small Open With badge. `nil` when none, apps (never Open With), or `.code-workspace` with Open With = Cursor (main icon is already Cursor).
+    /// Small Open With badge. `nil` when none, apps, or `.code-workspace` whose Open With is already the workspace handler (main icon matches).
     static func openWithBadgeIcon(for item: LauncherItem, size: CGFloat) -> NSImage? {
         guard item.supportsOpenWith else { return nil }
         guard let resolved = OpenWithResolver.resolve(for: item) else {
             return nil
         }
-        if ItemURLResolver.isCodeWorkspace(item), CursorLocator.matchesApplication(at: resolved.url) {
+        if ItemURLResolver.isCodeWorkspace(item), CodeWorkspaceAppLocator.matchesApplication(at: resolved.url) {
             return nil
         }
         return icon(forApplicationAt: resolved.url, size: size)

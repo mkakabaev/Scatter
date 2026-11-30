@@ -13,12 +13,12 @@ struct CanvasView: View {
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: PendingDrop?
 
-    /// Held until Default / Open With Cursor / Cancel — whole batch is atomic.
+    /// Held until Default / Open With {workspace app} / Cancel — whole batch is atomic.
     struct PendingDrop: Identifiable {
         let id = UUID()
-        /// Files/folders that need the Open With Cursor confirmation.
+        /// Files/folders that need the Open With confirmation (not `*.code-workspace`).
         let openChoiceItems: [LauncherItem]
-        /// Apps / URLs from the same drop or paste; committed only if the dialog confirms.
+        /// Apps / URLs / workspaces from the same drop or paste; committed only if the dialog confirms.
         let otherItems: [LauncherItem]
     }
 
@@ -191,15 +191,17 @@ struct CanvasView: View {
             titleVisibility: .visible
         ) {
             Button("Default") {
-                commitPendingDrop(openWithCursor: false)
+                commitPendingDrop(openWithWorkspaceApp: false)
             }
-            Button("Open With Cursor") {
-                guard CursorLocator.applicationURL != nil else {
+            Button(openWithWorkspaceAppButtonTitle) {
+                guard CodeWorkspaceAppLocator.application != nil else {
                     pendingDrop = nil
-                    store.reportIngestFailure("Cursor could not be found. Install Cursor or choose Default.")
+                    store.reportIngestFailure(
+                        "That application could not be found. Install it or choose Default."
+                    )
                     return
                 }
-                commitPendingDrop(openWithCursor: true)
+                commitPendingDrop(openWithWorkspaceApp: true)
             }
             Button("Cancel", role: .cancel) {
                 pendingDrop = nil

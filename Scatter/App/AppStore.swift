@@ -31,7 +31,7 @@ final class AppStore: ObservableObject {
     @Published var isSamplingItemBackground = false
     /// Transient launch failure shown as an alert on the main window. Not persisted.
     @Published var openFailure: OpenFailure?
-    /// Transient ingest failure (e.g. Cursor missing on drop). Not persisted.
+    /// Transient ingest failure (e.g. workspace-handler app missing on drop). Not persisted.
     @Published var ingestFailureMessage: String?
     /// True while an external app launch is in flight. Suppresses main-panel raise on `applicationDidBecomeActive`.
     @Published var isLaunchingExternalApp = false
@@ -39,7 +39,7 @@ final class AppStore: ObservableObject {
     var externalLaunchDepth = 0
     /// After ending search, field-editor teardown can re-enter `cancelOperation` in the same turn — ignore hide.
     var suppressHideFromCancel = false
-    /// Finder-drop “Default / Open With Cursor” dialog is up. Suppresses launcher key handling.
+    /// Finder-drop “Default / Open With {App}” dialog is up. Suppresses launcher key handling.
     @Published var isPresentingItemOpenChoice = false
     /// Item Rename… alert is up. Suppresses launcher key handling (same as collection rename).
     @Published var isPresentingItemRename = false

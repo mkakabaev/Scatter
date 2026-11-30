@@ -12,22 +12,29 @@ extension CanvasView {
         return "Open \(pending.openChoiceItems.count) Items"
     }
 
-    func commitPendingDrop(openWithCursor: Bool) {
+    var openWithWorkspaceAppButtonTitle: String {
+        let name = CodeWorkspaceAppLocator.application?.displayName ?? "App"
+        return "Open With \(name)"
+    }
+
+    func commitPendingDrop(openWithWorkspaceApp: Bool) {
         guard let pending = pendingDrop else { return }
-        if openWithCursor, CursorLocator.applicationURL == nil {
+        if openWithWorkspaceApp, CodeWorkspaceAppLocator.application == nil {
             pendingDrop = nil
-            store.reportIngestFailure("Cursor could not be found. Install Cursor or choose Default.")
+            store.reportIngestFailure(
+                "That application could not be found. Install it or choose Default."
+            )
             return
         }
         for item in pending.otherItems {
             if item.kind == .url {
                 store.addWebLink(item)
             } else {
-                store.addItemFromFinder(item, openWithCursor: false)
+                store.addItemFromFinder(item, openWithWorkspaceApp: false)
             }
         }
         for item in pending.openChoiceItems {
-            store.addItemFromFinder(item, openWithCursor: openWithCursor)
+            store.addItemFromFinder(item, openWithWorkspaceApp: openWithWorkspaceApp)
         }
         pendingDrop = nil
     }
@@ -129,18 +136,23 @@ extension CanvasView {
     }
 
     /// Shared kind branch for drop / paste / Add…. Call sites only choose positions.
-    /// When any file/folder needs the Open With dialog, the whole batch waits for confirm/cancel.
+    /// When a `.code-workspace` handler exists and any file/folder (non-workspace) needs the dialog,
+    /// the whole batch waits for confirm/cancel.
     private func commitIngest(_ items: [LauncherItem]) {
         guard !items.isEmpty else { return }
-        // Do not replace a batch waiting on Default / Open With Cursor / Cancel.
+        // Do not replace a batch waiting on Default / Open With {App} / Cancel.
         if pendingDrop != nil {
             NSSound.beep()
             return
         }
+        let hasWorkspaceApp = CodeWorkspaceAppLocator.application != nil
         var openChoiceItems: [LauncherItem] = []
         var otherItems: [LauncherItem] = []
         for item in items {
-            if item.kind.offersOpenWithOnDrop {
+            if ItemURLResolver.isCodeWorkspace(item) {
+                // System default already is the workspace handler; no Open With prompt.
+                otherItems.append(item)
+            } else if hasWorkspaceApp, item.kind.offersOpenWithOnDrop {
                 openChoiceItems.append(item)
             } else {
                 otherItems.append(item)
@@ -151,7 +163,7 @@ extension CanvasView {
                 if item.kind == .url {
                     store.addWebLink(item)
                 } else {
-                    store.addItemFromFinder(item, openWithCursor: false)
+                    store.addItemFromFinder(item, openWithWorkspaceApp: false)
                 }
             }
             return

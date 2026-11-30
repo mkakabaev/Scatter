@@ -15,9 +15,4 @@ enum AppIdentity {
 
     /// Xcode builds (`com.kakabaev.scatter.dev`), including Release and Profile.
     static let isDevelopmentBuild = Bundle.main.bundleIdentifier == "com.kakabaev.scatter.dev"
-
-    /// Menu-bar SF Symbol. Filled for dev so it is distinct from the installed app.
-    static var statusItemSymbolName: String {
-        isDevelopmentBuild ? "square.grid.2x2.fill" : "square.grid.2x2"
-    }
 }

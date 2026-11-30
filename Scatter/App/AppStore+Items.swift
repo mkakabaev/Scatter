@@ -43,7 +43,7 @@ extension AppStore {
 
     /// Add a web link, then fill favicon / page title once the HTML fetch completes.
     func addWebLink(_ item: LauncherItem) {
-        addItemFromFinder(item, openWithCursor: false)
+        addItemFromFinder(item, openWithWorkspaceApp: false)
         guard item.kind == .url, let pageURL = ItemURLResolver.resolve(item) else { return }
         webLinkEnricher.enrich(
             item: item,
@@ -80,12 +80,12 @@ extension AppStore {
         }
     }
 
-    func addItemFromFinder(_ item: LauncherItem, openWithCursor: Bool) {
+    func addItemFromFinder(_ item: LauncherItem, openWithWorkspaceApp: Bool) {
         var prepared = item
-        if openWithCursor {
-            guard let url = CursorLocator.applicationURL else { return }
-            prepared.openWithBundleIdentifier = Bundle(url: url)?.bundleIdentifier ?? CursorLocator.bundleIdentifier
-            prepared.openWithBookmarkData = MinimalBookmark.data(for: url)
+        if openWithWorkspaceApp {
+            guard let editor = CodeWorkspaceAppLocator.application else { return }
+            prepared.openWithBundleIdentifier = editor.bundleIdentifier
+            prepared.openWithBookmarkData = MinimalBookmark.data(for: editor.url)
         }
         // Place with collision-aware insert into current collection.
         let canvas = canvasSizeFromWindowSettings()

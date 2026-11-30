@@ -39,11 +39,9 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 
 ## Special options
 
-### Open With (and Cursor)
+### Open With (and your editor)
 
-When you drop a file or folder, Scatter asks whether to open it with the system default or with **Cursor**. You can also pick any other app later via **Open With…**. For URLs, **Open With** lists installed browsers (one-shot or **Always Open in**).
-
-Cursor gets first-class treatment: it’s offered on drop, resolved reliably if installed, and `.code-workspace` files show the Cursor icon. Folders and projects you live in day-to-day stay one click from the editor you actually use.
+When a default app for `.code-workspace` files is installed (VS Code, Cursor, or another Code OSS fork), dropping a file or folder asks whether to open it with the system default or with that app. `.code-workspace` drops skip the prompt and use the system handler; their tiles show that app’s icon. You can still pick any other app later via **Open With…**. For URLs, **Open With** lists installed browsers (one-shot or **Always Open in**).
 
 ### Time zone injection
 

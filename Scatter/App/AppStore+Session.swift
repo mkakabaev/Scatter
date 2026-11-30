@@ -165,7 +165,7 @@ extension AppStore {
         saveFailureMessage = nil
     }
 
-    /// Ingest aborted (e.g. Open With Cursor chosen but Cursor is missing). Does not use open-failure copy.
+    /// Ingest aborted (e.g. Open With {App} chosen but the workspace handler is missing). Does not use open-failure copy.
     func reportIngestFailure(_ message: String) {
         ingestFailureMessage = message
     }

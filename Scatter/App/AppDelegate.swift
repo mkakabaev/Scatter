@@ -114,13 +114,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: AppIdentity.statusItemSymbolName, accessibilityDescription: AppIdentity.displayName)
-            button.image?.isTemplate = true
+            button.image = Self.statusItemImage()
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.target = self
         }
         statusItem = item
+    }
+
+    /// Same grid symbol as the installed app; red (non-template) for Xcode/dev builds.
+    private static func statusItemImage() -> NSImage? {
+        guard let base = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: AppIdentity.displayName) else {
+            return nil
+        }
+        guard AppIdentity.isDevelopmentBuild else {
+            base.isTemplate = true
+            return base
+        }
+        let size = base.size
+        let tinted = NSImage(size: size, flipped: false) { rect in
+            base.draw(in: rect)
+            NSColor.systemRed.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.isTemplate = false
+        return tinted
     }
 
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {

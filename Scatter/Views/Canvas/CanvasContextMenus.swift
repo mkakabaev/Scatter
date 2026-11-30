@@ -232,7 +232,7 @@ extension CanvasView {
             item,
             withApplicationAt: appURL,
             settings: store.state.settings,
-            keepWindowOpen: true,
+            keepWindowOpen: false,
             store: store
         )
     }
