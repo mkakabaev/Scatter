@@ -20,7 +20,7 @@ Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, pa
 - Files and folders open with the system default — or an app you choose
 - Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**)
 
-Type to search across every collection. Drag tiles to rearrange.
+Type to search across every collection. Drag tiles to rearrange; **⌥-drag** leaves a copy behind (including when dropping onto another collection).
 
 <p align="center">
   <img src="docs/screenshot_2.webp" alt="Scatter type-to-search" width="800">
@@ -28,7 +28,7 @@ Type to search across every collection. Drag tiles to rearrange.
 
 ### Collections
 
-Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). Drag a tile onto another collection to move it.
+Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). Drag a tile onto another collection to move it; **⌥-drag** copies it there instead.
 
 ### Opening items
 

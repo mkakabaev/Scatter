@@ -55,8 +55,8 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Open / reveal / TZ / launch diagnostics | `Services/ItemOpener.swift` |
 | Open With resolve | `Services/OpenWithResolver.swift` |
-| Drop / paste / Add… ingest | `Views/Canvas/CanvasIngest.swift`, `Services/PasteboardIngest.swift` |
-| Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasOverflow.swift` |
+| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift` |
+| Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
 | Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarLayout.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
@@ -72,7 +72,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 - Favicons: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`).
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore.
 - Undecodable JSON → rotate up to 3 backups, then starter seed (do not destroy the unreadable file silently).
-- Launch bootstrap: strip Open With from **app** items; resolve colliding grid coords from legacy `position` then compress (`StatePersister` + `SnapToGrid`).
+- Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`).
 - No auto-migration from other apps’ Application Support folders.
 - Unknown JSON keys are ignored on decode and dropped on next save.
 
@@ -97,7 +97,7 @@ LauncherItem
   iconPNGData?                    // URL items: memory only; disk via icons/<id>.png
 
 AppState.Settings
-  backgroundColor, iconSize, labelSize, gridSpacingHorizontal/Vertical
+  backgroundColor, iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
   selectedCollectionID?, sidebarWidth, windowWidth/Height
   timeZoneIdentifier?             // IANA; nil = system
   launchAtLogin
@@ -115,11 +115,11 @@ When `state.json` is missing, undecodable (after backup), or has **zero collecti
 
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings is a normal activating `NSWindow` above the panel; do not raise the main panel while Settings is visible.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
-- Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasOverflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
+- Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
 - Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted.
-- Appearance prefs in Settings (background with opacity, icon/label/spacing). Visual target: dark sidebar + icon tiles, not a settings dashboard.
+- Appearance prefs in Settings (background with opacity, icon/title size & lines, column/row spacing between tiles). Visual target: dark sidebar + icon tiles, not a settings dashboard.
 
-Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasOverflow`.
+Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
 
 ### Launching
 
@@ -153,9 +153,9 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Layout / ingest
 
-- Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type).
+- Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type). **Option** held when the drag crosses the move threshold leaves a same-cell clone (`duplicateItemInPlace`) and keeps dragging the original — drop elsewhere (or onto another collection) therefore copies.
 - Empty **rows** compress; empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
-- Drop / ⌘V / Add… share `CanvasIngest.commitIngest`. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: non-workspace files/folders get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. `*.code-workspace` files and apps/URLs skip the dialog (workspaces added with no Open With). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
+- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: non-workspace files/folders get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. `*.code-workspace` files and apps/URLs skip the dialog (workspaces added with no Open With). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
 - Web links: http(s) only; no Open With dialog. URL **drag** may pre-set Always Open in the non-default frontmost browser (`BrowserLocator`); ⌘V / Add… leave Open With unset. Favicon/title enrichment capped and cancelled on remove/hide (`WebLinkEnricher`).
 - Select mode: multi-select Move / Remove only; no open-on-click, no in-canvas drag. Exit clears appropriately on Done / Escape / navigation / search.
 

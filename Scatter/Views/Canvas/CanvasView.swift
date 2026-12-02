@@ -24,8 +24,11 @@ struct CanvasView: View {
 
     private var iconSize: CGFloat { store.state.settings.iconSize }
     private var labelSize: CGFloat { store.state.settings.labelSize }
-    var itemWidth: CGFloat { TileMetrics.itemWidth(iconSize: iconSize) }
-    var itemHeight: CGFloat { TileMetrics.itemHeight(iconSize: iconSize, labelSize: labelSize) }
+    private var titleLineLimit: Int { store.state.settings.titleLineLimit }
+    var tileWidth: CGFloat { TileMetrics.tileWidth(iconSize: iconSize) }
+    var tileHeight: CGFloat {
+        TileMetrics.tileHeight(iconSize: iconSize, labelSize: labelSize, titleLineLimit: titleLineLimit)
+    }
 
     /// Matches the canvas top padding (traffic-light clearance).
     static let canvasTopInset: CGFloat = 12
@@ -69,8 +72,8 @@ struct CanvasView: View {
                             frame: CGRect(
                                 x: origin.x,
                                 y: origin.y,
-                                width: itemWidth,
-                                height: itemHeight
+                                width: tileWidth,
+                                height: tileHeight
                             )
                         )
                     },
@@ -102,9 +105,10 @@ struct CanvasView: View {
                         item: item,
                         iconSize: iconSize,
                         labelSize: labelSize,
+                        titleLineLimit: titleLineLimit,
                         isSelected: itemIsSelected(item)
                     )
-                    .frame(width: itemWidth, height: itemHeight, alignment: .top)
+                    .frame(width: tileWidth, height: tileHeight, alignment: .top)
                     .offset(x: origin.x, y: origin.y)
                     .animation(dragMoved.contains(item.id) ? nil : AppStore.layoutAnimation, value: item.position)
                     .zIndex(dragMoved.contains(item.id) ? 1_000 : 0)
@@ -254,6 +258,8 @@ struct CanvasView: View {
     }
 
     /// Drag starts after a small pointer shift; a click with little/no movement opens the item.
+    /// Option at the move threshold leaves a same-cell clone and keeps dragging the original
+    /// (sidebar drop then moves the original, so the clone stays — copy into another collection).
     /// In select mode: click toggles membership; reposition drag is suppressed (no sidebar drop).
     /// Normal mode: pointer over another sidebar collection moves the item there on drop.
     private func itemPointerGesture(_ item: LauncherItem) -> some Gesture {
@@ -269,6 +275,10 @@ struct CanvasView: View {
                 let dy = value.location.y - value.startLocation.y
                 let distance = hypot(dx, dy)
                 guard distance >= dragThreshold else { return }
+                if !dragMoved.contains(item.id),
+                   NSEvent.modifierFlags.contains(.option) {
+                    store.duplicateItemInPlace(item.id)
+                }
                 dragMoved.insert(item.id)
 
                 let hoverID = store.collectionID(atGlobalPoint: value.location)
@@ -362,7 +372,7 @@ struct CanvasView: View {
         let height = ItemBackgroundPicker.height
         let origin = visualPosition(for: item)
         var x = origin.x
-        var y = origin.y + itemHeight + 6
+        var y = origin.y + tileHeight + 6
         let maxX = max(margin, canvasSize.width - width - margin)
         let maxY = max(margin, canvasSize.height - height - margin)
         if y > maxY {

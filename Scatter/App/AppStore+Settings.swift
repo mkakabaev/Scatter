@@ -8,11 +8,13 @@ extension AppStore {
             // Appearance dimensions are whole points (prefs sliders step by 1).
             $0.settings.iconSize = $0.settings.iconSize.rounded()
             $0.settings.labelSize = $0.settings.labelSize.rounded()
+            $0.settings.titleLineLimit = TileMetrics.clampedTitleLineLimit($0.settings.titleLineLimit)
             $0.settings.gridSpacingHorizontal = $0.settings.gridSpacingHorizontal.rounded()
             $0.settings.gridSpacingVertical = $0.settings.gridSpacingVertical.rounded()
-            // Icon / spacing changes require recomputing absolute positions from grid coords.
+            // Icon / spacing / title-line changes require recomputing absolute positions from grid coords.
             if before.iconSize != $0.settings.iconSize
                 || before.labelSize != $0.settings.labelSize
+                || before.titleLineLimit != $0.settings.titleLineLimit
                 || before.gridSpacingHorizontal != $0.settings.gridSpacingHorizontal
                 || before.gridSpacingVertical != $0.settings.gridSpacingVertical {
                 for ci in $0.collections.indices {

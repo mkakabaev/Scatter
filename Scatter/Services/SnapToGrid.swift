@@ -13,17 +13,12 @@ enum SnapToGrid {
     }
 
     private static func cellSize(settings: AppState.Settings) -> CGSize {
-        let tileW = TileMetrics.itemWidth(iconSize: settings.iconSize)
-        let tileH = TileMetrics.itemHeight(iconSize: settings.iconSize, labelSize: settings.labelSize)
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         return CGSize(
             width: tileW + settings.gridSpacingHorizontal,
             height: tileH + settings.gridSpacingVertical
         )
-    }
-
-    /// Uniform full-row pitch for migrating legacy layouts that only stored `position`.
-    static func legacyCellSize(settings: AppState.Settings) -> CGSize {
-        cellSize(settings: settings)
     }
 
     private static func fullRowHeight(settings: AppState.Settings) -> CGFloat {
@@ -37,8 +32,8 @@ enum SnapToGrid {
     /// Axis-aligned union of all item tiles (top-leading canvas coords). `.null` when empty.
     static func contentBounds(items: [LauncherItem], settings: AppState.Settings) -> CGRect {
         guard let first = items.first else { return .null }
-        let tileW = TileMetrics.itemWidth(iconSize: settings.iconSize)
-        let tileH = TileMetrics.itemHeight(iconSize: settings.iconSize, labelSize: settings.labelSize)
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         var bounds = CGRect(x: first.position.x, y: first.position.y, width: tileW, height: tileH)
         for item in items.dropFirst() {
             bounds = bounds.union(
@@ -241,8 +236,8 @@ enum SnapToGrid {
             canvasSize: canvasSize
         ) else { return .null }
 
-        let w = TileMetrics.itemWidth(iconSize: settings.iconSize)
-        let h = TileMetrics.itemHeight(iconSize: settings.iconSize, labelSize: settings.labelSize)
+        let w = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let h = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         let top = positionForGrid(
             row: plan.landing.row,
             column: plan.landing.column,
@@ -454,8 +449,8 @@ enum SnapToGrid {
         }
         let usableWidth = max(size.width, canvasSize.width - origin.x)
         let usableHeight = max(emptyH, canvasSize.height - origin.y)
-        let tileW = TileMetrics.itemWidth(iconSize: settings.iconSize)
-        let tileH = TileMetrics.itemHeight(iconSize: settings.iconSize, labelSize: settings.labelSize)
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         let maxColumn = max(0, Int(floor((usableWidth - tileW) / size.width)))
         let maxRow = max(0, Int(floor((usableHeight - tileH) / emptyH)))
         return Cell(column: maxColumn, row: maxRow)
@@ -501,7 +496,7 @@ enum SnapToGrid {
         let size = cellSize(settings: settings)
         guard size.width > 0 else { return Cell(column: 0, row: 0) }
         let column = Int(round((point.x - origin.x) / size.width))
-        let tileH = TileMetrics.itemHeight(iconSize: settings.iconSize, labelSize: settings.labelSize)
+        let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         let probeY = point.y + tileH / 2
 
         var bestRow = 0

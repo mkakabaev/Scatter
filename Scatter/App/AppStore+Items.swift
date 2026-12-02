@@ -22,6 +22,32 @@ extension AppStore {
         }
     }
 
+    /// Leave a same-cell clone of `itemID` (new UUID) while the original keeps dragging.
+    /// Used when Option is held as a canvas drag crosses the move threshold.
+    @discardableResult
+    func duplicateItemInPlace(_ itemID: UUID) -> UUID? {
+        guard let original = findItem(itemID) else { return nil }
+        var clone = original
+        clone.id = UUID()
+        if let png = original.iconPNGData ?? ItemIconStore.load(itemID: original.id) {
+            if ItemIconStore.save(itemID: clone.id, pngData: png) {
+                clone.iconPNGData = png
+            } else {
+                clone.iconPNGData = nil
+            }
+        }
+        mutate {
+            for ci in $0.collections.indices {
+                guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else {
+                    continue
+                }
+                $0.collections[ci].items.insert(clone, at: ii)
+                return
+            }
+        }
+        return clone.id
+    }
+
     /// End of a drag: take the drop cell; displace others only as needed (gap-preserving row shift).
     func finalizeItemPlacement(_ itemID: UUID, at point: CGPoint, canvasSize: CGSize) {
         withAnimation(Self.layoutAnimation) {

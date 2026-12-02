@@ -73,21 +73,30 @@ struct SettingsView: View {
                     store.updateSettings { $0.iconSize = value.rounded() }
                 }
                 appearanceSlider(
-                    title: "Label size",
+                    title: "Title size",
                     value: store.state.settings.labelSize,
                     range: 10...18
                 ) { value in
                     store.updateSettings { $0.labelSize = value.rounded() }
                 }
                 appearanceSlider(
-                    title: "Horizontal spacing",
+                    title: "Title lines",
+                    value: Double(store.state.settings.titleLineLimit),
+                    range: Double(TileMetrics.minTitleLineLimit)...Double(TileMetrics.maxTitleLineLimit)
+                ) { value in
+                    store.updateSettings {
+                        $0.titleLineLimit = TileMetrics.clampedTitleLineLimit(Int(value.rounded()))
+                    }
+                }
+                appearanceSlider(
+                    title: "Column spacing",
                     value: store.state.settings.gridSpacingHorizontal,
                     range: 0...48
                 ) { value in
                     store.updateSettings { $0.gridSpacingHorizontal = value.rounded() }
                 }
                 appearanceSlider(
-                    title: "Vertical spacing",
+                    title: "Row spacing",
                     value: store.state.settings.gridSpacingVertical,
                     range: 0...48
                 ) { value in
@@ -96,7 +105,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 540)
+        .frame(width: 480, height: 580)
         .padding()
     }
 

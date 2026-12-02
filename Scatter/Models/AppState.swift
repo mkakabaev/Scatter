@@ -24,6 +24,8 @@ struct AppState: Codable, Equatable {
         var backgroundColor: ColorHex
         var iconSize: Double
         var labelSize: Double
+        /// Title lines reserved per tile; see `TileMetrics` for clamps.
+        var titleLineLimit: Int
         var gridSpacingHorizontal: Double
         var gridSpacingVertical: Double
         var selectedCollectionID: UUID?
@@ -39,12 +41,13 @@ struct AppState: Codable, Equatable {
             backgroundColor: ColorHex(rawValue: "#F21E1E1E")!,
             iconSize: 64,
             labelSize: 12,
+            titleLineLimit: 2,
             gridSpacingHorizontal: 6,
             gridSpacingVertical: 2,
             selectedCollectionID: nil,
             sidebarWidth: SidebarLayout.defaultWidth,
-            windowWidth: 1042,
-            windowHeight: 655,
+            windowWidth: 730,
+            windowHeight: 470,
             timeZoneIdentifier: nil,
             launchAtLogin: false
         )
@@ -53,7 +56,7 @@ struct AppState: Codable, Equatable {
 
 extension AppState.Settings: Codable {
     enum CodingKeys: String, CodingKey {
-        case backgroundColor, iconSize, labelSize
+        case backgroundColor, iconSize, labelSize, titleLineLimit
         case gridSpacingHorizontal, gridSpacingVertical
         case selectedCollectionID, sidebarWidth, windowWidth, windowHeight
         case timeZoneIdentifier, launchAtLogin
@@ -65,6 +68,9 @@ extension AppState.Settings: Codable {
             ?? Self.default.backgroundColor
         iconSize = (try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? Self.default.iconSize).rounded()
         labelSize = (try c.decodeIfPresent(Double.self, forKey: .labelSize) ?? Self.default.labelSize).rounded()
+        titleLineLimit = TileMetrics.clampedTitleLineLimit(
+            try c.decodeIfPresent(Int.self, forKey: .titleLineLimit) ?? Self.default.titleLineLimit
+        )
         gridSpacingHorizontal = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingHorizontal)
             ?? Self.default.gridSpacingHorizontal).rounded()
         gridSpacingVertical = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical)
@@ -82,6 +88,7 @@ extension AppState.Settings: Codable {
         try c.encode(backgroundColor, forKey: .backgroundColor)
         try c.encode(iconSize, forKey: .iconSize)
         try c.encode(labelSize, forKey: .labelSize)
+        try c.encode(titleLineLimit, forKey: .titleLineLimit)
         try c.encode(gridSpacingHorizontal, forKey: .gridSpacingHorizontal)
         try c.encode(gridSpacingVertical, forKey: .gridSpacingVertical)
         try c.encodeIfPresent(selectedCollectionID, forKey: .selectedCollectionID)

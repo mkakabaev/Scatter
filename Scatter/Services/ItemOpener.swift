@@ -339,9 +339,12 @@ enum ItemOpener {
     }
 
     private static func isApplicationRunning(at bundleURL: URL) -> Bool {
-        let target = bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        // Compare paths, not URL equality: `file:///…/App.app` vs `…/App.app/` (directory
+        // trailing slash) are unequal as URLs. Symlink/alias apps like Safari are stored
+        // without the slash, while `NSRunningApplication.bundleURL` includes it.
+        let target = bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
         return NSWorkspace.shared.runningApplications.contains { app in
-            guard let running = app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL else {
+            guard let running = app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path else {
                 return false
             }
             return running == target

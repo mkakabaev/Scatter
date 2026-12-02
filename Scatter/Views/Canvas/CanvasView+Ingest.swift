@@ -42,8 +42,8 @@ extension CanvasView {
     /// `canvasPoint` is the right-click location in the empty-canvas view (tile centers on it, same as drop).
     func pickAndAdd(at canvasPoint: CGPoint) {
         let dropPoint = CGPoint(
-            x: max(0, canvasPoint.x - itemWidth / 2),
-            y: max(0, canvasPoint.y - itemHeight / 2)
+            x: max(0, canvasPoint.x - tileWidth / 2),
+            y: max(0, canvasPoint.y - tileHeight / 2)
         )
         guard let urls = AddItemsPanel.run() else { return }
         let items = urls.compactMap { LauncherItemFactory.makeItem(from: $0, at: dropPoint) }
@@ -54,8 +54,8 @@ extension CanvasView {
     /// URL drops from a non-default browser pre-set Always Open in that browser (frontmost heuristic).
     func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) {
         let dropPoint = CGPoint(
-            x: max(0, location.x - itemWidth / 2),
-            y: max(0, location.y - itemHeight / 2)
+            x: max(0, location.x - tileWidth / 2),
+            y: max(0, location.y - tileHeight / 2)
         )
         var items = contents.items.compactMap {
             LauncherItemFactory.makeItem(from: $0.url, at: dropPoint, title: $0.title)
@@ -82,8 +82,8 @@ extension CanvasView {
 
         if let location = canvasPointUnderMouse() {
             let dropPoint = CGPoint(
-                x: max(0, location.x - itemWidth / 2),
-                y: max(0, location.y - itemHeight / 2)
+                x: max(0, location.x - tileWidth / 2),
+                y: max(0, location.y - tileHeight / 2)
             )
             ingestPasteboard(contents, proposing: dropPoint)
             return

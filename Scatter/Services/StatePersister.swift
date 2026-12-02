@@ -31,11 +31,10 @@ final class StatePersister {
 
         Self.normalizeSelectedCollectionID(&state)
 
-        let migratedGrid = Self.migrateCollidingGridFromPositions(&state)
         if let refreshed = Self.refreshedPositionsOnLaunch(state) {
             state = refreshed
             _ = persistImmediately(state)
-        } else if migratedGrid || clearedOpenWith {
+        } else if clearedOpenWith {
             _ = persistImmediately(state)
         }
 
@@ -132,31 +131,6 @@ final class StatePersister {
         return changed
     }
 
-    /// Pre-grid / hand-edited JSON can decode every item to `(0,0)` while `position` still
-    /// differs. Detect shared grid cells and rebuild `gridColumn`/`gridRow` from absolute Y/X
-    /// using uniform full-row pitch (legacy layouts had no half-height empty rows).
-    /// - Returns: `true` when any collection was migrated.
-    private static func migrateCollidingGridFromPositions(_ state: inout AppState) -> Bool {
-        var changed = false
-        for ci in state.collections.indices {
-            var items = state.collections[ci].items
-            guard items.count > 1 else { continue }
-            let cells = items.map { SnapToGrid.cell(of: $0) }
-            guard Set(cells).count < cells.count else { continue }
-
-            let size = SnapToGrid.legacyCellSize(settings: state.settings)
-            guard size.width > 0, size.height > 0 else { continue }
-            for i in items.indices {
-                let point = items[i].position.cgPoint
-                items[i].gridColumn = max(0, Int(round((point.x - SnapToGrid.origin.x) / size.width)))
-                items[i].gridRow = max(0, Int(round((point.y - SnapToGrid.origin.y) / size.height)))
-            }
-            state.collections[ci].items = items
-            changed = true
-        }
-        return changed
-    }
-
     /// Apply half-height empty rows from stored `gridRow`/`gridColumn`, collapsing
     /// consecutive empty rows to a single spacer. Never re-infer grid from absolute Y on
     /// launch — compressed positions map to the wrong uniform row and erase intentional
@@ -201,9 +175,10 @@ final class StatePersister {
         var prefs = AppState.Settings.default
         let occupiedRows: Set<Int> = [0]
         var items: [LauncherItem] = []
+        // `isDirectory: true` so symlink/alias apps (Safari → cryptex) keep a directory URL.
         let starterURLs = [
-            URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"),
-            URL(fileURLWithPath: "/Applications/Safari.app"),
+            URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app", isDirectory: true),
+            URL(fileURLWithPath: "/Applications/Safari.app", isDirectory: true),
         ]
         for (column, url) in starterURLs.enumerated() {
             let point = SnapToGrid.positionForGrid(

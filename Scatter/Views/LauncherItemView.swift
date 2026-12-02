@@ -4,9 +4,12 @@ struct LauncherItemView: View {
     let item: LauncherItem
     let iconSize: CGFloat
     let labelSize: CGFloat
+    let titleLineLimit: Int
     let isSelected: Bool
 
-    private var titleHeight: CGFloat { TileMetrics.titleHeight(labelSize: labelSize) }
+    private var titleHeight: CGFloat {
+        TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
+    }
     private var titleWidth: CGFloat { iconSize + TileMetrics.titleSideInset * 2 }
 
     /// SwiftUI’s rendered title height. Seeded with an AppKit estimate so the first frame is already shrunk.
@@ -24,7 +27,7 @@ struct LauncherItemView: View {
                     radius: titleOnLight ? 1 : 2,
                     y: titleOnLight ? 0.5 : 1
                 )
-                .lineLimit(2)
+                .lineLimit(titleLineLimit)
                 .truncationMode(.tail)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -52,12 +55,11 @@ struct LauncherItemView: View {
         .onPreferenceChange(TitleBlockHeightKey.self) { measuredTitleHeight = $0 }
     }
 
-    /// `nil` fills the tile (two lines). One line uses the measured text in place of the two-line slot, plus the same chrome (including the 8pt under the title).
+    /// Painted tile height. Tracks the measured title and stops at the reserved slot, so unused lines stay unpainted.
     private var huggedFillHeight: CGFloat? {
         let textHeight = measuredTitleHeight ?? estimatedTitleHeight
         guard textHeight > 0 else { return nil }
-        if textHeight > singleLineHeight * 1.5 { return nil }
-        return iconSize + textHeight + TileMetrics.verticalChrome
+        return iconSize + min(textHeight, titleHeight) + TileMetrics.verticalChrome
     }
 
     private var tileColor: Color? {
@@ -76,11 +78,6 @@ struct LauncherItemView: View {
         return isSelected ? Color.white.opacity(0.14) : Color.clear
     }
 
-    private var singleLineHeight: CGFloat {
-        let font = NSFont.systemFont(ofSize: labelSize)
-        return max(1, font.ascender - font.descender + font.leading)
-    }
-
     private var estimatedTitleHeight: CGFloat {
         let font = NSFont.systemFont(ofSize: labelSize)
         let text = item.displayName.isEmpty ? " " : item.displayName
@@ -88,7 +85,7 @@ struct LauncherItemView: View {
         let manager = NSLayoutManager()
         let container = NSTextContainer(size: CGSize(width: max(1, titleWidth), height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
-        container.maximumNumberOfLines = 2
+        container.maximumNumberOfLines = titleLineLimit
         container.lineBreakMode = .byTruncatingTail
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
