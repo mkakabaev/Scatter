@@ -73,8 +73,17 @@ enum PasteboardIngest {
     }
 
     private static let urlNameType = NSPasteboard.PasteboardType("public.url-name")
+    /// Safari Copy Link / rich-link paste; other browsers typically omit this.
+    private static let linkPresentationMetadataType = NSPasteboard.PasteboardType(
+        "com.apple.linkpresentation.metadata"
+    )
     /// VS Code / Cursor Explorer file copy (Electron `clipboard.writeBuffer("code/file-list", …)`).
     private static let vsCodeFileListType = NSPasteboard.PasteboardType("code/file-list")
+
+    /// Heuristic: general pasteboard carries Link Presentation metadata → treat source as Safari.
+    static func containsLinkPresentationMetadata(on pasteboard: NSPasteboard) -> Bool {
+        pasteboard.data(forType: linkPresentationMetadataType) != nil
+    }
 
     private static func urlsFromVSCodeFileList(on pasteboard: NSPasteboard) -> [URL]? {
         guard let data = pasteboard.data(forType: vsCodeFileListType),

@@ -73,19 +73,22 @@ extension CanvasView {
 
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;
     /// otherwise the next free grid cell(s).
+    /// URL + `com.apple.linkpresentation.metadata` → Always Open in Safari when Safari isn’t default.
     func pasteFromClipboard() {
-        let contents = PasteboardIngest.read(from: .general)
+        let pasteboard = NSPasteboard.general
+        let contents = PasteboardIngest.read(from: pasteboard)
         guard !contents.isEmpty else {
             NSSound.beep()
             return
         }
+        let bindSafari = PasteboardIngest.containsLinkPresentationMetadata(on: pasteboard)
 
         if let location = canvasPointUnderMouse() {
             let dropPoint = CGPoint(
                 x: max(0, location.x - tileWidth / 2),
                 y: max(0, location.y - tileHeight / 2)
             )
-            ingestPasteboard(contents, proposing: dropPoint)
+            ingestPasteboard(contents, proposing: dropPoint, bindSafariIfURL: bindSafari)
             return
         }
 
@@ -112,6 +115,9 @@ extension CanvasView {
                 canvasSize: canvasSize
             )
         }
+        if bindSafari {
+            applySafariOpenWithIfNeeded(&prepared)
+        }
         commitIngest(prepared)
     }
 
@@ -128,11 +134,31 @@ extension CanvasView {
         return local
     }
 
-    private func ingestPasteboard(_ contents: PasteboardContents, proposing dropPoint: CGPoint) {
-        let items = contents.items.compactMap {
+    private func ingestPasteboard(
+        _ contents: PasteboardContents,
+        proposing dropPoint: CGPoint,
+        bindSafariIfURL: Bool = false
+    ) {
+        var items = contents.items.compactMap {
             LauncherItemFactory.makeItem(from: $0.url, at: dropPoint, title: $0.title)
         }
+        if bindSafariIfURL {
+            applySafariOpenWithIfNeeded(&items)
+        }
         commitIngest(items)
+    }
+
+    /// ⌘V Safari heuristic: Link Presentation metadata implies Safari as source.
+    /// Same rule as URL drag — only bind when Safari is not the system https default.
+    private func applySafariOpenWithIfNeeded(_ items: inout [LauncherItem]) {
+        guard items.contains(where: { $0.kind == .url }),
+              let safari = BrowserLocator.nonDefaultSafari else { return }
+        let bundleID = Bundle(url: safari.url)?.bundleIdentifier
+        let bookmark = MinimalBookmark.data(for: safari.url)
+        for i in items.indices where items[i].kind == .url {
+            items[i].openWithBundleIdentifier = bundleID
+            items[i].openWithBookmarkData = bookmark
+        }
     }
 
     /// Shared kind branch for drop / paste / Add…. Call sites only choose positions.

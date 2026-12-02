@@ -39,4 +39,12 @@ enum BrowserLocator {
         }
         return installedBrowsers.first { !$0.isDefault && $0.url == frontURL }
     }
+
+    /// Safari when installed and **not** the system https default.
+    /// Used for ⌘V when the pasteboard also has `com.apple.linkpresentation.metadata`.
+    static var nonDefaultSafari: Browser? {
+        installedBrowsers.first {
+            !$0.isDefault && Bundle(url: $0.url)?.bundleIdentifier == "com.apple.Safari"
+        }
+    }
 }
