@@ -51,4 +51,45 @@ enum TileMetrics {
     static func tileHeight(iconSize: Double, labelSize: Double, titleLineLimit: Int) -> CGFloat {
         CGFloat(iconSize) + titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit) + verticalChrome
     }
+
+    /// Laid-out height of `text` in the title column, capped at `titleLineLimit` lines.
+    static func measuredTitleBlockHeight(
+        text: String,
+        labelSize: CGFloat,
+        titleLineLimit: Int,
+        width: CGFloat
+    ) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: labelSize)
+        let sample = text.isEmpty ? " " : text
+        let storage = NSTextStorage(string: sample, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = titleLineLimit
+        container.lineBreakMode = .byTruncatingTail
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return ceil(manager.usedRect(for: container).height)
+    }
+
+    /// Painted tile height: icon + the title’s used lines (not unused reserved lines) + chrome.
+    static func paintedTileHeight(
+        displayName: String,
+        iconSize: CGFloat,
+        labelSize: CGFloat,
+        titleLineLimit: Int
+    ) -> CGFloat {
+        let reserved = titleHeight(labelSize: Double(labelSize), titleLineLimit: titleLineLimit)
+        let measured = measuredTitleBlockHeight(
+            text: displayName,
+            labelSize: labelSize,
+            titleLineLimit: titleLineLimit,
+            width: iconSize + titleSideInset * 2
+        )
+        guard measured > 0 else {
+            return tileHeight(iconSize: Double(iconSize), labelSize: Double(labelSize), titleLineLimit: titleLineLimit)
+        }
+        return iconSize + min(measured, reserved) + verticalChrome
+    }
 }

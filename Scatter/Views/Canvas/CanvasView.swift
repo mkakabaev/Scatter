@@ -8,6 +8,9 @@ struct CanvasView: View {
     @State private var dragPositions: [UUID: CGPoint] = [:]
     @State private var dragMoved: Set<UUID> = []
     @State private var dropTargetFrame: CGRect?
+    /// Finder/browser drags over this canvas. A depth covers the back drop view and the
+    /// pass-through overlay both reporting enter/exit for one drag.
+    @State private var externalDropDepth = 0
     @State var renameItemID: UUID?
     @State var renameText: String = ""
     @State var canvasSize: CGSize = .zero
@@ -65,6 +68,7 @@ struct CanvasView: View {
                     onURLsDropped: { contents, point in
                         handleCanvasDrop(contents, at: point)
                     },
+                    onExternalDragChanged: { noteExternalDrag($0) },
                     itemFrames: orderedItems.map {
                         let origin = visualPosition(for: $0)
                         return .init(
@@ -85,6 +89,27 @@ struct CanvasView: View {
                     }
                 )
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+
+                // Above tiles so a Finder/browser drag is tracked over icons too.
+                // Clicks pass through; drag routing does not use hit testing.
+                WindowBackgroundDragView(
+                    onClick: {},
+                    onURLsDropped: { contents, point in
+                        handleCanvasDrop(contents, at: point)
+                    },
+                    onExternalDragChanged: { noteExternalDrag($0) },
+                    passesMouseEventsThrough: true
+                )
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .allowsHitTesting(false)
+                .zIndex(2_000)
+
+                if dropTargetFrame != nil || externalDropDepth > 0 {
+                    dragGridOverlay
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                        .allowsHitTesting(false)
+                        .zIndex(400)
+                }
 
                 if let dropTargetFrame, dropTargetFrame != .null {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -218,11 +243,15 @@ struct CanvasView: View {
         }
         .onChange(of: store.isMainWindowVisible) { _, visible in
             // Hide must discard an unfinished batch so the dialog cannot resurrect on next show.
-            if !visible { pendingDrop = nil }
+            if !visible {
+                pendingDrop = nil
+                externalDropDepth = 0
+            }
         }
         .onDisappear {
             store.isPresentingItemOpenChoice = false
             store.isPresentingItemRename = false
+            externalDropDepth = 0
         }
     }
 
@@ -349,6 +378,37 @@ struct CanvasView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func noteExternalDrag(_ active: Bool) {
+        externalDropDepth = max(0, externalDropDepth + (active ? 1 : -1))
+    }
+
+    /// Pale lattice of snap cells, shown with the dashed drop target and during Finder/browser drags.
+    private var dragGridOverlay: some View {
+        let lineColor = store.state.settings.backgroundColor.isLightBackground
+            ? Color.black.opacity(0.16)
+            : Color.white.opacity(0.22)
+        let items = store.selectedCollection?.items ?? []
+        let settings = store.state.settings
+        let size = canvasSize
+        return Canvas { context, _ in
+            let lines = SnapToGrid.dragGridLines(items: items, settings: settings, canvasSize: size)
+            guard lines.columnEdges.count > 1, lines.rowEdges.count > 1,
+                  let minX = lines.columnEdges.first, let maxX = lines.columnEdges.last,
+                  let minY = lines.rowEdges.first, let maxY = lines.rowEdges.last
+            else { return }
+            var path = Path()
+            for x in lines.columnEdges {
+                path.move(to: CGPoint(x: x, y: minY))
+                path.addLine(to: CGPoint(x: x, y: maxY))
+            }
+            for y in lines.rowEdges {
+                path.move(to: CGPoint(x: minX, y: y))
+                path.addLine(to: CGPoint(x: maxX, y: y))
+            }
+            context.stroke(path, with: .color(lineColor), lineWidth: 1)
+        }
     }
 
     private func updateDropTarget(for itemID: UUID, proposed: CGPoint) {

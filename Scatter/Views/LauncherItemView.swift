@@ -79,18 +79,12 @@ struct LauncherItemView: View {
     }
 
     private var estimatedTitleHeight: CGFloat {
-        let font = NSFont.systemFont(ofSize: labelSize)
-        let text = item.displayName.isEmpty ? " " : item.displayName
-        let storage = NSTextStorage(string: text, attributes: [.font: font])
-        let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: max(1, titleWidth), height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        container.maximumNumberOfLines = titleLineLimit
-        container.lineBreakMode = .byTruncatingTail
-        manager.addTextContainer(container)
-        storage.addLayoutManager(manager)
-        manager.ensureLayout(for: container)
-        return ceil(manager.usedRect(for: container).height)
+        TileMetrics.measuredTitleBlockHeight(
+            text: item.displayName,
+            labelSize: labelSize,
+            titleLineLimit: titleLineLimit,
+            width: titleWidth
+        )
     }
 }
 

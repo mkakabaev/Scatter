@@ -219,8 +219,9 @@ enum SnapToGrid {
 
     /// Where `itemID` would land (drag ghost).
     /// Row pick uses distance to each strip’s **vertical center** (half-height empty rows
-    /// included). Ghost is vertically centered in the landing strip. Origin row stays
-    /// occupied for geometry until drop commits.
+    /// included). The full tile slot is centered in the pale cell; the dashed frame is the
+    /// painted size, top-aligned in that slot, and clamped when the cell is smaller.
+    /// Origin row stays occupied until drop commits.
     static func previewFrame(
         itemID: UUID,
         proposed: CGPoint,
@@ -228,16 +229,16 @@ enum SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> CGRect {
-        guard let plan = placementPlan(
-            itemID: itemID,
-            proposed: proposed,
-            items: items,
-            settings: settings,
-            canvasSize: canvasSize
-        ) else { return .null }
+        guard let dragging = items.first(where: { $0.id == itemID }),
+              let plan = placementPlan(
+                itemID: itemID,
+                proposed: proposed,
+                items: items,
+                settings: settings,
+                canvasSize: canvasSize
+              )
+        else { return .null }
 
-        let w = TileMetrics.tileWidth(iconSize: settings.iconSize)
-        let h = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
         let top = positionForGrid(
             row: plan.landing.row,
             column: plan.landing.column,
@@ -249,9 +250,55 @@ enum SnapToGrid {
             occupiedRows: plan.occupiedRowsForGeometry,
             settings: settings
         )
-        // Center the ghost in the row strip (works for full and half-height rows).
-        let centeredY = top.y + (rowH - h) / 2
-        return CGRect(x: top.x, y: centeredY, width: w, height: h)
+        let cellW = cellSize(settings: settings).width
+        guard cellW > 0, rowH > 0 else { return .null }
+
+        // Same shift as `dragGridLines`: tiles stay at the geometric top-left, and the
+        // pale cell is drawn around them.
+        let cell = CGRect(
+            x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2,
+            y: top.y - CGFloat(settings.gridSpacingVertical) / 2,
+            width: cellW,
+            height: rowH
+        )
+        let iconSize = CGFloat(settings.iconSize)
+        let labelSize = CGFloat(settings.labelSize)
+        let maxSize = CGSize(
+            width: TileMetrics.tileWidth(iconSize: settings.iconSize),
+            height: TileMetrics.tileHeight(
+                iconSize: settings.iconSize,
+                labelSize: settings.labelSize,
+                titleLineLimit: settings.titleLineLimit
+            )
+        )
+        let painted = CGSize(
+            width: maxSize.width,
+            height: TileMetrics.paintedTileHeight(
+                displayName: dragging.displayName,
+                iconSize: iconSize,
+                labelSize: labelSize,
+                titleLineLimit: settings.titleLineLimit
+            )
+        )
+        // Center the reserved slot. A short title keeps that top edge and only draws the painted height.
+        let slot = CGSize(
+            width: min(maxSize.width, cell.width),
+            height: min(maxSize.height, cell.height)
+        )
+        let slotOrigin = CGPoint(
+            x: cell.midX - slot.width / 2,
+            y: cell.midY - slot.height / 2
+        )
+        let size = CGSize(
+            width: min(painted.width, slot.width),
+            height: min(painted.height, slot.height)
+        )
+        return CGRect(
+            x: slotOrigin.x + (slot.width - size.width) / 2,
+            y: slotOrigin.y,
+            width: size.width,
+            height: size.height
+        )
     }
 
     static func placeReplacing(
@@ -319,7 +366,7 @@ enum SnapToGrid {
         }
 
         // Do NOT mark landing row occupied for preview geometry — an empty half-height
-        // strip must stay half-height so the ghost can center in it (may overlap neighbors).
+        // strip must stay half-height so the ghost centers in that shorter cell.
         return PlacementPlan(
             landing: target,
             assignments: assignments,
@@ -438,6 +485,60 @@ enum SnapToGrid {
             let nextBounds = Cell(column: bounds.column, row: max(bounds.row, row + 1))
             wrapInsert(remaining, ontoRow: row + 1, bounds: nextBounds, assignments: &assignments)
         }
+    }
+
+    /// Column and row edges of the snap grid, in top-leading canvas coordinates.
+    /// Row pitch matches drop preview: occupied rows stay full height (the dragged item’s
+    /// origin row is still occupied until drop). Lines stop at the canvas edge.
+    /// Edges are shifted by half the column and row spacing so a top-left tile reads as
+    /// centered in its pale cell. Snap positions are not affected.
+    struct DragGridLines {
+        var columnEdges: [CGFloat]
+        var rowEdges: [CGFloat]
+    }
+
+    static func dragGridLines(
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> DragGridLines {
+        let size = cellSize(settings: settings)
+        guard size.width > 0, canvasSize.width > 0, canvasSize.height > 0 else {
+            return DragGridLines(columnEdges: [], rowEdges: [])
+        }
+
+        let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+        let occupiedRows = Set(items.map(\.gridRow))
+
+        let limitX = canvasSize.width
+        var columnEdges: [CGFloat] = [origin.x]
+        var x = origin.x
+        var column = 0
+        // Include the edge that closes the last column starting on screen, even if it falls past the canvas.
+        while column <= bounds.column && x < limitX {
+            x += size.width
+            columnEdges.append(x)
+            column += 1
+        }
+
+        let limitY = canvasSize.height
+        var rowEdges: [CGFloat] = [origin.y]
+        var y = origin.y
+        var row = 0
+        while row <= bounds.row && y < limitY {
+            y += rowHeight(row: row, occupiedRows: occupiedRows, settings: settings)
+            rowEdges.append(y)
+            row += 1
+        }
+
+        // Tiles occupy the top-left of each cell; the gutter is the spacing to the right and below.
+        // Slide the pale lattice by half that gutter. Cell sizes and item positions stay put.
+        let shiftX = -CGFloat(settings.gridSpacingHorizontal) / 2
+        let shiftY = -CGFloat(settings.gridSpacingVertical) / 2
+        return DragGridLines(
+            columnEdges: columnEdges.map { $0 + shiftX },
+            rowEdges: rowEdges.map { $0 + shiftY }
+        )
     }
 
     static func gridBounds(canvasSize: CGSize?, settings: AppState.Settings) -> Cell {

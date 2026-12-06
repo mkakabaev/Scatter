@@ -84,6 +84,11 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     var onContextMenuOpen: (() -> Void)? = nil
     /// Pasteboard ingest result and drop point in flipped view coordinates.
     var onURLsDropped: ((PasteboardContents, CGPoint) -> Void)? = nil
+    /// True while an accepted Finder/browser drag is inside this view. Fired only on transitions.
+    var onExternalDragChanged: ((Bool) -> Void)? = nil
+    /// When true, ordinary clicks pass through (`hitTest` returns nil). Drag routing still
+    /// uses registered pasteboard types and z-order, so this view can sit above tiles.
+    var passesMouseEventsThrough: Bool = false
     /// Canvas item frames in this view’s flipped coordinates (for context-menu highlight).
     var itemFrames: [ItemFrame] = []
     /// Right-click on an item frame → transient highlight (canvas only).
@@ -108,6 +113,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         view.contextMenuItems = contextMenuItems
         view.onContextMenuOpen = onContextMenuOpen
         view.onURLsDropped = onURLsDropped
+        view.onExternalDragChanged = onExternalDragChanged
+        view.passesMouseEventsThrough = passesMouseEventsThrough
         // Canvas is the only surface that ingests Finder/URL drops; sidebar chrome does not.
         view.isCanvasDropTarget = onURLsDropped != nil
         view.itemFrames = itemFrames
@@ -126,6 +133,8 @@ final class WindowBackgroundDragNSView: NSView {
     var contextMenuItems: [WindowBackgroundDragView.MenuItem] = []
     var onContextMenuOpen: (() -> Void)?
     var onURLsDropped: ((PasteboardContents, CGPoint) -> Void)?
+    var onExternalDragChanged: ((Bool) -> Void)?
+    var passesMouseEventsThrough = false
     /// True when this view is the canvas drop surface (set from `onURLsDropped != nil`).
     var isCanvasDropTarget = false {
         didSet {
@@ -148,8 +157,15 @@ final class WindowBackgroundDragNSView: NSView {
     /// Cache `PasteboardIngest.read` across `draggingUpdated` for the same pasteboard generation.
     private var acceptCacheChangeCount: Int?
     private var acceptCacheResult = false
+    /// Last value sent to `onExternalDragChanged`, so `draggingUpdated` does not republish.
+    private var externalDragActive = false
 
     override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if passesMouseEventsThrough { return nil }
+        return super.hitTest(point)
+    }
 
     /// Prefer the tagged canvas drop view over a generic `onURLsDropped` walk.
     static func canvasDropTarget(in root: NSView?) -> WindowBackgroundDragNSView? {
@@ -347,19 +363,30 @@ extension WindowBackgroundDragNSView {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         clearAcceptCache()
-        return canAccept(sender) ? .copy : []
+        let operation: NSDragOperation = canAccept(sender) ? .copy : []
+        setExternalDragActive(operation == .copy)
+        return operation
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        canAccept(sender) ? .copy : []
+        let operation: NSDragOperation = canAccept(sender) ? .copy : []
+        setExternalDragActive(operation == .copy)
+        return operation
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         clearAcceptCache()
+        setExternalDragActive(false)
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        clearAcceptCache()
+        setExternalDragActive(false)
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
         clearAcceptCache()
+        setExternalDragActive(false)
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -367,12 +394,38 @@ extension WindowBackgroundDragNSView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        defer { clearAcceptCache() }
+        defer {
+            clearAcceptCache()
+            setExternalDragActive(false)
+        }
         guard let onURLsDropped else { return false }
+        // The pass-through overlay and the canvas view behind it can both be registered.
+        // AppKit delivers the drop to one of them; ignore a second delivery of the same drag.
+        guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
         let point = convert(sender.draggingLocation, from: nil)
         let contents = PasteboardIngest.read(from: sender.draggingPasteboard)
         guard !contents.isEmpty else { return false }
         onURLsDropped(contents, point)
+        return true
+    }
+
+    private func setExternalDragActive(_ active: Bool) {
+        guard externalDragActive != active else { return }
+        externalDragActive = active
+        onExternalDragChanged?(active)
+    }
+
+    /// One Finder/browser drop must ingest once even if two registered canvas views are asked.
+    private static var lastDropPasteboardChangeCount: Int?
+    private static var lastDropUptime: TimeInterval = 0
+
+    private static func claimDrop(changeCount: Int) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastDropPasteboardChangeCount == changeCount, now - lastDropUptime < 0.4 {
+            return false
+        }
+        lastDropPasteboardChangeCount = changeCount
+        lastDropUptime = now
         return true
     }
 
