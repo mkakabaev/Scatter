@@ -8,6 +8,32 @@ final class StatePersister {
     private var saveTask: Task<Void, Never>?
     /// Invoked on the main actor when an atomic `state.json` write fails.
     var onSaveFailure: ((Error) -> Void)?
+    /// Set by `bootstrap` when `state.json` was present but could not be used as-is.
+    private(set) var loadProblem: LoadProblem?
+
+    struct LoadProblem {
+        /// `nil` when the whole file was unusable and the starter layout replaced it;
+        /// otherwise how many items could not be decoded and were left out.
+        var skippedItemCount: Int?
+        /// Where the original file was kept. `nil` when the backup itself failed.
+        var backupURL: URL?
+
+        var message: String {
+            let what: String
+            if let skippedItemCount {
+                what = skippedItemCount == 1
+                    ? "1 item in the saved layout could not be read and was left out."
+                    : "\(skippedItemCount) items in the saved layout could not be read and were left out."
+            } else {
+                what = "The saved layout could not be read, so \(AppIdentity.displayName) started with the starter layout."
+            }
+            guard let backupURL else {
+                return "\(what) A backup of the previous file could not be made."
+            }
+            let path = (backupURL.path as NSString).abbreviatingWithTildeInPath
+            return "\(what) The previous file was kept at \(path)."
+        }
+    }
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -80,16 +106,40 @@ final class StatePersister {
     // MARK: - Load
 
     private func loadRaw() -> (AppState, needsStarterSeed: Bool) {
-        guard let data = try? Data(contentsOf: fileURL) else {
+        // Only a truly absent file is a first launch. Anything else is reported via `loadProblem`.
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return (.empty, true)
         }
-        if let decoded = try? JSONDecoder().decode(AppState.self, from: data) {
-            return (decoded, false)
+        guard let data = try? Data(contentsOf: fileURL) else {
+            // Present but unreadable (permissions, I/O): move it aside so the seed does not replace it.
+            let backup = Self.rotateStateBackups(writing: nil, beside: fileURL)
+            NSLog("\(AppIdentity.displayName): could not read state.json; rotated state.json.bak*")
+            loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
+            return (.empty, true)
         }
-        // Preserve unreadable bytes before seeding so a bad decode does not destroy the layout.
-        Self.rotateStateBackups(writing: data, beside: fileURL)
-        NSLog("\(AppIdentity.displayName): could not decode state.json; rotated state.json.bak*")
-        return (.empty, true)
+        guard let decoded = try? JSONDecoder().decode(AppState.self, from: data) else {
+            // Preserve unreadable bytes before seeding so a bad decode does not destroy the layout.
+            let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
+            NSLog("\(AppIdentity.displayName): could not decode state.json; rotated state.json.bak*")
+            loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
+            return (.empty, true)
+        }
+        let decodedCount = decoded.collections.reduce(0) { $0 + $1.items.count }
+        if let rawCount = Self.rawItemCount(in: data), rawCount > decodedCount {
+            // The next save drops what this build could not decode — keep the original bytes.
+            let skipped = rawCount - decodedCount
+            let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
+            NSLog("\(AppIdentity.displayName): skipped \(skipped) undecodable item(s); rotated state.json.bak*")
+            loadProblem = LoadProblem(skippedItemCount: skipped, backupURL: backup)
+        }
+        return (decoded, false)
+    }
+
+    /// Items present in the JSON, whether or not this build can decode them.
+    private static func rawItemCount(in data: Data) -> Int? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let collections = root["collections"] as? [[String: Any]] else { return nil }
+        return collections.reduce(0) { $0 + (($1["items"] as? [Any])?.count ?? 0) }
     }
 
     /// Load URL-item favicons from sidecar files into session memory.
@@ -154,8 +204,11 @@ final class StatePersister {
         return changed ? copy : nil
     }
 
-    /// Keep up to 3 undecodable backups: `state.json.bak`, `.bak.1`, `.bak.2` (newest → oldest).
-    private static func rotateStateBackups(writing data: Data, beside fileURL: URL) {
+    /// Keep up to 3 backups of a file that could not be used as-is: `state.json.bak`, `.bak.1`,
+    /// `.bak.2` (newest → oldest). `data == nil` means the bytes could not be read, so the file
+    /// itself is moved into the newest slot.
+    /// - Returns: the newest backup, or `nil` when it could not be written.
+    private static func rotateStateBackups(writing data: Data?, beside fileURL: URL) -> URL? {
         let dir = fileURL.deletingLastPathComponent()
         let bak = dir.appendingPathComponent("state.json.bak")
         let bak1 = dir.appendingPathComponent("state.json.bak.1")
@@ -168,7 +221,17 @@ final class StatePersister {
         if fm.fileExists(atPath: bak.path) {
             try? fm.moveItem(at: bak, to: bak1)
         }
-        try? data.write(to: bak, options: [.atomic])
+        do {
+            if let data {
+                try data.write(to: bak, options: [.atomic])
+            } else {
+                try fm.moveItem(at: fileURL, to: bak)
+            }
+            return bak
+        } catch {
+            NSLog("\(AppIdentity.displayName): state.json backup failed: \(error)")
+            return nil
+        }
     }
 
     static func makeStarterState() -> AppState {

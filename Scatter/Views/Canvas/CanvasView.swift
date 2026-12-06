@@ -15,15 +15,24 @@ struct CanvasView: View {
     @State var renameText: String = ""
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: PendingDrop?
+    /// Selection action bar frame in canvas coordinates; `.null` while it is not shown.
+    @State private var selectionBarFrame: CGRect = .null
 
     /// Held until Default / Open With {workspace app} / Cancel — whole batch is atomic.
     struct PendingDrop: Identifiable {
         let id = UUID()
-        /// Files/folders that need the Open With confirmation (not `*.code-workspace`).
-        let openChoiceItems: [LauncherItem]
-        /// Apps / URLs / workspaces from the same drop or paste; committed only if the dialog confirms.
-        let otherItems: [LauncherItem]
+        /// The whole drop or paste, in pasteboard order; committed only if the dialog confirms.
+        let items: [LauncherItem]
+        /// Files/folders in `items` that need the Open With confirmation (not `*.code-workspace`).
+        let openChoiceIDs: Set<UUID>
+
+        var openChoiceItems: [LauncherItem] {
+            items.filter { openChoiceIDs.contains($0.id) }
+        }
     }
+
+    /// Named space whose origin is the canvas top-left — the same coordinates as item positions.
+    static let canvasCoordinateSpace = "canvas"
 
     private var iconSize: CGFloat { store.state.settings.iconSize }
     private var labelSize: CGFloat { store.state.settings.labelSize }
@@ -61,7 +70,7 @@ struct CanvasView: View {
                         store.clearContextMenuHighlight()
                         store.selectedItemID = nil
                     },
-                    contextMenuItems: emptyCanvasContextMenuItems,
+                    contextMenuItems: canvasContextMenusBlocked ? [] : emptyCanvasContextMenuItems,
                     onContextMenuOpen: {
                         store.clearSelectionForEmptyContextMenu()
                     },
@@ -84,9 +93,12 @@ struct CanvasView: View {
                     onItemContextMenuHighlight: { store.beginContextMenuHighlight(itemID: $0) },
                     onItemContextMenuHighlightClear: { store.clearContextMenuHighlight() },
                     itemContextMenuItems: { itemID in
-                        guard let item = orderedItems.first(where: { $0.id == itemID }) else { return [] }
+                        // An empty menu makes the right-mouse monitor pass the event on untouched.
+                        guard !canvasContextMenusBlocked,
+                              let item = orderedItems.first(where: { $0.id == itemID }) else { return [] }
                         return itemAppKitContextMenu(item)
-                    }
+                    },
+                    itemContextMenuBlockedRects: contextMenuBlockedRects
                 )
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
 
@@ -180,6 +192,8 @@ struct CanvasView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .coordinateSpace(name: Self.canvasCoordinateSpace)
+            .onPreferenceChange(SelectionBarFrameKey.self) { selectionBarFrame = $0 }
             .padding(.top, Self.canvasTopInset)
             .onAppear { canvasSize = geo.size }
             .onChange(of: geo.size) { _, newSize in canvasSize = newSize }
@@ -378,6 +392,39 @@ struct CanvasView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: SelectionBarFrameKey.self,
+                    value: proxy.frame(in: .named(Self.canvasCoordinateSpace))
+                )
+            }
+        )
+    }
+
+    /// The search overlay or an alert covers the whole canvas. A right-click there is not meant
+    /// for the tile (or empty canvas) underneath.
+    private var canvasContextMenusBlocked: Bool {
+        store.isSearching || store.isPresentingBlockingUI
+    }
+
+    /// Controls drawn above the tiles. A right-click on one must not open the menu of a tile it covers.
+    private var contextMenuBlockedRects: [CGRect] {
+        var rects: [CGRect] = []
+        if let pickerID = store.backgroundPickerItemID,
+           let target = orderedItems.first(where: { $0.id == pickerID }) {
+            let offset = pickerOffset(for: target)
+            rects.append(CGRect(
+                x: offset.width,
+                y: offset.height,
+                width: ItemBackgroundPicker.width,
+                height: ItemBackgroundPicker.height
+            ))
+        }
+        if store.isSelectingItems, !store.selectedItemIDs.isEmpty, !selectionBarFrame.isNull {
+            rects.append(selectionBarFrame)
+        }
+        return rects
     }
 
     private func noteExternalDrag(_ active: Bool) {
@@ -446,5 +493,13 @@ struct CanvasView: View {
     func launcherWindow() -> NSWindow? {
         NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible })
             ?? NSApp.windows.first(where: { $0 is LauncherWindow })
+    }
+}
+
+private struct SelectionBarFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isNull { value = next }
     }
 }

@@ -131,7 +131,7 @@ enum ItemOpener {
                     )
                     return
                 }
-                confirmAppStillRunning(
+                finishAcceptedAppLaunch(
                     bundleURL: url,
                     launched: app,
                     itemName: itemName,
@@ -173,7 +173,7 @@ enum ItemOpener {
                     )
                     return
                 }
-                confirmAppStillRunning(
+                finishAcceptedAppLaunch(
                     bundleURL: url,
                     launched: nil,
                     itemName: itemName,
@@ -191,13 +191,40 @@ enum ItemOpener {
         }
     }
 
+    /// Launch Services / `open` accepted the launch. That is success, the same as Finder: applets and
+    /// launcher stubs exit at once by design, and an app may already be running from another path.
+    /// Only a bundle still under an unapproved quarantine gets the stay-alive check, because
+    /// Gatekeeper can accept that launch and then kill the process.
+    private static func finishAcceptedAppLaunch(
+        bundleURL: URL,
+        launched: NSRunningApplication?,
+        itemName: String,
+        hideOnSuccess: Bool,
+        store: AppStore
+    ) {
+        guard hasUnapprovedQuarantine(at: bundleURL) else {
+            Task { @MainActor in
+                store.endExternalLaunch()
+                if hideOnSuccess { store.hideMainWindow() }
+            }
+            return
+        }
+        confirmAppStillRunning(
+            bundleURL: bundleURL,
+            launched: launched,
+            itemName: itemName,
+            hideOnSuccess: hideOnSuccess,
+            store: store
+        )
+    }
+
     /// How long to wait for a cold-start app to appear in `NSRunningApplication`.
     private static let appLaunchAppearBudget: TimeInterval = 3.0
     /// After first sighting, re-check so bounce-then-die (Gatekeeper) still fails.
     private static let appLaunchStabilityDelay: TimeInterval = 0.75
     private static let appLaunchPollInterval: TimeInterval = 0.2
 
-    /// Gatekeeper / crash-on-launch often completes with `error == nil` before the process dies.
+    /// A quarantined launch often completes with `error == nil` before Gatekeeper kills the process.
     /// Poll until the app appears (slow cold starts) then confirm it stays up briefly.
     private static func confirmAppStillRunning(
         bundleURL: URL,
@@ -265,26 +292,24 @@ enum ItemOpener {
         fallbackMessage: String,
         store: AppStore
     ) {
-        let blocking = launchBlockingAttributes(at: bundleURL)
         let message: String
         let command: String?
-        if blocking.isEmpty {
-            message = fallbackMessage
-            command = nil
-        } else {
-            let listed = blocking.joined(separator: ", ")
+        if hasUnapprovedQuarantine(at: bundleURL) {
             // Quarantine often lives on Contents/MacOS/executable, not the .app root — clear recursively.
             let clearCommand = "xattr -cr \(shellSingleQuoted(bundleURL.path))"
             command = clearCommand
             message = """
             \(fallbackMessage)
 
-            Blocking extended attributes (\(listed)) were found inside the app bundle (not only on the .app icon).
+            A quarantine flag that macOS has not approved (\(quarantineAttributeName)) was found inside the app bundle (not only on the .app icon).
 
-            Clear them recursively in Terminal (\(AppIdentity.displayName) will not modify other apps), then try again:
+            Clear it recursively in Terminal (\(AppIdentity.displayName) will not modify other apps), then try again:
 
             \(clearCommand)
             """
+        } else {
+            message = fallbackMessage
+            command = nil
         }
         Task { @MainActor in
             store.endExternalLaunch()
@@ -292,15 +317,15 @@ enum ItemOpener {
         }
     }
 
-    /// Quarantine / provenance flags that commonly prevent Launch Services from keeping an app running.
-    private static let launchBlockingAttributeNames = [
-        "com.apple.quarantine",
-        "com.apple.provenance",
-    ]
+    /// The only attribute treated as launch-blocking. `com.apple.provenance` and an approved
+    /// quarantine sit on apps that launch normally, so neither is blamed for a failure.
+    private static let quarantineAttributeName = "com.apple.quarantine"
+    /// Bit in the leading hex flags of the quarantine value, set once Gatekeeper has approved the app.
+    private static let quarantineApprovedFlag: UInt32 = 0x0040
 
     /// Check the bundle root and common nested paths — Finder may clear only the root flag.
-    private static func launchBlockingAttributes(at url: URL) -> [String] {
-        var present = Set<String>()
+    /// A flags field that does not parse counts as unapproved.
+    private static func hasUnapprovedQuarantine(at url: URL) -> Bool {
         var candidates = [
             url,
             url.appendingPathComponent("Contents", isDirectory: true),
@@ -309,28 +334,27 @@ enum ItemOpener {
         if let executable = Bundle(url: url)?.executableURL {
             candidates.append(executable)
         }
-        for candidate in candidates {
-            for name in extendedAttributeNames(at: candidate) where launchBlockingAttributeNames.contains(name) {
-                present.insert(name)
+        return candidates.contains { candidate in
+            guard let value = extendedAttributeValue(named: quarantineAttributeName, at: candidate) else {
+                return false
             }
+            // Value is `flags;timestamp;agent;uuid` with `flags` in hex.
+            let flagsField = value.split(separator: ";", omittingEmptySubsequences: false).first ?? ""
+            guard let flags = UInt32(flagsField, radix: 16) else { return true }
+            return flags & quarantineApprovedFlag == 0
         }
-        return launchBlockingAttributeNames.filter { present.contains($0) }
     }
 
-    private static func extendedAttributeNames(at url: URL) -> [String] {
+    /// `nil` when the attribute is absent or unreadable.
+    private static func extendedAttributeValue(named name: String, at url: URL) -> String? {
         url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return [] }
-            let size = listxattr(path, nil, 0, 0)
-            guard size > 0 else { return [] }
-            var buffer = [CChar](repeating: 0, count: size)
-            let written = listxattr(path, &buffer, buffer.count, 0)
-            guard written > 0 else { return [] }
-            return buffer[..<written]
-                .split(separator: 0)
-                .compactMap { chunk -> String? in
-                    guard !chunk.isEmpty else { return nil }
-                    return String(decoding: chunk.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-                }
+            guard let path else { return nil }
+            let size = getxattr(path, name, nil, 0, 0, 0)
+            guard size > 0 else { return nil }
+            var buffer = [UInt8](repeating: 0, count: size)
+            let read = getxattr(path, name, &buffer, buffer.count, 0, 0)
+            guard read > 0 else { return nil }
+            return String(decoding: buffer[..<read], as: UTF8.self)
         }
     }
 

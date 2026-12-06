@@ -97,6 +97,9 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
     /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).
     var itemContextMenuItems: ((UUID) -> [MenuItem])? = nil
+    /// Regions of this view covered by controls drawn above the tiles (palette, selection bar),
+    /// in the same flipped coordinates as `itemFrames`. A right-click inside one is not an item hit.
+    var itemContextMenuBlockedRects: [CGRect] = []
 
     func makeNSView(context: Context) -> WindowBackgroundDragNSView {
         let view = WindowBackgroundDragNSView()
@@ -121,6 +124,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         view.onItemContextMenuHighlight = onItemContextMenuHighlight
         view.onItemContextMenuHighlightClear = onItemContextMenuHighlightClear
         view.itemContextMenuItems = itemContextMenuItems
+        view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
         view.updateHighlightMonitoring()
     }
 }
@@ -145,6 +149,7 @@ final class WindowBackgroundDragNSView: NSView {
     var onItemContextMenuHighlight: ((UUID) -> Void)?
     var onItemContextMenuHighlightClear: (() -> Void)?
     var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
+    var itemContextMenuBlockedRects: [CGRect] = []
 
     private var lastMenuPoint: CGPoint = .zero
     /// Retains leaf-item targets for the open context menu.
@@ -240,6 +245,9 @@ final class WindowBackgroundDragNSView: NSView {
         guard let window, event.window === window else { return nil }
         let point = convert(event.locationInWindow, from: nil)
         guard bounds.contains(point) else { return nil }
+        // The monitor sees every right-click in the window, including ones on a control that
+        // covers a tile. Those belong to the control, not to the tile underneath.
+        guard !itemContextMenuBlockedRects.contains(where: { $0.contains(point) }) else { return nil }
         return itemFrames.last(where: { $0.frame.contains(point) })?.id
     }
 
@@ -261,6 +269,9 @@ final class WindowBackgroundDragNSView: NSView {
         lastMenuPoint = convert(event.locationInWindow, from: nil)
         // Item menus are owned by the right-mouse monitor (`itemContextMenuItems`).
         if itemFrames.contains(where: { $0.frame.contains(lastMenuPoint) }) {
+            return nil
+        }
+        if itemContextMenuBlockedRects.contains(where: { $0.contains(lastMenuPoint) }) {
             return nil
         }
         menuHandlers.removeAll(keepingCapacity: true)

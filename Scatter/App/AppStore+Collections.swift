@@ -30,10 +30,10 @@ extension AppStore {
     func addCollection(named name: String) {
         let nextIndex = (state.collections.map(\.sortIndex).max() ?? -1) + 1
         let collection = AppState.Collection(name: name, sortIndex: nextIndex)
-        mutate {
-            $0.collections.append(collection)
-            $0.settings.selectedCollectionID = collection.id
-        }
+        mutate { $0.collections.append(collection) }
+        // Same transient cleanup as any other switch, so Return cannot open an item
+        // still selected in the collection that just left the screen.
+        selectCollection(collection.id)
     }
 
     func renameCollection(_ id: UUID, to name: String) {

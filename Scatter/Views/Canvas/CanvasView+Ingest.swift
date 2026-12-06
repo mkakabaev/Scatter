@@ -26,17 +26,27 @@ extension CanvasView {
             )
             return
         }
-        for item in pending.otherItems {
+        addInPasteboardOrder(
+            pending.items,
+            openWithWorkspaceAppIDs: openWithWorkspaceApp ? pending.openChoiceIDs : []
+        )
+        pendingDrop = nil
+    }
+
+    /// Add a batch so it reads on the grid in the order it was dropped or pasted.
+    /// Items that share one drop point each take that cell and push the previous arrival right,
+    /// so they go in last-to-first. Items that already have their own free cell are unaffected.
+    private func addInPasteboardOrder(_ items: [LauncherItem], openWithWorkspaceAppIDs: Set<UUID> = []) {
+        for item in items.reversed() {
             if item.kind == .url {
                 store.addWebLink(item)
             } else {
-                store.addItemFromFinder(item, openWithWorkspaceApp: false)
+                store.addItemFromFinder(
+                    item,
+                    openWithWorkspaceApp: openWithWorkspaceAppIDs.contains(item.id)
+                )
             }
         }
-        for item in pending.openChoiceItems {
-            store.addItemFromFinder(item, openWithWorkspaceApp: openWithWorkspaceApp)
-        }
-        pendingDrop = nil
     }
 
     /// `canvasPoint` is the right-click location in the empty-canvas view (tile centers on it, same as drop).
@@ -172,28 +182,17 @@ extension CanvasView {
             return
         }
         let hasWorkspaceApp = CodeWorkspaceAppLocator.application != nil
-        var openChoiceItems: [LauncherItem] = []
-        var otherItems: [LauncherItem] = []
-        for item in items {
-            if ItemURLResolver.isCodeWorkspace(item) {
-                // System default already is the workspace handler; no Open With prompt.
-                otherItems.append(item)
-            } else if hasWorkspaceApp, item.kind.offersOpenWithOnDrop {
-                openChoiceItems.append(item)
-            } else {
-                otherItems.append(item)
-            }
+        var openChoiceIDs: Set<UUID> = []
+        // `*.code-workspace` skips the prompt: the system default already is the workspace handler.
+        for item in items where hasWorkspaceApp
+            && item.kind.offersOpenWithOnDrop
+            && !ItemURLResolver.isCodeWorkspace(item) {
+            openChoiceIDs.insert(item.id)
         }
-        if openChoiceItems.isEmpty {
-            for item in otherItems {
-                if item.kind == .url {
-                    store.addWebLink(item)
-                } else {
-                    store.addItemFromFinder(item, openWithWorkspaceApp: false)
-                }
-            }
+        if openChoiceIDs.isEmpty {
+            addInPasteboardOrder(items)
             return
         }
-        pendingDrop = PendingDrop(openChoiceItems: openChoiceItems, otherItems: otherItems)
+        pendingDrop = PendingDrop(items: items, openChoiceIDs: openChoiceIDs)
     }
 }

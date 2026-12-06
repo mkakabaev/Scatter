@@ -4,6 +4,8 @@ struct CollectionSidebar: View {
     @EnvironmentObject private var store: AppStore
     var onRequestNew: () -> Void
     var onRequestRename: (AppState.Collection) -> Void
+    /// The owner confirms before deleting a collection that still has items.
+    var onRequestDelete: (AppState.Collection) -> Void
 
     @State private var draggingCollectionID: UUID?
     @State private var dragTranslation: CGFloat = 0
@@ -99,7 +101,7 @@ struct CollectionSidebar: View {
             Button("Rename…") { onRequestRename(collection) }
             Divider()
             Button("Delete", role: .destructive) {
-                store.deleteCollection(collection.id)
+                onRequestDelete(collection)
             }
             .disabled(store.state.collections.count <= 1)
         }

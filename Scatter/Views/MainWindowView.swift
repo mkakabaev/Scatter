@@ -8,6 +8,8 @@ struct MainWindowView: View {
     @State private var renameCollectionID: UUID?
     @State private var newCollectionName = ""
     @State private var showNewCollection = false
+    /// Collection waiting on the Delete confirmation. Only set when it has items.
+    @State private var deleteCollectionID: UUID?
     /// Live splitter width while dragging. Nil uses the saved preference.
     @State private var sidebarWidthOverride: Double?
 
@@ -23,6 +25,14 @@ struct MainWindowView: View {
                         onRequestRename: { collection in
                             renameText = collection.name
                             renameCollectionID = collection.id
+                        },
+                        onRequestDelete: { collection in
+                            // Nothing to lose in an empty collection; anything else asks first (no undo).
+                            if collection.items.isEmpty {
+                                store.deleteCollection(collection.id)
+                            } else {
+                                deleteCollectionID = collection.id
+                            }
                         }
                     )
                     .frame(width: width)
@@ -106,6 +116,17 @@ struct MainWindowView: View {
             Text(store.saveFailureMessage ?? "")
         }
         .alert(
+            "Couldn’t Load Layout",
+            isPresented: Binding(
+                get: { store.loadFailureMessage != nil },
+                set: { if !$0 { store.clearLoadFailure() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { store.clearLoadFailure() }
+        } message: {
+            Text(store.loadFailureMessage ?? "")
+        }
+        .alert(
             "Couldn’t Add Items",
             isPresented: Binding(
                 get: { store.ingestFailureMessage != nil },
@@ -139,8 +160,26 @@ struct MainWindowView: View {
                 renameCollectionID = nil
             }
         }
+        .alert(
+            deleteCollectionTitle,
+            isPresented: Binding(
+                get: { deleteCollectionID != nil },
+                set: { if !$0 { deleteCollectionID = nil } }
+            )
+        ) {
+            Button("Cancel", role: .cancel) { deleteCollectionID = nil }
+            Button("Delete", role: .destructive) {
+                if let id = deleteCollectionID {
+                    store.deleteCollection(id)
+                }
+                deleteCollectionID = nil
+            }
+        } message: {
+            Text(deleteCollectionMessage)
+        }
         .onChange(of: showNewCollection) { _, _ in syncCollectionAlertFlag() }
         .onChange(of: renameCollectionID) { _, _ in syncCollectionAlertFlag() }
+        .onChange(of: deleteCollectionID) { _, _ in syncCollectionAlertFlag() }
         // Accept keyboard focus for type-to-search / arrows; no system focus ring
         // (that blue rect flashes around the content, especially during live resize).
         .focusable()
@@ -148,7 +187,25 @@ struct MainWindowView: View {
     }
 
     private func syncCollectionAlertFlag() {
-        store.isPresentingCollectionAlert = showNewCollection || renameCollectionID != nil
+        store.isPresentingCollectionAlert = showNewCollection
+            || renameCollectionID != nil
+            || deleteCollectionID != nil
+    }
+
+    private var collectionPendingDelete: AppState.Collection? {
+        guard let id = deleteCollectionID else { return nil }
+        return store.state.collections.first { $0.id == id }
+    }
+
+    private var deleteCollectionTitle: String {
+        guard let collection = collectionPendingDelete else { return "Delete Collection?" }
+        return "Delete “\(collection.name)”?"
+    }
+
+    private var deleteCollectionMessage: String {
+        let count = collectionPendingDelete?.items.count ?? 0
+        let items = count == 1 ? "Its 1 item" : "Its \(count) items"
+        return "\(items) will be removed from \(AppIdentity.displayName). This can’t be undone."
     }
 
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {
@@ -162,14 +219,7 @@ struct MainWindowView: View {
         guard Self.isLauncherKeyWindow() else { return false }
         guard event.window is LauncherWindow else { return false }
         if store.isSamplingItemBackground { return false }
-        if store.openFailure != nil
-            || store.ingestFailureMessage != nil
-            || store.saveFailureMessage != nil
-            || store.isPresentingItemOpenChoice
-            || store.isPresentingItemRename
-            || store.isPresentingCollectionAlert {
-            return false
-        }
+        if store.isPresentingBlockingUI { return false }
         if store.isSearching { return false }
         if Self.isEditingText() { return false }
         if store.backgroundPickerItemID != nil { return false }
@@ -188,12 +238,7 @@ struct MainWindowView: View {
         }
 
         // Blocking alerts / Finder-drop Open With choice / item or collection Rename — do not paste, search, or Escape-hide under them.
-        if store.openFailure != nil
-            || store.ingestFailureMessage != nil
-            || store.saveFailureMessage != nil
-            || store.isPresentingItemOpenChoice
-            || store.isPresentingItemRename
-            || store.isPresentingCollectionAlert {
+        if store.isPresentingBlockingUI {
             return event
         }
 

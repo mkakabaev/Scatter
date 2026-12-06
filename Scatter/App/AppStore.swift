@@ -47,6 +47,8 @@ final class AppStore: ObservableObject {
     @Published var isPresentingCollectionAlert = false
     /// Transient save failure shown as an alert on the main window. Not persisted.
     @Published var saveFailureMessage: String?
+    /// Launch found `state.json` unusable or partly undecodable. Shown once as an alert; not persisted.
+    @Published var loadFailureMessage: String?
     /// Global frames for sidebar collection rows (canvas item-drag hit-testing). Not published — updated often during layout.
     var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
     /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
@@ -87,6 +89,11 @@ final class AppStore: ObservableObject {
         let persister = StatePersister()
         self.persister = persister
         state = persister.bootstrap()
+        if let problem = persister.loadProblem {
+            // The layout on screen is not the one that was saved — say so instead of starting hidden.
+            loadFailureMessage = problem.message
+            isMainWindowVisible = true
+        }
         persister.onSaveFailure = { [weak self] _ in
             self?.reportSaveFailure(
                 "Couldn’t save your layout. Check disk space and permissions for Application Support."

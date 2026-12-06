@@ -71,7 +71,8 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 - Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`). Dev and installed apps **share** this library — quit one before launching the other.
 - Favicons: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`).
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore.
-- Undecodable JSON → rotate up to 3 backups, then starter seed (do not destroy the unreadable file silently).
+- Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
+- One item that fails to decode is left out instead of failing the file. The original is backed up the same way and the launch alert gives the count (`AppState.Collection` decode, `StatePersister.LoadProblem`).
 - Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`).
 - No auto-migration from other apps’ Application Support folders.
 - Unknown JSON keys are ignored on decode and dropped on next save.
@@ -107,7 +108,7 @@ Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, and `Sid
 
 ### First-launch seed
 
-When `state.json` is missing, undecodable (after backup), or has **zero collections**: collection **Apps** with Finder + Safari (`StatePersister.makeStarterState`). Existing collections (even empty of items) are kept.
+When `state.json` is missing, unreadable or undecodable (after backup), or has **zero collections**: collection **Apps** with Finder + Safari (`StatePersister.makeStarterState`). Existing collections (even empty of items) are kept.
 
 ## UX contracts
 
@@ -116,7 +117,7 @@ When `state.json` is missing, undecodable (after backup), or has **zero collecti
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings is a normal activating `NSWindow` above the panel; do not raise the main panel while Settings is visible.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
-- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted.
+- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once.
 - Appearance prefs in Settings (background with opacity, icon/title size & lines, column/row spacing between tiles). Visual target: dark sidebar + icon tiles, not a settings dashboard.
 
 Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
@@ -126,7 +127,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 - Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
 - **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone; no `__XPC_TZ`).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
-- Missing target or missing Open With app → alert; do not call `NSWorkspace`. App false-success / quarantine advise-only: `ItemOpener` (never clear xattrs; launch-only).
+- Missing target or missing Open With app → alert; do not call `NSWorkspace`. An app launch that LS / `open` accepts is success, even if the app exits at once. The stay-alive check and the quarantine advice apply only when the bundle carries a quarantine flag macOS has not approved: `ItemOpener` (advise-only; never clear xattrs; launch-only).
 - Time zone injection is opt-in: item `applyTimeZone` **and** a valid Settings IANA id.
 
 | Input | Contract |
@@ -155,7 +156,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type). While the dashed drop target is visible, the canvas also draws a pale grid of those snap cells (`SnapToGrid.dragGridLines`; same compressed row pitch, lines shifted by half the column and row spacing so tiles read centered). The full tile slot is centered in that pale cell. The dashed frame is the dragged tile’s painted size, top-aligned in that slot, and clamped to the cell when the cell is smaller. Hovering another collection hides both. The same grid (no dashed cell) shows while a Finder or browser drag is over the canvas, including over tiles. **Option** held when the drag crosses the move threshold leaves a same-cell clone (`duplicateItemInPlace`) and keeps dragging the original — drop elsewhere (or onto another collection) therefore copies.
 - Empty **rows** compress; empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
-- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: non-workspace files/folders get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. `*.code-workspace` files and apps/URLs skip the dialog (workspaces added with no Open With). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
+- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: non-workspace files/folders get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. `*.code-workspace` files and apps/URLs skip the dialog (workspaces added with no Open With). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
 - Web links: http(s) only; no Open With dialog. URL **drag** may pre-set Always Open in the non-default frontmost browser (`BrowserLocator`). ⌘V: if the general pasteboard has a URL **and** `com.apple.linkpresentation.metadata`, treat source as Safari and pre-set Always Open in Safari when it isn’t the system default (`PasteboardIngest` + `BrowserLocator.nonDefaultSafari`); otherwise leave Open With unset. Add… leaves Open With unset. Favicon/title enrichment capped and cancelled on remove/hide (`WebLinkEnricher`).
 - Select mode: multi-select Move / Remove only; no open-on-click, no in-canvas drag. Exit clears appropriately on Done / Escape / navigation / search.
 
@@ -201,7 +202,8 @@ When changing behavior:
 ## Gotchas (non-obvious)
 
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings is AppKit-only (`AppDelegate` + `settingsRequestID`).
-- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked by alerts, rename, Open With choice, or eyedropper (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`).
+- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked by alerts, rename, Open With choice, or eyedropper (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). The alert half of that gate is `AppStore.isPresentingBlockingUI` — add new alerts there.
+- The canvas right-mouse monitor sees every right-click in the window, not only ones that reach a tile. Item and empty-canvas menus stand down under the search overlay and alerts, and inside the palette / selection-bar rects (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`).
 - Collection delete rewrites `sortIndex` from sorted remaining order (same as reorder), not raw array index.
 - `WebLinkEnricher.cancel*` must not zero `runningCount` — each Task’s `defer` owns the decrement.

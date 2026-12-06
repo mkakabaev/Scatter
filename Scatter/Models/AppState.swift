@@ -18,6 +18,29 @@ struct AppState: Codable, Equatable {
             self.sortIndex = sortIndex
             self.items = items
         }
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, sortIndex, items
+        }
+
+        /// An item this build cannot decode (e.g. a `kind` added by a newer build) is left out
+        /// instead of failing the whole layout. `StatePersister` compares against the raw item
+        /// count so it can back up the original file and tell the user.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(UUID.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            sortIndex = try c.decode(Int.self, forKey: .sortIndex)
+            items = try c.decode([LossyItem].self, forKey: .items).compactMap(\.item)
+        }
+
+        private struct LossyItem: Decodable {
+            let item: LauncherItem?
+
+            init(from decoder: Decoder) throws {
+                item = try? LauncherItem(from: decoder)
+            }
+        }
     }
 
     struct Settings: Equatable {

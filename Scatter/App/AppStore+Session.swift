@@ -111,9 +111,22 @@ extension AppStore {
         openFailure = nil
         ingestFailureMessage = nil
         saveFailureMessage = nil
+        loadFailureMessage = nil
         isPresentingItemOpenChoice = false
         isPresentingItemRename = false
         isPresentingCollectionAlert = false
+    }
+
+    /// An alert or dialog owns the main window. Launcher keys, the collection wheel, Escape-hide,
+    /// and canvas item menus all stand down while this is true.
+    var isPresentingBlockingUI: Bool {
+        openFailure != nil
+            || ingestFailureMessage != nil
+            || saveFailureMessage != nil
+            || loadFailureMessage != nil
+            || isPresentingItemOpenChoice
+            || isPresentingItemRename
+            || isPresentingCollectionAlert
     }
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.
@@ -121,14 +134,7 @@ extension AppStore {
     /// Search session active → close overlay only (never hide the window).
     func handleMainWindowCancel() {
         if isSamplingItemBackground { return }
-        if openFailure != nil
-            || ingestFailureMessage != nil
-            || saveFailureMessage != nil
-            || isPresentingItemOpenChoice
-            || isPresentingItemRename
-            || isPresentingCollectionAlert {
-            return
-        }
+        if isPresentingBlockingUI { return }
         if backgroundPickerItemID != nil {
             backgroundPickerItemID = nil
             return
@@ -163,6 +169,10 @@ extension AppStore {
 
     func clearSaveFailure() {
         saveFailureMessage = nil
+    }
+
+    func clearLoadFailure() {
+        loadFailureMessage = nil
     }
 
     /// Ingest aborted (e.g. Open With {App} chosen but the workspace handler is missing). Does not use open-failure copy.
