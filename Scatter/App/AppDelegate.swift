@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
 
-    /// Same grid symbol as the installed app; red (non-template) for Xcode/dev builds.
+    /// Same grid symbol for installed and dev; red (non-template) for Xcode/dev builds.
     private static func statusItemImage() -> NSImage? {
         guard let base = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: AppIdentity.displayName) else {
             return nil

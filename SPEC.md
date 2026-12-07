@@ -180,7 +180,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Menu bar
 
-- Same status symbol for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried. Right click: Quick Access (collections by `sortIndex`, items A–Z), Settings, Show Scatter, Quit. Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open.
+- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried. Right click: Quick Access (collections by `sortIndex`, items A–Z), Settings, Show Scatter, Quit. Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
 
 ### Login item
 
