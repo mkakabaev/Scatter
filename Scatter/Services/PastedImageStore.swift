@@ -71,7 +71,8 @@ enum PastedImageStore {
     private static let fileNameDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        // No year — pastes are almost always current; collision suffix if same minute.
+        formatter.dateFormat = "MMM d 'at' HH.mm"
         return formatter
     }()
 }
