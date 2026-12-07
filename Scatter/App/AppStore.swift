@@ -52,6 +52,14 @@ final class AppStore: ObservableObject {
     var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
     /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
     @Published var itemDragHoverCollectionID: UUID?
+    /// Window-level tile preview while dragging (follows the pointer over the sidebar). Transient; not persisted.
+    @Published var itemDragPreview: ItemDragPreview?
+
+    /// Floating drag image for a canvas item — origin is the tile’s top-leading corner in global coordinates.
+    struct ItemDragPreview: Equatable {
+        var itemID: UUID
+        var globalOrigin: CGPoint
+    }
 
     let persister: StatePersister
     let webLinkEnricher = WebLinkEnricher()

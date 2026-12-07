@@ -76,14 +76,37 @@ extension AppStore {
     }
 
     /// Sidebar collection under `point` in global coordinates, if any.
+    /// Vertical gaps between rows are assigned to the nearer neighbor so drop-hover doesn’t flicker.
+    /// Empty chrome above/below the list stays a miss.
     func collectionID(atGlobalPoint point: CGPoint) -> UUID? {
-        var hit: UUID?
-        for collection in sortedCollections {
-            if let frame = sidebarRowFramesGlobal[collection.id], frame.contains(point) {
-                hit = collection.id
+        let frames: [(id: UUID, frame: CGRect)] = sortedCollections.compactMap { collection in
+            guard let frame = sidebarRowFramesGlobal[collection.id] else { return nil }
+            return (collection.id, frame)
+        }
+        guard !frames.isEmpty else { return nil }
+
+        for entry in frames where entry.frame.contains(point) {
+            return entry.id
+        }
+
+        guard let minX = frames.map(\.frame.minX).min(),
+              let maxX = frames.map(\.frame.maxX).max(),
+              point.x >= minX, point.x <= maxX
+        else { return nil }
+
+        for index in frames.indices {
+            let frame = frames[index].frame
+            let top = index == 0
+                ? frame.minY
+                : (frames[index - 1].frame.maxY + frame.minY) / 2
+            let bottom = index == frames.count - 1
+                ? frame.maxY
+                : (frame.maxY + frames[index + 1].frame.minY) / 2
+            if point.y >= top, point.y <= bottom {
+                return frames[index].id
             }
         }
-        return hit
+        return nil
     }
 
     func setItemDragHoverCollection(_ id: UUID?) {
@@ -92,8 +115,17 @@ extension AppStore {
         }
     }
 
+    func setItemDragPreview(itemID: UUID, globalOrigin: CGPoint) {
+        let next = ItemDragPreview(itemID: itemID, globalOrigin: globalOrigin)
+        if itemDragPreview != next {
+            itemDragPreview = next
+        }
+    }
+
+    /// Clears sidebar drop-hover and the window-level drag preview.
     func clearItemDragHover() {
         itemDragHoverCollectionID = nil
+        itemDragPreview = nil
     }
 
     /// Empty-canvas context menu: drop normal-mode canvas selection.

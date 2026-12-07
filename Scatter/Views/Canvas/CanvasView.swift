@@ -8,6 +8,8 @@ struct CanvasView: View {
     @State private var dragPositions: [UUID: CGPoint] = [:]
     @State private var dragMoved: Set<UUID> = []
     @State private var dropTargetFrame: CGRect?
+    /// Canvas tile coordinate space in global coords (window-level drag preview).
+    @State private var canvasFrameGlobal: CGRect = .null
     /// Finder/browser drags over this canvas. A depth covers the back drop view and the
     /// pass-through overlay both reporting enter/exit for one drag.
     @State private var externalDropDepth = 0
@@ -135,6 +137,7 @@ struct CanvasView: View {
 
                 ForEach(orderedItems) { item in
                     let origin = visualPosition(for: item)
+                    let isDragging = dragMoved.contains(item.id)
                     LauncherItemView(
                         item: item,
                         iconSize: iconSize,
@@ -144,8 +147,10 @@ struct CanvasView: View {
                     )
                     .frame(width: tileWidth, height: tileHeight, alignment: .top)
                     .offset(x: origin.x, y: origin.y)
-                    .animation(dragMoved.contains(item.id) ? nil : AppStore.layoutAnimation, value: item.position)
-                    .zIndex(dragMoved.contains(item.id) ? 1_000 : 0)
+                    // Source tile hides once the window-level preview is up (preview can cross the sidebar).
+                    .opacity(isDragging ? 0 : 1)
+                    .animation(isDragging ? nil : AppStore.layoutAnimation, value: item.position)
+                    .zIndex(isDragging ? 1_000 : 0)
                     .gesture(itemPointerGesture(item))
                 }
 
@@ -190,7 +195,16 @@ struct CanvasView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .coordinateSpace(name: Self.canvasCoordinateSpace)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CanvasGlobalFrameKey.self,
+                        value: proxy.frame(in: .global)
+                    )
+                }
+            )
             .onPreferenceChange(SelectionBarFrameKey.self) { selectionBarFrame = $0 }
+            .onPreferenceChange(CanvasGlobalFrameKey.self) { canvasFrameGlobal = $0 }
             .padding(.top, Self.canvasTopInset)
             .onAppear { canvasSize = geo.size }
             .onChange(of: geo.size) { _, newSize in canvasSize = newSize }
@@ -300,6 +314,7 @@ struct CanvasView: View {
     /// (sidebar drop then moves the original, so the clone stays — copy into another collection).
     /// In select mode: click toggles membership; reposition drag is suppressed (no sidebar drop).
     /// Normal mode: pointer over another sidebar collection moves the item there on drop.
+    /// Visual follow uses a window-level preview (`itemDragPreview`) so the tile can cross the sidebar.
     private func itemPointerGesture(_ item: LauncherItem) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
@@ -319,15 +334,28 @@ struct CanvasView: View {
                 }
                 dragMoved.insert(item.id)
 
+                let unclamped = CGPoint(x: start.x + dx, y: start.y + dy)
+                if !canvasFrameGlobal.isNull {
+                    store.setItemDragPreview(
+                        itemID: item.id,
+                        globalOrigin: CGPoint(
+                            x: canvasFrameGlobal.minX + unclamped.x,
+                            y: canvasFrameGlobal.minY + unclamped.y
+                        )
+                    )
+                }
+
                 let hoverID = store.collectionID(atGlobalPoint: value.location)
+                let overSidebar = isPointerOverSidebar(value.location)
                 let droppingOnOther = hoverID != nil && hoverID != store.selectedCollection?.id
                 store.setItemDragHoverCollection(droppingOnOther ? hoverID : nil)
-                if droppingOnOther {
+                // Sidebar (other collection, current row, empty chrome, splitter): no canvas snap UI.
+                if droppingOnOther || overSidebar {
                     dropTargetFrame = nil
                     return
                 }
 
-                let proposed = CGPoint(x: max(0, start.x + dx), y: max(0, start.y + dy))
+                let proposed = CGPoint(x: max(0, unclamped.x), y: max(0, unclamped.y))
                 dragPositions[item.id] = proposed
                 updateDropTarget(for: item.id, proposed: proposed)
             }
@@ -348,7 +376,7 @@ struct CanvasView: View {
                 }
                 if moved, let hoverID, hoverID != store.selectedCollection?.id {
                     store.moveItem(item.id, toCollection: hoverID)
-                } else if moved, let start {
+                } else if moved, let start, !isPointerOverSidebar(value.location) {
                     let dx = value.location.x - value.startLocation.x
                     let dy = value.location.y - value.startLocation.y
                     store.finalizeItemPlacement(
@@ -356,9 +384,10 @@ struct CanvasView: View {
                         at: CGPoint(x: max(0, start.x + dx), y: max(0, start.y + dy)),
                         canvasSize: canvasSize
                     )
-                } else {
+                } else if !moved {
                     handleClick(item)
                 }
+                // Moved but released over sidebar chrome / current collection: leave item in place.
             }
     }
 
@@ -453,6 +482,12 @@ struct CanvasView: View {
         }
     }
 
+    /// Left of the canvas (sidebar + splitter). Used to suppress canvas snap chrome during item drag.
+    private func isPointerOverSidebar(_ globalPoint: CGPoint) -> Bool {
+        guard !canvasFrameGlobal.isNull else { return false }
+        return globalPoint.x < canvasFrameGlobal.minX
+    }
+
     private func updateDropTarget(for itemID: UUID, proposed: CGPoint) {
         guard let collection = store.selectedCollection else {
             dropTargetFrame = nil
@@ -492,6 +527,14 @@ struct CanvasView: View {
 }
 
 private struct SelectionBarFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isNull { value = next }
+    }
+}
+
+private struct CanvasGlobalFrameKey: PreferenceKey {
     static var defaultValue: CGRect = .null
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
