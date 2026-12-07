@@ -3,7 +3,7 @@ import Foundation
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
-/// On-disk image / video poster frames for launcher tiles (ingest only).
+/// Image / video poster frames for launcher tiles (generated on ingest; sidecars hydrate at launch).
 enum FileThumbnailGenerator {
     /// Same floor as favicons so Settings icon size stays sharp.
     static let maxIconPixels = WebFavicon.maxIconPixels

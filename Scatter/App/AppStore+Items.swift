@@ -151,7 +151,7 @@ extension AppStore {
         enqueueFileThumbnailIfNeeded(prepared)
     }
 
-    /// Image / video files: async Quick Look poster into `iconPNGData` (session; no launch hydrate).
+    /// Image / video files: async Quick Look poster into `iconPNGData` (+ sidecar for launch hydrate).
     private func enqueueFileThumbnailIfNeeded(_ item: LauncherItem) {
         guard item.kind == .file,
               let url = ItemURLResolver.resolve(item),

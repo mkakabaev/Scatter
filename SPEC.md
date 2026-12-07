@@ -63,7 +63,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
 | Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
-| Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` (ingest only) |
+| Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` |
 | Settings UI | `Views/SettingsView.swift` |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
@@ -71,7 +71,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 ## Persistence
 
 - Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`). Dev and installed apps **share** this library — quit one before launching the other.
-- Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`). Launch hydrate loads sidecars for **URL** favicons only. Image/video thumbs are generated on Finder ingest (`FileThumbnailEnricher` + `QLThumbnailGenerator`) into the same store/memory path but are **not** restored at launch.
+- Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`). Launch hydrate loads any existing sidecar (URL favicons and image/video posters). Media thumbs are generated on Finder ingest (`FileThumbnailEnricher` + `QLThumbnailGenerator`).
 - ⌘V bitmap pastes: `pasted-images/Pasted Image ….png` beside `icons/` (`PastedImageStore`). Ingested as a normal **file** item; deleted with the item (or its collection). Option-drag clone copies the managed file.
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore.
 - Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
@@ -98,7 +98,7 @@ LauncherItem
   openWithBookmarkData?, openWithBundleIdentifier?
   backgroundColor?                // ColorHex?; nil = clear
   applyTimeZone                   // default false; encoded only when true
-  iconPNGData?                    // memory only; disk via icons/<id>.png (URL hydrate at launch; media on ingest only)
+  iconPNGData?                    // memory only; disk via icons/<id>.png (hydrated at launch)
 
 AppState.Settings
   backgroundColor, iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical

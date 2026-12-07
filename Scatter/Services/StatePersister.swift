@@ -142,13 +142,12 @@ final class StatePersister {
         return collections.reduce(0) { $0 + (($1["items"] as? [Any])?.count ?? 0) }
     }
 
-    /// Load URL-item favicons from sidecar files into session memory.
+    /// Load custom tile PNGs (URL favicons + image/video posters) from sidecars into session memory.
     private static func hydrateIcons(_ state: inout AppState) {
         for ci in state.collections.indices {
             for ii in state.collections[ci].items.indices {
                 let item = state.collections[ci].items[ii]
-                guard item.kind == .url,
-                      let png = ItemIconStore.load(itemID: item.id) else { continue }
+                guard let png = ItemIconStore.load(itemID: item.id) else { continue }
                 state.collections[ci].items[ii].iconPNGData = png
             }
         }
