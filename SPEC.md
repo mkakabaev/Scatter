@@ -103,12 +103,13 @@ LauncherItem
 
 AppState.Settings
   backgroundColor, iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
+  emptyRowHeightFactor            // empty-row pitch vs full row; see SnapToGrid
   selectedCollectionID?, sidebarWidth, windowWidth/Height
   timeZoneIdentifier?             // IANA; nil = system
   launchAtLogin
 ```
 
-Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, and `SidebarLayout` — do not duplicate numbers here.
+Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `SnapToGrid`, and `SidebarLayout` — do not duplicate numbers here.
 
 ### First-launch seed
 
@@ -122,7 +123,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
 - Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once.
-- Appearance prefs in Settings (background with opacity, icon/title size & lines, column/row spacing between tiles). Visual target: dark sidebar + icon tiles, not a settings dashboard.
+- Appearance prefs in Settings (background with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Visual target: dark sidebar + icon tiles, not a settings dashboard.
 
 Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
 
@@ -163,7 +164,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 ### Layout / ingest
 
 - Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type). Once past the move threshold, the source tile hides and a window-level `itemDragPreview` (`LauncherItemView` in `MainWindowView`) follows the pointer in global coordinates — including over the collections sidebar. Canvas placement still clamps to ≥0. Sidebar drop-hover uses `collectionID(atGlobalPoint:)` with vertical gaps between rows assigned to the nearer neighbor (no flicker). Pointer left of the canvas (sidebar / splitter / empty chrome) suppresses the pale grid and dashed frame; release there (or on the current collection row) leaves the item in place. Hovering another collection also hides both. The same grid (no dashed cell) shows while a Finder or browser drag is over the canvas, including over tiles. While the dashed drop target is visible, the canvas also draws a pale grid of those snap cells (`SnapToGrid.dragGridLines`; same compressed row pitch, lines shifted by half the column and row spacing so tiles read centered). The full tile slot is centered in that pale cell. The dashed frame is the dragged tile’s painted size, top-aligned in that slot, and clamped to the cell when the cell is smaller. **Option** held when the drag crosses the move threshold leaves a same-cell clone (`duplicateItemInPlace`) and keeps dragging the original — drop elsewhere (or onto another collection) therefore copies.
-- Empty **rows** compress; empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
+- Empty **rows** compress (pitch = full row × `emptyRowHeightFactor`); empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
 - Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: **folders** and **editor-openable files** (not `*.code-workspace`) get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. Editor-openable = extension/basename allowlist, else text-family UTI, else (extensionless only) light content sniff — `EditorOpenableDetector`. Non-editor files (images, PDFs, archives, …), `*.code-workspace`, apps, and URLs skip the dialog (workspaces added with no Open With; other skips ingest with Default). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`. After add, **image** and **movie** files get an async Quick Look poster (`FileThumbnailEnricher`): center-cropped square (aspect fill), never upscaled past the source shorter edge / `maxIconPixels`; failure leaves the system file icon. Cancelled on remove / hide (same as favicon enrich).
 - ⌘V bitmap fallback (only when `PasteboardIngest.read` is empty): PNG / TIFF / `NSImage` → PNG under `pasted-images/` (`PastedImageStore`), then same file ingest + thumbnail path. Not used for Finder/browser drop. Remove item / delete collection deletes the managed file; Option-drag duplicate copies it.
 - Web links: http(s) only; no Open With dialog. URL **drag** may pre-set Always Open in the non-default frontmost browser (`BrowserLocator`). ⌘V: if the general pasteboard has a URL **and** `com.apple.linkpresentation.metadata`, treat source as Safari and pre-set Always Open in Safari when it isn’t the system default (`PasteboardIngest` + `BrowserLocator.nonDefaultSafari`); otherwise leave Open With unset. Add… leaves Open With unset. Favicon/title enrichment capped and cancelled on remove/hide (`WebLinkEnricher`).

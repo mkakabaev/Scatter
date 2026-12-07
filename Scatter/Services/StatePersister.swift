@@ -180,7 +180,7 @@ final class StatePersister {
         return changed
     }
 
-    /// Apply half-height empty rows from stored `gridRow`/`gridColumn`, collapsing
+    /// Apply compressed empty rows from stored `gridRow`/`gridColumn`, collapsing
     /// consecutive empty rows to a single spacer. Never re-infer grid from absolute Y on
     /// launch — compressed positions map to the wrong uniform row and erase intentional
     /// single empty-row gaps across restarts.

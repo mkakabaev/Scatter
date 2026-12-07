@@ -51,6 +51,8 @@ struct AppState: Codable, Equatable {
         var titleLineLimit: Int
         var gridSpacingHorizontal: Double
         var gridSpacingVertical: Double
+        /// Empty-row pitch as a fraction of a full occupied row; see `SnapToGrid` for clamps.
+        var emptyRowHeightFactor: Double
         var selectedCollectionID: UUID?
         /// Collection panel width. Restored on launch; see `SidebarLayout` for clamps.
         var sidebarWidth: Double
@@ -67,6 +69,7 @@ struct AppState: Codable, Equatable {
             titleLineLimit: 2,
             gridSpacingHorizontal: 6,
             gridSpacingVertical: 2,
+            emptyRowHeightFactor: SnapToGrid.defaultEmptyRowHeightFactor,
             selectedCollectionID: nil,
             sidebarWidth: SidebarLayout.defaultWidth,
             windowWidth: 730,
@@ -80,7 +83,7 @@ struct AppState: Codable, Equatable {
 extension AppState.Settings: Codable {
     enum CodingKeys: String, CodingKey {
         case backgroundColor, iconSize, labelSize, titleLineLimit
-        case gridSpacingHorizontal, gridSpacingVertical
+        case gridSpacingHorizontal, gridSpacingVertical, emptyRowHeightFactor
         case selectedCollectionID, sidebarWidth, windowWidth, windowHeight
         case timeZoneIdentifier, launchAtLogin
     }
@@ -98,6 +101,10 @@ extension AppState.Settings: Codable {
             ?? Self.default.gridSpacingHorizontal).rounded()
         gridSpacingVertical = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical)
             ?? Self.default.gridSpacingVertical).rounded()
+        emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(
+            try c.decodeIfPresent(Double.self, forKey: .emptyRowHeightFactor)
+                ?? Self.default.emptyRowHeightFactor
+        )
         selectedCollectionID = try c.decodeIfPresent(UUID.self, forKey: .selectedCollectionID)
         sidebarWidth = (try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? Self.default.sidebarWidth).rounded()
         windowWidth = try c.decodeIfPresent(Double.self, forKey: .windowWidth) ?? Self.default.windowWidth
@@ -114,6 +121,7 @@ extension AppState.Settings: Codable {
         try c.encode(titleLineLimit, forKey: .titleLineLimit)
         try c.encode(gridSpacingHorizontal, forKey: .gridSpacingHorizontal)
         try c.encode(gridSpacingVertical, forKey: .gridSpacingVertical)
+        try c.encode(emptyRowHeightFactor, forKey: .emptyRowHeightFactor)
         try c.encodeIfPresent(selectedCollectionID, forKey: .selectedCollectionID)
         try c.encode(sidebarWidth, forKey: .sidebarWidth)
         try c.encode(windowWidth, forKey: .windowWidth)

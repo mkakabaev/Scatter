@@ -5,19 +5,23 @@ extension AppStore {
         mutate {
             let before = $0.settings
             update(&$0.settings)
-            // Appearance dimensions are whole points (prefs sliders step by 1).
+            // Appearance dimensions are whole points (prefs sliders step by 1), except empty-row factor (0.1).
             $0.settings.iconSize = $0.settings.iconSize.rounded()
             $0.settings.labelSize = $0.settings.labelSize.rounded()
             $0.settings.titleLineLimit = TileMetrics.clampedTitleLineLimit($0.settings.titleLineLimit)
             $0.settings.gridSpacingHorizontal = $0.settings.gridSpacingHorizontal.rounded()
             $0.settings.gridSpacingVertical = $0.settings.gridSpacingVertical.rounded()
+            $0.settings.emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(
+                $0.settings.emptyRowHeightFactor
+            )
             $0.settings.sidebarWidth = $0.settings.sidebarWidth.rounded()
-            // Icon / spacing / title-line changes require recomputing absolute positions from grid coords.
+            // Icon / spacing / title-line / empty-row factor changes require recomputing absolute positions from grid coords.
             if before.iconSize != $0.settings.iconSize
                 || before.labelSize != $0.settings.labelSize
                 || before.titleLineLimit != $0.settings.titleLineLimit
                 || before.gridSpacingHorizontal != $0.settings.gridSpacingHorizontal
-                || before.gridSpacingVertical != $0.settings.gridSpacingVertical {
+                || before.gridSpacingVertical != $0.settings.gridSpacingVertical
+                || before.emptyRowHeightFactor != $0.settings.emptyRowHeightFactor {
                 for ci in $0.collections.indices {
                     SnapToGrid.applyCompressedPositions(
                         items: &$0.collections[ci].items,

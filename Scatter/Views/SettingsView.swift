@@ -102,10 +102,20 @@ struct SettingsView: View {
                 ) { value in
                     store.updateSettings { $0.gridSpacingVertical = value.rounded() }
                 }
+                appearanceSlider(
+                    title: "Empty row height",
+                    value: store.state.settings.emptyRowHeightFactor,
+                    range: SnapToGrid.minEmptyRowHeightFactor...SnapToGrid.maxEmptyRowHeightFactor,
+                    valueLabel: { String(format: "%.1f", $0) }
+                ) { value in
+                    store.updateSettings {
+                        $0.emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(value)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 580)
+        .frame(width: 480, height: 620)
         .padding()
     }
 
@@ -114,6 +124,7 @@ struct SettingsView: View {
         title: String,
         value: Double,
         range: ClosedRange<Double>,
+        valueLabel: ((Double) -> String)? = nil,
         onChange: @escaping (Double) -> Void
     ) -> some View {
         HStack {
@@ -126,7 +137,7 @@ struct SettingsView: View {
                 ),
                 in: range
             )
-            Text("\(Int(value))")
+            Text(valueLabel?(value) ?? "\(Int(value))")
                 .monospacedDigit()
                 .frame(width: 36, alignment: .trailing)
         }

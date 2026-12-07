@@ -4,8 +4,16 @@ import CoreGraphics
 enum SnapToGrid {
     static let origin = CGPoint(x: 24, y: 24)
 
-    /// Fully empty grid rows (no items) use this fraction of a normal occupied row pitch.
-    private static let emptyRowHeightFactor: CGFloat = 0.5
+    /// Settings empty-row height factor bounds (fraction of a full occupied row pitch).
+    static let minEmptyRowHeightFactor: Double = 0.1
+    static let maxEmptyRowHeightFactor: Double = 1.0
+    static let defaultEmptyRowHeightFactor: Double = 0.5
+
+    /// Clamp to `minEmptyRowHeightFactor...maxEmptyRowHeightFactor`, rounded to one decimal.
+    static func clampedEmptyRowHeightFactor(_ value: Double) -> Double {
+        let clamped = min(max(value, minEmptyRowHeightFactor), maxEmptyRowHeightFactor)
+        return (clamped * 10).rounded() / 10
+    }
 
     struct Cell: Hashable {
         var column: Int
@@ -26,7 +34,7 @@ enum SnapToGrid {
     }
 
     private static func emptyRowHeight(settings: AppState.Settings) -> CGFloat {
-        fullRowHeight(settings: settings) * emptyRowHeightFactor
+        fullRowHeight(settings: settings) * CGFloat(clampedEmptyRowHeightFactor(settings.emptyRowHeightFactor))
     }
 
     /// Axis-aligned union of all item tiles (top-leading canvas coords). `.null` when empty.
@@ -43,7 +51,7 @@ enum SnapToGrid {
         return bounds
     }
 
-    // MARK: - Apply grid → absolute positions (empty rows = half height)
+    // MARK: - Apply grid → absolute positions (empty rows use settings factor)
 
     /// Renumber `gridRow` so consecutive empty indices become a single empty row.
     /// Leading empties pack away (first occupied → 0). At most one empty between occupied rows.
@@ -73,7 +81,7 @@ enum SnapToGrid {
     }
 
     /// Rewrite every item’s `position` from its `gridColumn`/`gridRow`.
-    /// Collapses consecutive empty rows to one, then empty indices use half pitch.
+    /// Collapses consecutive empty rows to one, then empty indices use `emptyRowHeightFactor` pitch.
     static func applyCompressedPositions(items: inout [LauncherItem], settings: AppState.Settings) {
         collapseConsecutiveEmptyRows(items: &items)
         let occupiedRows = Set(items.map(\.gridRow))
