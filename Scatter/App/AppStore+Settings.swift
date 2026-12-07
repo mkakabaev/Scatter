@@ -11,6 +11,7 @@ extension AppStore {
             $0.settings.titleLineLimit = TileMetrics.clampedTitleLineLimit($0.settings.titleLineLimit)
             $0.settings.gridSpacingHorizontal = $0.settings.gridSpacingHorizontal.rounded()
             $0.settings.gridSpacingVertical = $0.settings.gridSpacingVertical.rounded()
+            $0.settings.sidebarWidth = $0.settings.sidebarWidth.rounded()
             // Icon / spacing / title-line changes require recomputing absolute positions from grid coords.
             if before.iconSize != $0.settings.iconSize
                 || before.labelSize != $0.settings.labelSize

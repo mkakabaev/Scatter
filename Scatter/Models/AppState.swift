@@ -99,7 +99,7 @@ extension AppState.Settings: Codable {
         gridSpacingVertical = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical)
             ?? Self.default.gridSpacingVertical).rounded()
         selectedCollectionID = try c.decodeIfPresent(UUID.self, forKey: .selectedCollectionID)
-        sidebarWidth = try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? Self.default.sidebarWidth
+        sidebarWidth = (try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? Self.default.sidebarWidth).rounded()
         windowWidth = try c.decodeIfPresent(Double.self, forKey: .windowWidth) ?? Self.default.windowWidth
         windowHeight = try c.decodeIfPresent(Double.self, forKey: .windowHeight) ?? Self.default.windowHeight
         timeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
