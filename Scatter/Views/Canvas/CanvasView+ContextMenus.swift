@@ -112,6 +112,7 @@ extension CanvasView {
         items.append(.separator())
         items.append(.init(title: "Rename…") { _ in
             renameText = item.displayName
+            renameFieldID = UUID()
             renameItemID = item.id
         })
         items.append(.init(title: "Background…") { _ in

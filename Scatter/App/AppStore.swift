@@ -42,7 +42,7 @@ final class AppStore: ObservableObject {
     @Published var isPresentingItemOpenChoice = false
     /// Item Rename… alert is up. Suppresses launcher key handling (same as collection rename).
     @Published var isPresentingItemRename = false
-    /// New Collection / Rename Collection alert is up. Suppresses Escape-hide via `handleMainWindowCancel`.
+    /// New Collection / Rename Collection / Delete Collection alert is up. Suppresses Escape-hide via `handleMainWindowCancel`.
     @Published var isPresentingCollectionAlert = false
     /// Transient save failure shown as an alert on the main window. Not persisted.
     @Published var saveFailureMessage: String?

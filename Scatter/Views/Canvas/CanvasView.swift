@@ -15,6 +15,8 @@ struct CanvasView: View {
     @State private var externalDropDepth = 0
     @State var renameItemID: UUID?
     @State var renameText: String = ""
+    /// New identity each Rename… so the alert `TextField` is not reused empty.
+    @State var renameFieldID = UUID()
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: PendingDrop?
     /// Selection action bar frame in canvas coordinates; `.null` while it is not shown.
@@ -225,6 +227,7 @@ struct CanvasView: View {
             set: { if !$0 { renameItemID = nil } }
         )) {
             TextField("Name", text: $renameText)
+                .id(renameFieldID)
             Button("Cancel", role: .cancel) { renameItemID = nil }
             Button("Rename") {
                 if let id = renameItemID {

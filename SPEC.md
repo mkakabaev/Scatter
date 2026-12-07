@@ -65,6 +65,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
 | Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` |
 | Settings UI | `Views/SettingsView.swift` |
+| Item / collection Rename dialog | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
 | Canvas item drag preview (over sidebar) | `AppStore.itemDragPreview`, `MainWindowView`, `CanvasView` |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
@@ -218,3 +219,4 @@ When changing behavior:
 - `WebLinkEnricher.cancel*` must not zero `runningCount` — each Task’s `defer` owns the decrement.
 - Quick Look `makeKey` activates the app; `applicationDidBecomeActive` / `bringMainWindowToFront` must stand down while `QuickLookPreview.isSessionActive` or the launcher `orderFrontRegardless` flashes/dismisses the panel.
 - Space Quick Look timing: keyDown arms; show only after `holdThreshold`; then `stickyCommitWindow` chooses sticky vs dismiss-on-release. Peek stays non-key; sticky `makeKey` is deferred one turn. KeyUp must run for the whole armed/peeking press.
+- SwiftUI `.alert` `TextField` reuses an empty AppKit field on the 2nd+ present when the bound string is unchanged. Rename bumps `renameFieldID` and `.id`s the field on every open so SwiftUI recreates it. (Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen.)

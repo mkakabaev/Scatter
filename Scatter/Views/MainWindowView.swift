@@ -4,6 +4,8 @@ import AppKit
 struct MainWindowView: View {
     @EnvironmentObject private var store: AppStore
     @State private var renameText: String = ""
+    /// New identity each Rename… so the alert `TextField` is not reused empty.
+    @State private var renameFieldID = UUID()
     /// Collection the Rename… context menu was opened on. Not the active selection.
     @State private var renameCollectionID: UUID?
     @State private var newCollectionName = ""
@@ -24,6 +26,7 @@ struct MainWindowView: View {
                         onRequestNew: { showNewCollection = true },
                         onRequestRename: { collection in
                             renameText = collection.name
+                            renameFieldID = UUID()
                             renameCollectionID = collection.id
                         },
                         onRequestDelete: { collection in
@@ -155,6 +158,7 @@ struct MainWindowView: View {
             set: { if !$0 { renameCollectionID = nil } }
         )) {
             TextField("Name", text: $renameText)
+                .id(renameFieldID)
             Button("Cancel", role: .cancel) { renameCollectionID = nil }
             Button("Rename") {
                 if let id = renameCollectionID {
