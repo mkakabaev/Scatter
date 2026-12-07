@@ -53,6 +53,24 @@ extension AppStore {
         QuickLookPreview.shared.handleSpaceKeyUp()
     }
 
+    /// Item context menu Quick Look — sticky immediately. Same resolve rules as Space (beep if not previewable).
+    func showQuickLook(for item: LauncherItem) {
+        guard let resolved = ItemURLResolver.resolveDetailed(item),
+              resolved.url.isFileURL,
+              FileManager.default.fileExists(atPath: resolved.url.path)
+        else {
+            NSSound.beep()
+            return
+        }
+        refreshStaleBookmarks(
+            for: item.id,
+            itemBookmark: resolved.refreshedBookmarkData,
+            openWithBookmark: nil
+        )
+        setCanvasSelection(item.id, highlighted: false)
+        QuickLookPreview.shared.showSticky(fileURL: resolved.url)
+    }
+
     func updateSidebarRowFrames(_ frames: [UUID: CGRect]) {
         sidebarRowFramesGlobal = frames
     }
@@ -134,6 +152,7 @@ extension AppStore {
         QuickLookPreview.shared.close()
         clearSearch()
         webLinkEnricher.cancelAll()
+        fileThumbnailEnricher.cancelAll()
         // Keep `selectedItemID` / highlight flag across hide/show (including dismiss-on-open).
         clearItemDragHover()
         exitItemSelection()

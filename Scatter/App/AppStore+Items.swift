@@ -142,6 +142,20 @@ extension AppStore {
                 $0.collections[ci].items = items
             }
         }
+        enqueueFileThumbnailIfNeeded(prepared)
+    }
+
+    /// Image / video files: async Quick Look poster into `iconPNGData` (session; no launch hydrate).
+    private func enqueueFileThumbnailIfNeeded(_ item: LauncherItem) {
+        guard item.kind == .file,
+              let url = ItemURLResolver.resolve(item),
+              FileThumbnailGenerator.isSupported(at: url) else { return }
+        fileThumbnailEnricher.enrich(
+            itemID: item.id,
+            fileURL: url,
+            itemExists: { [weak self] id in self?.findItem(id) != nil },
+            setIcon: { [weak self] id, png in self?.setItemIcon(id, pngData: png) }
+        )
     }
 
     func renameItem(_ itemID: UUID, to name: String) {
@@ -164,6 +178,7 @@ extension AppStore {
     func removeItems(_ itemIDs: Set<UUID>) {
         guard !itemIDs.isEmpty else { return }
         webLinkEnricher.cancel(itemIDs: itemIDs)
+        fileThumbnailEnricher.cancel(itemIDs: itemIDs)
         ItemIconStore.remove(itemIDs: itemIDs)
         withAnimation(Self.layoutAnimation) {
             mutate {

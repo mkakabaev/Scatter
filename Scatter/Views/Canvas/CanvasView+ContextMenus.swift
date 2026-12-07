@@ -92,6 +92,9 @@ extension CanvasView {
             items.append(.init(title: "Reveal in Finder") { _ in
                 ItemOpener.reveal(item, keepWindowOpen: false, store: store)
             })
+            items.append(.init(title: "Quick Look") { _ in
+                store.showQuickLook(for: item)
+            })
         }
         if item.supportsOpenWith {
             items.append(.separator())

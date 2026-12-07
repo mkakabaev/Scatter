@@ -63,6 +63,18 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdThreshold, execute: show)
     }
 
+    /// Context menu: sticky panel immediately (no Space hold timing). Reloads if already sticky.
+    func showSticky(fileURL url: URL) {
+        cancelTimers()
+        fileURL = url
+        ignoreSpaceInPanel = false
+        if presentation == .sticky, let panel = QLPreviewPanel.shared(), panel.isVisible {
+            panel.reloadData()
+            return
+        }
+        commitSticky()
+    }
+
     /// Space keyUp: quick tap / commit-window release → sticky; late release → close.
     func handleSpaceKeyUp() {
         cancelTimers()

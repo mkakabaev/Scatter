@@ -55,6 +55,7 @@ final class AppStore: ObservableObject {
 
     let persister: StatePersister
     let webLinkEnricher = WebLinkEnricher()
+    let fileThumbnailEnricher = FileThumbnailEnricher()
 
     struct OpenFailure: Equatable {
         var itemName: String

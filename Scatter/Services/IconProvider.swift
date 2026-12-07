@@ -3,19 +3,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum IconProvider {
-    /// Favicon ImageRenderer results keyed by PNG bytes + point size + backing scale.
+    /// Custom PNG ImageRenderer results keyed by PNG bytes + point size + backing scale.
     @MainActor
     private static var faviconCache: [FaviconCacheKey: NSImage] = [:]
 
-    /// Main tile icon. `*.code-workspace` uses the default workspace-handler app icon when one exists.
+    /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing.
+    /// `*.code-workspace` uses the default workspace-handler app icon when one exists.
     @MainActor
     static func icon(for item: LauncherItem, size: CGFloat) -> NSImage {
         let image: NSImage
         if ItemURLResolver.isCodeWorkspace(item), let editor = CodeWorkspaceAppLocator.application {
             image = NSWorkspace.shared.icon(forFile: editor.url.path)
-        } else if item.kind == .url, let data = item.iconPNGData, let favicon = NSImage(data: data) {
-            favicon.isTemplate = false
-            return insetLikeMacOSIcon(favicon, pngData: data, pointSize: size)
+        } else if let data = item.iconPNGData, let custom = NSImage(data: data) {
+            // URL favicons and image/video ingest thumbnails share the same squircle framing.
+            custom.isTemplate = false
+            return insetLikeMacOSIcon(custom, pngData: data, pointSize: size)
         } else if item.kind == .url {
             image = NSWorkspace.shared.icon(for: UTType.html)
         } else if let url = ItemURLResolver.resolve(item) {

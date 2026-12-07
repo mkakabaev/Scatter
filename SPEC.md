@@ -63,14 +63,15 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
 | Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
+| Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` (ingest only) |
 | Settings UI | `Views/SettingsView.swift` |
 
-Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview.
+Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
 
 ## Persistence
 
 - Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`). Dev and installed apps **share** this library — quit one before launching the other.
-- Favicons: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`).
+- Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`). Launch hydrate loads sidecars for **URL** favicons only. Image/video thumbs are generated on Finder ingest (`FileThumbnailEnricher` + `QLThumbnailGenerator`) into the same store/memory path but are **not** restored at launch.
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore.
 - Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
 - One item that fails to decode is left out instead of failing the file. The original is backed up the same way and the launch alert gives the count (`AppState.Collection` decode, `StatePersister.LoadProblem`).
@@ -96,7 +97,7 @@ LauncherItem
   openWithBookmarkData?, openWithBundleIdentifier?
   backgroundColor?                // ColorHex?; nil = clear
   applyTimeZone                   // default false; encoded only when true
-  iconPNGData?                    // URL items: memory only; disk via icons/<id>.png
+  iconPNGData?                    // memory only; disk via icons/<id>.png (URL hydrate at launch; media on ingest only)
 
 AppState.Settings
   backgroundColor, iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
@@ -139,6 +140,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | Return (canvas) | Primary open; always hide on success. ⌘Return = Reveal (same as ⌘-click; Option keeps) |
 | Return (search) | Open highlighted hit; ⌘Return = Reveal; Option keeps window |
 | Space (canvas) | Quick Look for `selectedItemID` when previewable (`QLPreviewPanel`); beep otherwise. **keyDown** arms only (no show). After `holdThreshold`, show non-key peek and start `stickyCommitWindow`: release in that window → sticky; hold past it → dismiss on keyUp. Release before first show → sticky. Sticky + Space closes. Never type-to-search. Off in select mode / search / blocking UI. KeyUp handled even if QL is key |
+| Item context Quick Look | Apps / files / folders only (with Reveal). Sticky immediately via `AppStore.showQuickLook` — same resolve/existence as Space (beep if missing); no hold timing |
 | ⌘-click | Reveal in Finder (no-op for URLs); hide on success (Option keeps) |
 | Shift-click | Select mode if collection has **>1** items; else Open. ⌘ wins if both held |
 | Escape | `handleMainWindowCancel` — gated while eyedropper, blocking alerts, rename/new alerts, palette, select mode, search (search clears overlay only) |
@@ -160,7 +162,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type). While the dashed drop target is visible, the canvas also draws a pale grid of those snap cells (`SnapToGrid.dragGridLines`; same compressed row pitch, lines shifted by half the column and row spacing so tiles read centered). The full tile slot is centered in that pale cell. The dashed frame is the dragged tile’s painted size, top-aligned in that slot, and clamped to the cell when the cell is smaller. Hovering another collection hides both. The same grid (no dashed cell) shows while a Finder or browser drag is over the canvas, including over tiles. **Option** held when the drag crosses the move threshold leaves a same-cell clone (`duplicateItemInPlace`) and keeps dragging the original — drop elsewhere (or onto another collection) therefore copies.
 - Empty **rows** compress; empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
-- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: **folders** and **editor-openable files** (not `*.code-workspace`) get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. Editor-openable = extension/basename allowlist, else text-family UTI, else (extensionless only) light content sniff — `EditorOpenableDetector`. Non-editor files (images, PDFs, archives, …), `*.code-workspace`, apps, and URLs skip the dialog (workspaces added with no Open With; other skips ingest with Default). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
+- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: **folders** and **editor-openable files** (not `*.code-workspace`) get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. Editor-openable = extension/basename allowlist, else text-family UTI, else (extensionless only) light content sniff — `EditorOpenableDetector`. Non-editor files (images, PDFs, archives, …), `*.code-workspace`, apps, and URLs skip the dialog (workspaces added with no Open With; other skips ingest with Default). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`. After add, **image** and **movie** files get an async Quick Look poster (`FileThumbnailEnricher`); failure leaves the system file icon. Cancelled on remove / hide (same as favicon enrich).
 - Web links: http(s) only; no Open With dialog. URL **drag** may pre-set Always Open in the non-default frontmost browser (`BrowserLocator`). ⌘V: if the general pasteboard has a URL **and** `com.apple.linkpresentation.metadata`, treat source as Safari and pre-set Always Open in Safari when it isn’t the system default (`PasteboardIngest` + `BrowserLocator.nonDefaultSafari`); otherwise leave Open With unset. Add… leaves Open With unset. Favicon/title enrichment capped and cancelled on remove/hide (`WebLinkEnricher`).
 - Select mode: multi-select Move / Remove only; no open-on-click, no in-canvas drag. Exit clears appropriately on Done / Escape / navigation / search.
 

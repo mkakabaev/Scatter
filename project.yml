@@ -48,3 +48,4 @@ targets:
     dependencies:
       - package: KeyboardShortcuts
       - sdk: QuickLookUI.framework
+      - sdk: QuickLookThumbnailing.framework

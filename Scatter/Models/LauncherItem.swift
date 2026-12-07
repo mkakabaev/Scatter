@@ -96,8 +96,10 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     var openWithBundleIdentifier: String?
     var backgroundColor: ColorHex?
     var applyTimeZone: Bool
-    /// In-memory favicon PNG for a URL item (`nil` = generic HTML icon).
-    /// Persisted as `icons/<id>.png` via `ItemIconStore` — not written into `state.json`.
+    /// In-memory custom tile PNG (`nil` = system / generic icon).
+    /// URL favicons hydrate from `icons/<id>.png` at launch; image/video ingest thumbnails
+    /// are written the same way but not restored on launch (session after add only).
+    /// Never encoded into `state.json`.
     var iconPNGData: Data?
 
     init(

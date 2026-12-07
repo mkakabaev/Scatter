@@ -47,6 +47,7 @@ extension AppStore {
         guard state.collections.count > 1 else { return }
         let removedIDs = Set(state.collections.first(where: { $0.id == id })?.items.map(\.id) ?? [])
         webLinkEnricher.cancel(itemIDs: removedIDs)
+        fileThumbnailEnricher.cancel(itemIDs: removedIDs)
         ItemIconStore.remove(itemIDs: removedIDs)
         mutate {
             $0.collections.removeAll { $0.id == id }
