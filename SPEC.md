@@ -145,7 +145,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop onto current collection (beep if empty); while searching, paste goes to the search field |
-| Arrows | If canvas selection is nil or not on the open collection, select + highlight the top-left tile (`gridRow` then `gridColumn`). Otherwise nearest-neighbor (and show the accent). Off in select mode. Search moves search highlight only — never canvas selection |
+| Arrows | If canvas selection is nil or not on the open collection, select + highlight the top-left tile (`gridRow` then `gridColumn`). Otherwise axis-preferring grid neighbor (`nearestOnAxis`: same row for ←/→, same column for ↑/↓, then along-axis distance — not Euclidean diagonal). Show the accent. Off in select mode. Search moves search highlight only — never canvas selection |
 | Type | Search overlay over **all** collections’ `displayName` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI-only Remove) |
 

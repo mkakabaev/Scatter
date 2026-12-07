@@ -446,13 +446,13 @@ struct MainWindowView: View {
         let target: LauncherItem?
         switch keyCode {
         case 123: // left
-            target = nearest(from: current, in: items) { $0.position.x < current.position.x && abs($0.position.y - current.position.y) < abs($0.position.x - current.position.x) * 2 }
+            target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: false)
         case 124: // right
-            target = nearest(from: current, in: items) { $0.position.x > current.position.x && abs($0.position.y - current.position.y) < abs($0.position.x - current.position.x) * 2 }
+            target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: true)
         case 125: // down
-            target = nearest(from: current, in: items) { $0.position.y > current.position.y && abs($0.position.x - current.position.x) < abs($0.position.y - current.position.y) * 2 }
+            target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: true)
         case 126: // up
-            target = nearest(from: current, in: items) { $0.position.y < current.position.y && abs($0.position.x - current.position.x) < abs($0.position.y - current.position.y) * 2 }
+            target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: false)
         default:
             target = nil
         }
@@ -473,12 +473,30 @@ struct MainWindowView: View {
         }
     }
 
-    private func nearest(from current: LauncherItem, in items: [LauncherItem], filter: (LauncherItem) -> Bool) -> LauncherItem? {
+    /// Arrow neighbor: prefer the pressed axis (same row for ←/→, same column for ↑/↓),
+    /// then the closest cell along that axis. Avoids Euclidean jumps onto a nearer diagonal.
+    private static func nearestOnAxis(
+        from current: LauncherItem,
+        in items: [LauncherItem],
+        horizontal: Bool,
+        forward: Bool
+    ) -> LauncherItem? {
         items
-            .filter { $0.id != current.id && filter($0) }
+            .filter { item in
+                guard item.id != current.id else { return false }
+                if horizontal {
+                    return forward ? item.gridColumn > current.gridColumn : item.gridColumn < current.gridColumn
+                }
+                return forward ? item.gridRow > current.gridRow : item.gridRow < current.gridRow
+            }
             .min { a, b in
-                hypot(a.position.x - current.position.x, a.position.y - current.position.y)
-                    < hypot(b.position.x - current.position.x, b.position.y - current.position.y)
+                let aPerp = abs(horizontal ? a.gridRow - current.gridRow : a.gridColumn - current.gridColumn)
+                let bPerp = abs(horizontal ? b.gridRow - current.gridRow : b.gridColumn - current.gridColumn)
+                if aPerp != bPerp { return aPerp < bPerp }
+                let aAlong = abs(horizontal ? a.gridColumn - current.gridColumn : a.gridRow - current.gridRow)
+                let bAlong = abs(horizontal ? b.gridColumn - current.gridColumn : b.gridRow - current.gridRow)
+                if aAlong != bAlong { return aAlong < bAlong }
+                return a.id.uuidString < b.id.uuidString
             }
     }
 }
