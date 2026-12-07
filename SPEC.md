@@ -54,6 +54,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Open / reveal / TZ / launch diagnostics | `Services/ItemOpener.swift` |
 | Open With resolve | `Services/OpenWithResolver.swift` |
+| Drop Open With eligibility (editor-ish files) | `Services/EditorOpenableDetector.swift` |
 | Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift` |
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
 | Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarLayout.swift` |
@@ -135,8 +136,8 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | Input | Contract |
 |-------|----------|
 | Click | Primary open; keep `selectedItemID` without accent; hide **only on success**. Option keeps window |
-| Return (canvas) | Primary open; always hide on success |
-| Return (search) | Open highlighted hit; Option keeps window |
+| Return (canvas) | Primary open; always hide on success. ⌘Return = Reveal (same as ⌘-click; Option keeps) |
+| Return (search) | Open highlighted hit; ⌘Return = Reveal; Option keeps window |
 | Space (canvas) | Quick Look for `selectedItemID` when previewable (`QLPreviewPanel`); beep otherwise. **keyDown** arms only (no show). After `holdThreshold`, show non-key peek and start `stickyCommitWindow`: release in that window → sticky; hold past it → dismiss on keyUp. Release before first show → sticky. Sticky + Space closes. Never type-to-search. Off in select mode / search / blocking UI. KeyUp handled even if QL is key |
 | ⌘-click | Reveal in Finder (no-op for URLs); hide on success (Option keeps) |
 | Shift-click | Select mode if collection has **>1** items; else Open. ⌘ wins if both held |
@@ -159,7 +160,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Drag free-form in view state; first persistence write is `finalizeItemPlacement`. Drop commits with `SnapToGrid.placeReplacing` (text-insert semantics; see that type). While the dashed drop target is visible, the canvas also draws a pale grid of those snap cells (`SnapToGrid.dragGridLines`; same compressed row pitch, lines shifted by half the column and row spacing so tiles read centered). The full tile slot is centered in that pale cell. The dashed frame is the dragged tile’s painted size, top-aligned in that slot, and clamped to the cell when the cell is smaller. Hovering another collection hides both. The same grid (no dashed cell) shows while a Finder or browser drag is over the canvas, including over tiles. **Option** held when the drag crosses the move threshold leaves a same-cell clone (`duplicateItemInPlace`) and keeps dragging the original — drop elsewhere (or onto another collection) therefore copies.
 - Empty **rows** compress; empty **columns** do not. Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
-- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: non-workspace files/folders get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. `*.code-workspace` files and apps/URLs skip the dialog (workspaces added with no Open With). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
+- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: **folders** and **editor-openable files** (not `*.code-workspace`) get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added. Editor-openable = extension/basename allowlist, else text-family UTI, else (extensionless only) light content sniff — `EditorOpenableDetector`. Non-editor files (images, PDFs, archives, …), `*.code-workspace`, apps, and URLs skip the dialog (workspaces added with no Open With; other skips ingest with Default). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`.
 - Web links: http(s) only; no Open With dialog. URL **drag** may pre-set Always Open in the non-default frontmost browser (`BrowserLocator`). ⌘V: if the general pasteboard has a URL **and** `com.apple.linkpresentation.metadata`, treat source as Safari and pre-set Always Open in Safari when it isn’t the system default (`PasteboardIngest` + `BrowserLocator.nonDefaultSafari`); otherwise leave Open With unset. Add… leaves Open With unset. Favicon/title enrichment capped and cancelled on remove/hide (`WebLinkEnricher`).
 - Select mode: multi-select Move / Remove only; no open-on-click, no in-canvas drag. Exit clears appropriately on Done / Escape / navigation / search.
 

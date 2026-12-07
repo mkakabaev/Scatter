@@ -22,6 +22,7 @@
 		4D4EF97D8B6D1D1FA4FAF1C0 /* WebFavicon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24D1ED8A91AD1573B662A64 /* WebFavicon.swift */; };
 		5297E982E13A680502ED1D28 /* QuickLookUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9BB4330B4363382E9131F15D /* QuickLookUI.framework */; };
 		54A1F9DEFA3869978B9993A0 /* LoginItemManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8938ECF89184377DD4870A9 /* LoginItemManager.swift */; };
+		574DFC37BC62B509EA18CF38 /* EditorOpenableDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99EEFF616DEF0E14A8FEE9E3 /* EditorOpenableDetector.swift */; };
 		58EEAE88CB4E89BC752FB348 /* SidebarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4D014A09EE92053C06A6603 /* SidebarLayout.swift */; };
 		5B38A3C427C3D9FE8B2BDFE1 /* LauncherItemIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74F94D22733C2FF525C395C /* LauncherItemIconView.swift */; };
 		5DBCCC596900E24B88C1F505 /* AddItemsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A7D292FF8672AD3DC232DF /* AddItemsPanel.swift */; };
@@ -98,6 +99,7 @@
 		8F01E0F309FC5E896337DFC2 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		907748FC4A5AF324475E4781 /* CollectionSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionSidebar.swift; sourceTree = "<group>"; };
 		921CCCB1FC3740A201A13821 /* QuickLookPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookPreview.swift; sourceTree = "<group>"; };
+		99EEFF616DEF0E14A8FEE9E3 /* EditorOpenableDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorOpenableDetector.swift; sourceTree = "<group>"; };
 		9BB4330B4363382E9131F15D /* QuickLookUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookUI.framework; path = System/Library/Frameworks/QuickLookUI.framework; sourceTree = SDKROOT; };
 		9FBC7706031E3C496AD80F5F /* MainWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowView.swift; sourceTree = "<group>"; };
 		A15222639E8A09CE85F150C2 /* OpenWithResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenWithResolver.swift; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 				B8A7D292FF8672AD3DC232DF /* AddItemsPanel.swift */,
 				352B932B5D9149204DCDE002 /* BrowserLocator.swift */,
 				E301D7AD55835EA7FC868903 /* CodeWorkspaceAppLocator.swift */,
+				99EEFF616DEF0E14A8FEE9E3 /* EditorOpenableDetector.swift */,
 				D7CB51066487904F9A614588 /* FileDisplayName.swift */,
 				34CA15542A5014170AC4C24E /* HotkeyManager.swift */,
 				DD34F2881CE2C64129FF6E2C /* IconProvider.swift */,
@@ -381,6 +384,7 @@
 				B60C2D1947947C0ACF8CA500 /* CollectionSidebar.swift in Sources */,
 				3C04BB3969CAB85C68FF20FF /* CollectionWheelMonitor.swift in Sources */,
 				A5E01C7C790330CBDA24BBD6 /* ColorHex.swift in Sources */,
+				574DFC37BC62B509EA18CF38 /* EditorOpenableDetector.swift in Sources */,
 				C8F62A1FA163C8BA1A08924A /* FieldEditorStyle.swift in Sources */,
 				65155EF2BC0667DD708C31C4 /* FileDisplayName.swift in Sources */,
 				D31CFEA9AB03FDE0B5CEFF77 /* HotkeyManager.swift in Sources */,

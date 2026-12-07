@@ -172,8 +172,8 @@ extension CanvasView {
     }
 
     /// Shared kind branch for drop / paste / Add…. Call sites only choose positions.
-    /// When a `.code-workspace` handler exists and any file/folder (non-workspace) needs the dialog,
-    /// the whole batch waits for confirm/cancel.
+    /// When a `.code-workspace` handler exists and any folder or editor-openable file
+    /// (non-workspace) needs the dialog, the whole batch waits for confirm/cancel.
     private func commitIngest(_ items: [LauncherItem]) {
         guard !items.isEmpty else { return }
         // Do not replace a batch waiting on Default / Open With {App} / Cancel.
@@ -184,9 +184,11 @@ extension CanvasView {
         let hasWorkspaceApp = CodeWorkspaceAppLocator.application != nil
         var openChoiceIDs: Set<UUID> = []
         // `*.code-workspace` skips the prompt: the system default already is the workspace handler.
+        // Non-editor files (images, PDFs, archives, …) skip too — Default ingest, no dialog.
         for item in items where hasWorkspaceApp
             && item.kind.offersOpenWithOnDrop
-            && !ItemURLResolver.isCodeWorkspace(item) {
+            && !ItemURLResolver.isCodeWorkspace(item)
+            && EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item) {
             openChoiceIDs.insert(item.id)
         }
         if openChoiceIDs.isEmpty {

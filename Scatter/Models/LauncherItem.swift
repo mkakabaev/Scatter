@@ -9,8 +9,9 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         case folder
         case url
 
-        /// Files and folders may get the Finder-drop Open With confirmation when a
-        /// `.code-workspace` handler exists (`*.code-workspace` files skip the dialog).
+        /// Files and folders are eligible for the Finder-drop Open With confirmation when a
+        /// `.code-workspace` handler exists. Files still need `EditorOpenableDetector`;
+        /// `*.code-workspace` files skip the dialog.
         var offersOpenWithOnDrop: Bool {
             self == .file || self == .folder
         }

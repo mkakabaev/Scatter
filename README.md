@@ -34,7 +34,7 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 
 - **Click** — open (hides the window on success)
 - **⌥-click** — open and keep the window open
-- **⌘-click** — Reveal in Finder (apps, files, folders)
+- **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
 - **⇧-click** — enter select mode for that item (when the collection has more than one)
 
 ## Special options

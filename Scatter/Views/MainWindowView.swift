@@ -332,9 +332,14 @@ struct MainWindowView: View {
         case 53: // escape
             store.handleMainWindowCancel()
             return nil
-        case 36, 76: // return
+        case 36, 76: // return — ⌘ reveals (same as ⌘-click); plain opens and always hides
             if let id = store.selectedItemID, let item = store.findItem(id) {
-                ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
+                if event.modifierFlags.contains(.command) {
+                    let keepOpen = event.modifierFlags.contains(.option)
+                    ItemOpener.reveal(item, keepWindowOpen: keepOpen, store: store)
+                } else {
+                    ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
+                }
             }
             return nil
         case 49: // space — Quick Look (arm on down; keyUp commits or dismisses)
