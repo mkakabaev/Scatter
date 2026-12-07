@@ -56,6 +56,7 @@
 		CCD9AFBF5DFACDE74DCFEDA1 /* IconProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD34F2881CE2C64129FF6E2C /* IconProvider.swift */; };
 		D31CFEA9AB03FDE0B5CEFF77 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CA15542A5014170AC4C24E /* HotkeyManager.swift */; };
 		D5B2807210AB5F2BA2A4C963 /* QuickLookPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921CCCB1FC3740A201A13821 /* QuickLookPreview.swift */; };
+		D79DF878EBE0D377654A4919 /* PastedImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75E917FFACE50B9BE3BFF259 /* PastedImageStore.swift */; };
 		D81C6444127EE4B2A55938A2 /* SnapToGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C53DBE148B3C27511929BE /* SnapToGrid.swift */; };
 		D9B15F94F85E8FB04D508699 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73439A9E375583E5EF9EB3A3 /* AppState.swift */; };
 		E178E4665FDC1A030C387B91 /* WebHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B45F54AD9637C6A31090C2B /* WebHTML.swift */; };
@@ -95,6 +96,7 @@
 		6D73760705670D045993475A /* MinimalBookmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimalBookmark.swift; sourceTree = "<group>"; };
 		6EDECA429A9721AC1E5D82B8 /* WebLinkFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebLinkFetcher.swift; sourceTree = "<group>"; };
 		73439A9E375583E5EF9EB3A3 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		75E917FFACE50B9BE3BFF259 /* PastedImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PastedImageStore.swift; sourceTree = "<group>"; };
 		7A970F47DFE7EB87E4432E85 /* LauncherItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherItemView.swift; sourceTree = "<group>"; };
 		7E2BC253B799C4B752FE578E /* ItemBackgroundPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemBackgroundPicker.swift; sourceTree = "<group>"; };
 		889CA59228A8CC07D8B08E5F /* AppMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMain.swift; sourceTree = "<group>"; };
@@ -203,6 +205,7 @@
 				04F4BBF53DFA72A7CE963459 /* OpenWithPanel.swift */,
 				A15222639E8A09CE85F150C2 /* OpenWithResolver.swift */,
 				3F4A22EEC63396FA8C08D604 /* PasteboardIngest.swift */,
+				75E917FFACE50B9BE3BFF259 /* PastedImageStore.swift */,
 				921CCCB1FC3740A201A13821 /* QuickLookPreview.swift */,
 				2F10219E725D5A6523C51F90 /* SearchLayoutTranslit.swift */,
 				E4D014A09EE92053C06A6603 /* SidebarLayout.swift */,
@@ -416,6 +419,7 @@
 				EAC737FA99ACB898C71A17D2 /* OpenWithPanel.swift in Sources */,
 				EBF578B1855819336E7B1D82 /* OpenWithResolver.swift in Sources */,
 				F4C2EABCC415BED9A5B4910C /* PasteboardIngest.swift in Sources */,
+				D79DF878EBE0D377654A4919 /* PastedImageStore.swift in Sources */,
 				D5B2807210AB5F2BA2A4C963 /* QuickLookPreview.swift in Sources */,
 				9D10F27101298D304E19AD61 /* SearchHit.swift in Sources */,
 				0A0C7A65AF0E15B3847DA886 /* SearchLayoutTranslit.swift in Sources */,

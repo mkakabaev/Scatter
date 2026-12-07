@@ -20,6 +20,7 @@ struct PasteboardContents {
 
 enum PasteboardIngest {
     /// Prefer on-disk file URLs; otherwise VS Code/Cursor `code/file-list`; otherwise http(s); otherwise any URL.
+    /// Does not read raw bitmap pastes — those are ⌘V-only via `imagePNGData(from:)`.
     static func read(from pasteboard: NSPasteboard) -> PasteboardContents {
         if let files = pasteboard.readObjects(
             forClasses: [NSURL.self],
@@ -83,6 +84,36 @@ enum PasteboardIngest {
     /// Heuristic: general pasteboard carries Link Presentation metadata → treat source as Safari.
     static func containsLinkPresentationMetadata(on pasteboard: NSPasteboard) -> Bool {
         pasteboard.data(forType: linkPresentationMetadataType) != nil
+    }
+
+    /// Raw clipboard bitmap for ⌘V when `read(from:)` is empty (screenshots, Copy Image, Preview).
+    /// Prefers PNG bytes; otherwise TIFF / `NSImage` → PNG. Nil when nothing drawable is present.
+    static func imagePNGData(from pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png), looksLikeImage(png) {
+            return png
+        }
+        if let tiff = pasteboard.data(forType: .tiff), let png = pngData(fromImageData: tiff) {
+            return png
+        }
+        if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+           let image = images.first,
+           let tiff = image.tiffRepresentation,
+           let png = pngData(fromImageData: tiff) {
+            return png
+        }
+        return nil
+    }
+
+    private static func looksLikeImage(_ data: Data) -> Bool {
+        guard !data.isEmpty else { return false }
+        return NSImage(data: data) != nil
+    }
+
+    private static func pngData(fromImageData data: Data) -> Data? {
+        guard let image = NSImage(data: data),
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
     }
 
     private static func urlsFromVSCodeFileList(on pasteboard: NSPasteboard) -> [URL]? {

@@ -14,7 +14,8 @@ enum FileThumbnailGenerator {
         return type.conforms(to: .image) || type.conforms(to: .movie)
     }
 
-    /// Best Quick Look thumbnail, scaled down to `maxIconPixels`, encoded as PNG.
+    /// Best Quick Look thumbnail, center-cropped to a square (aspect fill), encoded as PNG.
+    /// Never upscales: output side is `min(shorter edge, maxIconPixels)`.
     static func pngThumbnail(for url: URL) async -> Data? {
         let scale = await MainActor.run {
             NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
@@ -27,7 +28,7 @@ enum FileThumbnailGenerator {
             representationTypes: .thumbnail
         )
         guard let image = await bestCGImage(for: request) else { return nil }
-        return pngData(from: image)
+        return squarePNGData(from: image)
     }
 
     private static func contentType(of url: URL) -> UTType? {
@@ -45,25 +46,37 @@ enum FileThumbnailGenerator {
         }
     }
 
-    private static func pngData(from source: CGImage) -> Data? {
+    /// Center-crop to square (aspect fill), then downscale only when larger than `maxIconPixels`.
+    private static func squarePNGData(from source: CGImage) -> Data? {
         let pixelsWide = source.width
         let pixelsHigh = source.height
-        let sourcePixels = max(pixelsWide, pixelsHigh)
-        guard sourcePixels >= 1 else { return nil }
-        let scale = min(1, Double(maxIconPixels) / Double(sourcePixels))
-        let width = max(1, Int((Double(pixelsWide) * scale).rounded(.down)))
-        let height = max(1, Int((Double(pixelsHigh) * scale).rounded(.down)))
+        guard pixelsWide >= 1, pixelsHigh >= 1 else { return nil }
+
+        let cropSide = min(pixelsWide, pixelsHigh)
+        let cropRect = CGRect(
+            x: (pixelsWide - cropSide) / 2,
+            y: (pixelsHigh - cropSide) / 2,
+            width: cropSide,
+            height: cropSide
+        )
+        guard let cropped = source.cropping(to: cropRect) else { return nil }
+
+        let outputSide = min(cropSide, maxIconPixels)
+        if outputSide == cropSide {
+            return NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:])
+        }
+
         guard let context = CGContext(
             data: nil,
-            width: width,
-            height: height,
+            width: outputSide,
+            height: outputSide,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         context.interpolationQuality = .high
-        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: outputSide, height: outputSide))
         guard let rendered = context.makeImage() else { return nil }
         return NSBitmapImageRep(cgImage: rendered).representation(using: .png, properties: [:])
     }

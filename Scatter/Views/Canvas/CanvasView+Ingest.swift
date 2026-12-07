@@ -84,12 +84,18 @@ extension CanvasView {
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;
     /// otherwise the next free grid cell(s).
     /// URL + `com.apple.linkpresentation.metadata` → Always Open in Safari when Safari isn’t default.
+    /// When the pasteboard has no file/URL payload, a raw bitmap is saved under `pasted-images/` and
+    /// ingested as a normal image file.
     func pasteFromClipboard() {
         let pasteboard = NSPasteboard.general
-        let contents = PasteboardIngest.read(from: pasteboard)
-        guard !contents.isEmpty else {
-            NSSound.beep()
-            return
+        var contents = PasteboardIngest.read(from: pasteboard)
+        if contents.isEmpty {
+            guard let png = PasteboardIngest.imagePNGData(from: pasteboard),
+                  let fileURL = PastedImageStore.savePNG(png) else {
+                NSSound.beep()
+                return
+            }
+            contents = PasteboardContents(items: [.init(url: fileURL, title: nil)])
         }
         let bindSafari = PasteboardIngest.containsLinkPresentationMetadata(on: pasteboard)
 

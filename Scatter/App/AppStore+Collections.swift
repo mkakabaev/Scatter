@@ -45,7 +45,12 @@ extension AppStore {
     func deleteCollection(_ id: UUID) {
         // Keep at least one collection so Finder drop / paste / Add… always have a target.
         guard state.collections.count > 1 else { return }
-        let removedIDs = Set(state.collections.first(where: { $0.id == id })?.items.map(\.id) ?? [])
+        let removedItems = state.collections.first(where: { $0.id == id })?.items ?? []
+        let removedIDs = Set(removedItems.map(\.id))
+        let managedPasteURLs = removedItems.compactMap { item -> URL? in
+            guard let url = ItemURLResolver.resolve(item) else { return nil }
+            return PastedImageStore.isManaged(url) ? url : nil
+        }
         webLinkEnricher.cancel(itemIDs: removedIDs)
         fileThumbnailEnricher.cancel(itemIDs: removedIDs)
         ItemIconStore.remove(itemIDs: removedIDs)
@@ -59,6 +64,9 @@ extension AppStore {
                 cols[i].sortIndex = i
             }
             $0.collections = cols
+        }
+        for url in managedPasteURLs {
+            PastedImageStore.removeIfManaged(url)
         }
     }
 

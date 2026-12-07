@@ -29,6 +29,12 @@ extension AppStore {
         guard let original = findItem(itemID) else { return nil }
         var clone = original
         clone.id = UUID()
+        // Managed paste files are owned by one item — copy so Remove on either side stays independent.
+        if let sourceURL = ItemURLResolver.resolve(original),
+           let copied = PastedImageStore.duplicateIfManaged(sourceURL) {
+            clone.bookmarkData = MinimalBookmark.data(for: copied)
+            clone.urlString = copied.absoluteString
+        }
         if let png = original.iconPNGData ?? ItemIconStore.load(itemID: original.id) {
             if ItemIconStore.save(itemID: clone.id, pngData: png) {
                 clone.iconPNGData = png
@@ -177,6 +183,10 @@ extension AppStore {
 
     func removeItems(_ itemIDs: Set<UUID>) {
         guard !itemIDs.isEmpty else { return }
+        let managedPasteURLs = itemIDs.compactMap { id -> URL? in
+            guard let item = findItem(id), let url = ItemURLResolver.resolve(item) else { return nil }
+            return PastedImageStore.isManaged(url) ? url : nil
+        }
         webLinkEnricher.cancel(itemIDs: itemIDs)
         fileThumbnailEnricher.cancel(itemIDs: itemIDs)
         ItemIconStore.remove(itemIDs: itemIDs)
@@ -192,6 +202,9 @@ extension AppStore {
                     )
                 }
             }
+        }
+        for url in managedPasteURLs {
+            PastedImageStore.removeIfManaged(url)
         }
         if let id = selectedItemID, itemIDs.contains(id) {
             clearCanvasSelection()
