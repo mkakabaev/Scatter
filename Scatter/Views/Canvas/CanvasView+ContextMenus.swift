@@ -112,7 +112,7 @@ extension CanvasView {
             renameItemID = item.id
         })
         items.append(.init(title: "Background…") { _ in
-            store.selectedItemID = item.id
+            store.setCanvasSelection(item.id, highlighted: false)
             store.backgroundPickerItemID = item.id
         })
         items.append(.init(

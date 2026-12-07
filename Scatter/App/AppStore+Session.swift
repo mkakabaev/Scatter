@@ -4,11 +4,21 @@ import AppKit
 extension AppStore {
     func requestSettings() {
         backgroundPickerItemID = nil
-        clearContextMenuHighlight()
         clearItemDragHover()
         clearSearch()
         exitItemSelection()
         settingsRequestID &+= 1
+    }
+
+    /// Canvas focus for Return / arrows. `highlighted` draws the accent (keyboard); mouse open uses `false`.
+    func setCanvasSelection(_ id: UUID?, highlighted: Bool) {
+        selectedItemID = id
+        isCanvasSelectionHighlighted = id != nil && highlighted
+    }
+
+    func clearCanvasSelection() {
+        selectedItemID = nil
+        isCanvasSelectionHighlighted = false
     }
 
     func updateSidebarRowFrames(_ frames: [UUID: CGRect]) {
@@ -36,21 +46,10 @@ extension AppStore {
         itemDragHoverCollectionID = nil
     }
 
-    /// Highlight the item under an opening context menu (normal mode only).
-    func beginContextMenuHighlight(itemID: UUID) {
-        guard !isSelectingItems else { return }
-        contextMenuItemID = itemID
-    }
-
-    func clearContextMenuHighlight() {
-        contextMenuItemID = nil
-    }
-
-    /// Empty-canvas context menu: drop menu highlight and normal selection.
+    /// Empty-canvas context menu: drop normal-mode canvas selection.
     func clearSelectionForEmptyContextMenu() {
         guard !isSelectingItems else { return }
-        contextMenuItemID = nil
-        selectedItemID = nil
+        clearCanvasSelection()
     }
 
     func requestPaste() {
@@ -61,7 +60,6 @@ extension AppStore {
     /// Enter multi-select mode. `seed` is the initial set (item **Select…** seeds that tile).
     func enterItemSelection(seeding seed: Set<UUID> = []) {
         backgroundPickerItemID = nil
-        clearContextMenuHighlight()
         clearItemDragHover()
         clearSearch()
         isSelectingItems = true
@@ -103,8 +101,7 @@ extension AppStore {
         isMainWindowVisible = false
         clearSearch()
         webLinkEnricher.cancelAll()
-        selectedItemID = nil
-        clearContextMenuHighlight()
+        // Keep `selectedItemID` / highlight flag across hide/show (including dismiss-on-open).
         clearItemDragHover()
         exitItemSelection()
         backgroundPickerItemID = nil

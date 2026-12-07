@@ -408,7 +408,13 @@ struct MainWindowView: View {
     private func moveCanvasSelection(keyCode: UInt16) {
         let items = store.visibleItems
         guard !items.isEmpty else { return }
-        let current = items.first(where: { $0.id == store.selectedItemID }) ?? items[0]
+        // Nil or an ID outside the open collection: any arrow seeds top-left (no neighbor jump).
+        guard let current = items.first(where: { $0.id == store.selectedItemID }) else {
+            if let seed = Self.topLeftItem(in: items) {
+                store.setCanvasSelection(seed.id, highlighted: true)
+            }
+            return
+        }
         let target: LauncherItem?
         switch keyCode {
         case 123: // left
@@ -423,7 +429,19 @@ struct MainWindowView: View {
             target = nil
         }
         if let target {
-            store.selectedItemID = target.id
+            store.setCanvasSelection(target.id, highlighted: true)
+        } else if !store.isCanvasSelectionHighlighted {
+            // Mouse-selected item: first arrow reveals the accent without moving.
+            store.setCanvasSelection(current.id, highlighted: true)
+        }
+    }
+
+    /// Lowest `gridRow`, then lowest `gridColumn` (grid is source of truth for placement).
+    private static func topLeftItem(in items: [LauncherItem]) -> LauncherItem? {
+        items.min { a, b in
+            if a.gridRow != b.gridRow { return a.gridRow < b.gridRow }
+            if a.gridColumn != b.gridColumn { return a.gridColumn < b.gridColumn }
+            return a.id.uuidString < b.id.uuidString
         }
     }
 

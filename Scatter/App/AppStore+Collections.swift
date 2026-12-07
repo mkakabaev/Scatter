@@ -3,8 +3,7 @@ import Foundation
 extension AppStore {
     func selectCollection(_ id: UUID) {
         mutate { $0.settings.selectedCollectionID = id }
-        selectedItemID = nil
-        clearContextMenuHighlight()
+        clearCanvasSelection()
         clearItemDragHover()
         clearSearch()
         exitItemSelection()

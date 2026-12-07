@@ -13,9 +13,8 @@ final class AppStore: ObservableObject {
     /// Highlight in the search overlay results list only — never drives canvas selection.
     @Published var searchSelectedItemID: UUID?
     @Published var selectedItemID: UUID?
-    /// Transient accent target while an item context menu is open. Not persisted.
-    /// When non-nil, canvas highlight follows this ID instead of `selectedItemID`.
-    @Published var contextMenuItemID: UUID?
+    /// Accent stroke on `selectedItemID`. Keyboard navigation turns this on; mouse click/drag keeps selection but leaves it off. Not persisted.
+    @Published var isCanvasSelectionHighlighted = false
     /// Explicit multi-select mode for the open collection. Transient; not persisted.
     @Published var isSelectingItems = false
     /// IDs toggled while `isSelectingItems`. Transient; not persisted.

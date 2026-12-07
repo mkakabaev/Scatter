@@ -179,7 +179,7 @@ extension AppStore {
             }
         }
         if let id = selectedItemID, itemIDs.contains(id) {
-            selectedItemID = nil
+            clearCanvasSelection()
         }
         selectedItemIDs.subtract(itemIDs)
         if isSelectingItems, selectedItemIDs.isEmpty {
@@ -306,7 +306,7 @@ extension AppStore {
             }
         }
         if let id = selectedItemID, itemIDs.contains(id) {
-            selectedItemID = nil
+            clearCanvasSelection()
         }
         // Destination collection switch ends multi-select (same as `selectCollection`).
         exitItemSelection()

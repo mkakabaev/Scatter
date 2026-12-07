@@ -67,8 +67,7 @@ struct CanvasView: View {
                 WindowBackgroundDragView(
                     onClick: {
                         if store.isSelectingItems { return }
-                        store.clearContextMenuHighlight()
-                        store.selectedItemID = nil
+                        store.clearCanvasSelection()
                     },
                     contextMenuItems: canvasContextMenusBlocked ? [] : emptyCanvasContextMenuItems,
                     onContextMenuOpen: {
@@ -90,8 +89,6 @@ struct CanvasView: View {
                             )
                         )
                     },
-                    onItemContextMenuHighlight: { store.beginContextMenuHighlight(itemID: $0) },
-                    onItemContextMenuHighlightClear: { store.clearContextMenuHighlight() },
                     itemContextMenuItems: { itemID in
                         // An empty menu makes the right-mouse monitor pass the event on untouched.
                         guard !canvasContextMenusBlocked,
@@ -277,15 +274,13 @@ struct CanvasView: View {
         if store.isSelectingItems {
             return store.selectedItemIDs.contains(item.id)
         }
-        // While a context menu is open, only the menu target shows the accent stroke.
-        if let menuID = store.contextMenuItemID {
-            return item.id == menuID
-        }
+        // Accent is keyboard-driven; mouse open keeps `selectedItemID` without drawing it.
+        guard store.isCanvasSelectionHighlighted else { return false }
         return store.selectedItemID == item.id
     }
 
     private func handleClick(_ item: LauncherItem) {
-        store.selectedItemID = item.id
+        store.setCanvasSelection(item.id, highlighted: false)
         let flags = NSEvent.modifierFlags
         let keepOpen = flags.contains(.option)
         if flags.contains(.command) {
@@ -311,7 +306,7 @@ struct CanvasView: View {
                 if store.isSelectingItems { return }
                 if dragOrigins[item.id] == nil {
                     dragOrigins[item.id] = item.position.cgPoint
-                    store.selectedItemID = item.id
+                    store.setCanvasSelection(item.id, highlighted: false)
                 }
                 guard let start = dragOrigins[item.id] else { return }
                 let dx = value.location.x - value.startLocation.x

@@ -89,11 +89,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// When true, ordinary clicks pass through (`hitTest` returns nil). Drag routing still
     /// uses registered pasteboard types and z-order, so this view can sit above tiles.
     var passesMouseEventsThrough: Bool = false
-    /// Canvas item frames in this view’s flipped coordinates (for context-menu highlight).
+    /// Canvas item frames in this view’s flipped coordinates (for item context-menu hit-testing).
     var itemFrames: [ItemFrame] = []
-    /// Right-click on an item frame → transient highlight (canvas only).
-    var onItemContextMenuHighlight: ((UUID) -> Void)? = nil
-    var onItemContextMenuHighlightClear: (() -> Void)? = nil
     /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
     /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).
     var itemContextMenuItems: ((UUID) -> [MenuItem])? = nil
@@ -121,11 +118,9 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         // Canvas is the only surface that ingests Finder/URL drops; sidebar chrome does not.
         view.isCanvasDropTarget = onURLsDropped != nil
         view.itemFrames = itemFrames
-        view.onItemContextMenuHighlight = onItemContextMenuHighlight
-        view.onItemContextMenuHighlightClear = onItemContextMenuHighlightClear
         view.itemContextMenuItems = itemContextMenuItems
         view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
-        view.updateHighlightMonitoring()
+        view.updateItemContextMenuMonitoring()
     }
 }
 
@@ -146,8 +141,6 @@ final class WindowBackgroundDragNSView: NSView {
         }
     }
     var itemFrames: [WindowBackgroundDragView.ItemFrame] = []
-    var onItemContextMenuHighlight: ((UUID) -> Void)?
-    var onItemContextMenuHighlightClear: (() -> Void)?
     var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
     var itemContextMenuBlockedRects: [CGRect] = []
 
@@ -202,18 +195,18 @@ final class WindowBackgroundDragNSView: NSView {
     }
 
     deinit {
-        tearDownHighlightMonitoring()
+        tearDownItemContextMenuMonitoring()
     }
 
-    func updateHighlightMonitoring() {
-        if onItemContextMenuHighlight != nil {
-            installHighlightMonitoring()
+    func updateItemContextMenuMonitoring() {
+        if itemContextMenuItems != nil {
+            installItemContextMenuMonitoring()
         } else {
-            tearDownHighlightMonitoring()
+            tearDownItemContextMenuMonitoring()
         }
     }
 
-    private func installHighlightMonitoring() {
+    private func installItemContextMenuMonitoring() {
         guard rightMouseMonitor == nil else { return }
         rightMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self else { return event }
@@ -226,16 +219,13 @@ final class WindowBackgroundDragNSView: NSView {
             let items = builder(itemID)
             guard !items.isEmpty else { return event }
 
-            self.onItemContextMenuHighlight?(itemID)
             let point = self.convert(event.locationInWindow, from: nil)
             self.lastMenuPoint = point
             self.menuHandlers.removeAll(keepingCapacity: true)
             let menu = self.buildMenu(from: items, point: point)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                // `popUpContextMenu` runs until dismiss — clear highlight for this menu only.
                 NSMenu.popUpContextMenu(menu, with: event, for: self)
-                self.onItemContextMenuHighlightClear?()
             }
             return nil
         }
@@ -251,15 +241,11 @@ final class WindowBackgroundDragNSView: NSView {
         return itemFrames.last(where: { $0.frame.contains(point) })?.id
     }
 
-    private func tearDownHighlightMonitoring() {
+    private func tearDownItemContextMenuMonitoring() {
         if let rightMouseMonitor {
             NSEvent.removeMonitor(rightMouseMonitor)
         }
         rightMouseMonitor = nil
-    }
-
-    func clearItemHighlightSession() {
-        onItemContextMenuHighlightClear?()
     }
 
     // MARK: - Context menu
@@ -275,7 +261,6 @@ final class WindowBackgroundDragNSView: NSView {
             return nil
         }
         menuHandlers.removeAll(keepingCapacity: true)
-        clearItemHighlightSession()
         onContextMenuOpen?()
         return buildMenu(from: contextMenuItems, point: lastMenuPoint)
     }
@@ -462,9 +447,6 @@ extension WindowBackgroundDragNSView {
         guard event.type == .leftMouseDown, let window else { return }
         let start = event.locationInWindow
         var didMoveWindow = false
-
-        // Left-click ends any stuck item-menu highlight (e.g. menu begin never arrived).
-        clearItemHighlightSession()
 
         window.trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp],

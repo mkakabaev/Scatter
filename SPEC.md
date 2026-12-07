@@ -127,12 +127,14 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 - Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
 - **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone; no `__XPC_TZ`).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
+- Canvas `selectedItemID` survives open/reveal (success or failure) and window hide/show. Collection switch and empty-canvas click still clear it; multi-select still exits on hide.
+- Accent highlight (`isCanvasSelectionHighlighted`) is for keyboard navigation only. Mouse click/drag sets selection without the accent; right-click does not accent the tile.
 - Missing target or missing Open With app → alert; do not call `NSWorkspace`. An app launch that LS / `open` accepts is success, even if the app exits at once. The stay-alive check and the quarantine advice apply only when the bundle carries a quarantine flag macOS has not approved: `ItemOpener` (advise-only; never clear xattrs; launch-only).
 - Time zone injection is opt-in: item `applyTimeZone` **and** a valid Settings IANA id.
 
 | Input | Contract |
 |-------|----------|
-| Click | Primary open; hide **only on success**. Option keeps window |
+| Click | Primary open; keep `selectedItemID` without accent; hide **only on success**. Option keeps window |
 | Return (canvas) | Primary open; always hide on success |
 | Return (search) | Open highlighted hit; Option keeps window |
 | ⌘-click | Reveal in Finder (no-op for URLs); hide on success (Option keeps) |
@@ -142,7 +144,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop onto current collection (beep if empty); while searching, paste goes to the search field |
-| Arrows | Canvas nearest-neighbor (off in select mode). Search moves search highlight only — never canvas selection |
+| Arrows | If canvas selection is nil or not on the open collection, select + highlight the top-left tile (`gridRow` then `gridColumn`). Otherwise nearest-neighbor (and show the accent). Off in select mode. Search moves search highlight only — never canvas selection |
 | Type | Search overlay over **all** collections’ `displayName` |
 | Delete / ⌫ | **Never** removes canvas items (UI-only Remove) |
 
