@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import QuickLookUI
 import SwiftUI
 
 @MainActor
@@ -66,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Do not steal focus back while Launch Services is bringing up another app —
         // that bounce-then-deactivate cycle can quit some utilities (e.g. measurement tools).
         guard !store.isLaunchingExternalApp else { return }
+        // Quick Look’s makeKey activates us; raising the launcher over the panel flashes/dismisses it.
+        guard !QuickLookPreview.shared.isSessionActive else { return }
         raiseMainWindowIfVisible()
     }
 
@@ -74,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Skips while Settings is up so activate-for-settings does not bury Settings under the panel.
     private func raiseMainWindowIfVisible() {
         guard !store.isLaunchingExternalApp else { return }
+        guard !QuickLookPreview.shared.isSessionActive else { return }
         if let settings = settingsWindow, settings.isVisible { return }
         guard store.isMainWindowVisible, let window = mainWindow, window.isVisible else { return }
         bringMainWindowToFront()
@@ -82,6 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Hidden → show on mouse screen as key (without activating the app).
     /// Visible and front → hide. Visible but inactive/buried → raise only (no re-center).
     private func toggleOrRaiseMainWindow() {
+        // Hotkey / status click while Quick Look is up: dismiss everything (panel + launcher).
+        if QuickLookPreview.shared.isSessionActive {
+            store.hideMainWindow()
+            return
+        }
         if store.isMainWindowVisible, let window = mainWindow, window.isVisible {
             if mainWindowIsFrontmost || window.isKeyWindow {
                 store.hideMainWindow()
@@ -104,6 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Key + topmost without `NSApp.activate`, so the previous app keeps the menu bar.
     /// `moveToActiveSpace` on the panel migrates it to the current desktop Space when ordered front.
     private func bringMainWindowToFront() {
+        // Never order the launcher over an open Quick Look panel (activate race → flash).
+        guard !QuickLookPreview.shared.isSessionActive else { return }
         guard let window = mainWindow else { return }
         window.collectionBehavior.insert(.moveToActiveSpace)
         window.makeKeyAndOrderFront(nil)
@@ -244,6 +255,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // first type-to-search focus does not flash frosted glass chrome.
         FieldEditorStyle.warm(in: window)
         mainWindow = window
+        QuickLookPreview.shared.onSessionEnd = { [weak self] in
+            guard let self, self.store.isMainWindowVisible else { return }
+            self.bringMainWindowToFront()
+        }
     }
 
     private func applyRestoredContentSize(to window: NSWindow) {
@@ -410,5 +425,18 @@ final class LauncherWindow: NSPanel {
             return
         }
         // Do not call super — NSWindow.keyDown beeps for keys the first responder ignores.
+    }
+
+    // Quick Look walks the key window’s responder chain when the panel opens.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        QuickLookPreview.shared.isSessionActive
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        QuickLookPreview.shared.attach(to: panel)
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        QuickLookPreview.shared.detach(from: panel)
     }
 }

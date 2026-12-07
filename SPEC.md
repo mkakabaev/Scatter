@@ -26,7 +26,6 @@ Do not treat as end-user documentation.
 
 ## Non-goals
 
-- Quick Look / Space preview
 - Spotlight / whole-disk / top-level search directory
 - Sparkle / update checking
 - Licensing / monetization / registration
@@ -59,12 +58,13 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
 | Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarLayout.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
+| Quick Look (Space) | `Services/QuickLookPreview.swift`, `AppStore.handleSpacePreviewKeyDown/Up`, `LauncherWindow` QL hooks |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
 | Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
 | Settings UI | `Views/SettingsView.swift` |
 
-Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey.
+Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview.
 
 ## Persistence
 
@@ -137,6 +137,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | Click | Primary open; keep `selectedItemID` without accent; hide **only on success**. Option keeps window |
 | Return (canvas) | Primary open; always hide on success |
 | Return (search) | Open highlighted hit; Option keeps window |
+| Space (canvas) | Quick Look for `selectedItemID` when previewable (`QLPreviewPanel`); beep otherwise. **keyDown** arms only (no show). After `holdThreshold`, show non-key peek and start `stickyCommitWindow`: release in that window → sticky; hold past it → dismiss on keyUp. Release before first show → sticky. Sticky + Space closes. Never type-to-search. Off in select mode / search / blocking UI. KeyUp handled even if QL is key |
 | ⌘-click | Reveal in Finder (no-op for URLs); hide on success (Option keeps) |
 | Shift-click | Select mode if collection has **>1** items; else Open. ⌘ wins if both held |
 | Escape | `handleMainWindowCancel` — gated while eyedropper, blocking alerts, rename/new alerts, palette, select mode, search (search clears overlay only) |
@@ -145,7 +146,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop onto current collection (beep if empty); while searching, paste goes to the search field |
 | Arrows | If canvas selection is nil or not on the open collection, select + highlight the top-left tile (`gridRow` then `gridColumn`). Otherwise nearest-neighbor (and show the accent). Off in select mode. Search moves search highlight only — never canvas selection |
-| Type | Search overlay over **all** collections’ `displayName` |
+| Type | Search overlay over **all** collections’ `displayName` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI-only Remove) |
 
 ### Search
@@ -197,9 +198,8 @@ When changing behavior:
 2. Prefer extending `AppStore` mutations over scattering side effects in views.
 3. Keep first-launch starter seed simple; do not quietly re-import from other apps.
 4. Keep drag free-form visually; drop via `placeReplacing` (no separate Snap to Grid command).
-5. Do not reintroduce Quick Look / Spotlight / Sparkle / licensing without an explicit product decision.
-6. After Swift edits, build with `xcodebuild` before claiming done.
-7. Product display name in UI/copy comes from `AppIdentity.displayName` — do not bake the name into type/symbol identifiers.
+5. After Swift edits, build with `xcodebuild` before claiming done.
+6. Product display name in UI/copy comes from `AppIdentity.displayName` — do not bake the name into type/symbol identifiers.
 
 ## Gotchas (non-obvious)
 
@@ -209,3 +209,5 @@ When changing behavior:
 - Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`).
 - Collection delete rewrites `sortIndex` from sorted remaining order (same as reorder), not raw array index.
 - `WebLinkEnricher.cancel*` must not zero `runningCount` — each Task’s `defer` owns the decrement.
+- Quick Look `makeKey` activates the app; `applicationDidBecomeActive` / `bringMainWindowToFront` must stand down while `QuickLookPreview.isSessionActive` or the launcher `orderFrontRegardless` flashes/dismisses the panel.
+- Space Quick Look timing: keyDown arms; show only after `holdThreshold`; then `stickyCommitWindow` chooses sticky vs dismiss-on-release. Peek stays non-key; sticky `makeKey` is deferred one turn. KeyUp must run for the whole armed/peeking press.

@@ -21,6 +21,38 @@ extension AppStore {
         isCanvasSelectionHighlighted = false
     }
 
+    /// Space preview: keyDown arms timers (no immediate show); keyUp commits sticky or dismisses.
+    /// Sticky panel + Space keyDown closes. Beep when the selection is not previewable.
+    func handleSpacePreviewKeyDown() {
+        if QuickLookPreview.shared.isSticky {
+            QuickLookPreview.shared.close()
+            return
+        }
+        if QuickLookPreview.shared.isAwaitingSpaceKeyUp {
+            return
+        }
+        guard let id = selectedItemID,
+              let item = findItem(id),
+              let resolved = ItemURLResolver.resolveDetailed(item),
+              resolved.url.isFileURL,
+              FileManager.default.fileExists(atPath: resolved.url.path)
+        else {
+            NSSound.beep()
+            return
+        }
+        refreshStaleBookmarks(
+            for: item.id,
+            itemBookmark: resolved.refreshedBookmarkData,
+            openWithBookmark: nil
+        )
+        QuickLookPreview.shared.beginSpacePress(fileURL: resolved.url)
+    }
+
+    /// Completes a press started by `handleSpacePreviewKeyDown` (must run even when QL stole key).
+    func handleSpacePreviewKeyUp() {
+        QuickLookPreview.shared.handleSpaceKeyUp()
+    }
+
     func updateSidebarRowFrames(_ frames: [UUID: CGRect]) {
         sidebarRowFramesGlobal = frames
     }
@@ -99,6 +131,7 @@ extension AppStore {
 
     func hideMainWindow() {
         isMainWindowVisible = false
+        QuickLookPreview.shared.close()
         clearSearch()
         webLinkEnricher.cancelAll()
         // Keep `selectedItemID` / highlight flag across hide/show (including dismiss-on-open).

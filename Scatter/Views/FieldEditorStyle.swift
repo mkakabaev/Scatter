@@ -36,6 +36,8 @@ enum FieldEditorStyle {
         probe.drawsBackground = false
         probe.focusRingType = .none
         probe.stringValue = " "
+        // Ignore the runtime warning about adding a subview to NSHostingController.view:
+        // this probe is ephemeral (added/focused/removed in one call) and never stays in the hierarchy.
         window.contentView?.addSubview(probe)
         if let editor = window.fieldEditor(true, for: probe) as? NSTextView {
             apply(editor)

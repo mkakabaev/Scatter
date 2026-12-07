@@ -30,7 +30,7 @@ struct KeyMonitor: NSViewRepresentable {
         func install(handler: @escaping (NSEvent) -> NSEvent?) {
             self.handler = handler
             guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
                 self?.handler?(event) ?? event
             }
         }

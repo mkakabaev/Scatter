@@ -227,6 +227,11 @@ struct MainWindowView: View {
     }
 
     private func handleKey(_ event: NSEvent) -> NSEvent? {
+        // Space keyUp must run even when QL is key (long-press dismiss / short-press sticky).
+        if event.type == .keyUp {
+            return handleKeyUp(event)
+        }
+
         guard store.isMainWindowVisible else { return event }
         // Local monitors see app-wide keyDowns — only handle keys when the launcher is key
         // (Settings / other windows must keep typing, Escape, ⌘V, etc.).
@@ -332,6 +337,14 @@ struct MainWindowView: View {
                 ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
             }
             return nil
+        case 49: // space — Quick Look (arm on down; keyUp commits or dismisses)
+            if Self.isPlainSpace(event) {
+                if !event.isARepeat {
+                    store.handleSpacePreviewKeyDown()
+                }
+                return nil
+            }
+            return event
         case 123, 124, 125, 126: // arrows — canvas neighbor selection
             moveCanvasSelection(keyCode: event.keyCode)
             return nil
@@ -341,18 +354,33 @@ struct MainWindowView: View {
             break
         }
 
-        // Type-to-search: first character opens the global search overlay.
+        // Type-to-search: first character opens the global search overlay (Space is Quick Look only).
         if let chars = event.charactersIgnoringModifiers, chars.count == 1,
            let ch = chars.first,
            !event.modifierFlags.contains(.command),
            !event.modifierFlags.contains(.option),
            !event.modifierFlags.contains(.control) {
-            if ch.isLetter || ch.isNumber || ch == " " || ch == "." || ch == "-" || ch == "_" {
+            if ch.isLetter || ch.isNumber || ch == "." || ch == "-" || ch == "_" {
                 store.appendTypedCharacter(ch)
                 return nil
             }
         }
         return event
+    }
+
+    /// Finish a Space preview hold. Does not require the launcher to be key — QL steals key on show.
+    private func handleKeyUp(_ event: NSEvent) -> NSEvent? {
+        guard event.keyCode == 49 else { return event }
+        guard Self.isPlainSpace(event) else { return event }
+        guard QuickLookPreview.shared.isAwaitingSpaceKeyUp else { return event }
+        store.handleSpacePreviewKeyUp()
+        return nil
+    }
+
+    private static func isPlainSpace(_ event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function, .shift])
+        return mods.isEmpty
     }
 
     private func handleSearchKey(_ event: NSEvent) -> NSEvent? {

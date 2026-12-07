@@ -47,3 +47,4 @@ targets:
           PRODUCT_NAME: Scatter
     dependencies:
       - package: KeyboardShortcuts
+      - sdk: QuickLookUI.framework
