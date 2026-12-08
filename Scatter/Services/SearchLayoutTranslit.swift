@@ -3,6 +3,8 @@ import Foundation
 
 /// Physical-key remapping between English QWERTY and macOS Russian (ЙЦУКЕН, ISO).
 /// Used so type-to-search matches when the wrong layout was active while typing.
+/// Main-actor only: the installation cache is session UI state, not shared across threads.
+@MainActor
 enum SearchLayoutTranslit {
     /// When query length > 1 and a Russian keyboard input source is installed, returns
     /// the original query plus the EN↔RU layout alternate (same physical keys).
