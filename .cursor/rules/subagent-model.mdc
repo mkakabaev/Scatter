@@ -1,0 +1,10 @@
+---
+description: Subagent model selection — inherit parent unless user names one
+alwaysApply: true
+---
+
+# Subagents
+
+- Do not pass a `model` when launching Task/subagents unless the user names one.
+- Inherit the parent chat model (e.g. Auto).
+- If the user says to use a specific model for a subagent (Sonnet, GPT, etc.), use that only for that launch.
