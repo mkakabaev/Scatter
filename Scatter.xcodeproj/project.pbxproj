@@ -20,6 +20,7 @@
 		2BE226733E014C3EDD9009DF /* AppStore+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0450D3FFB8EC736A54F79A0 /* AppStore+Session.swift */; };
 		322BDBA926805B3D57AF937E /* WebLinkEnricher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AEC96938E90A33D4A5F9AF3 /* WebLinkEnricher.swift */; };
 		32ADD1604B33F43338E43352 /* StatePersister.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02A24CE67FB64C9A149ED4FE /* StatePersister.swift */; };
+		3307F6B5892383A6453820A2 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 208EB229AFE33A61FC12A6A5 /* AboutView.swift */; };
 		3C04BB3969CAB85C68FF20FF /* CollectionWheelMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F108215F4496EB74C4356F /* CollectionWheelMonitor.swift */; };
 		4D4EF97D8B6D1D1FA4FAF1C0 /* WebFavicon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24D1ED8A91AD1573B662A64 /* WebFavicon.swift */; };
 		511F0F41F4CA38AC2614321A /* FileThumbnailEnricher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 238148DDD9F1A33E1B0A6547 /* FileThumbnailEnricher.swift */; };
@@ -79,6 +80,7 @@
 		150CDDEF2D81937371444055 /* WindowBackgroundDragView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowBackgroundDragView.swift; sourceTree = "<group>"; };
 		185EEE38CF954554BAA77733 /* AppStore+Collections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Collections.swift"; sourceTree = "<group>"; };
 		19C1A6B639FA664FA40FB364 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		208EB229AFE33A61FC12A6A5 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		2340129EA24E643580026D56 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
 		2360A68F35F885CBADED16D6 /* TileMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileMetrics.swift; sourceTree = "<group>"; };
 		238148DDD9F1A33E1B0A6547 /* FileThumbnailEnricher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileThumbnailEnricher.swift; sourceTree = "<group>"; };
@@ -230,6 +232,7 @@
 		6FBBE519D83F8CB9FDEB032F /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				208EB229AFE33A61FC12A6A5 /* AboutView.swift */,
 				907748FC4A5AF324475E4781 /* CollectionSidebar.swift */,
 				D9F108215F4496EB74C4356F /* CollectionWheelMonitor.swift */,
 				31DCE2FCC43CB9250DAE6B30 /* FieldEditorStyle.swift */,
@@ -381,6 +384,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3307F6B5892383A6453820A2 /* AboutView.swift in Sources */,
 				5DBCCC596900E24B88C1F505 /* AddItemsPanel.swift in Sources */,
 				E7F7BEC1832EAB52BE4D47FA /* AppDelegate.swift in Sources */,
 				0FE2E78321B7D9996089758F /* AppIdentity.swift in Sources */,
@@ -454,13 +458,13 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = SCLWX5B849;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kakabaev.scatter;
 				PRODUCT_NAME = Scatter;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -476,13 +480,13 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = SCLWX5B849;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kakabaev.scatter.dev;
 				PRODUCT_NAME = "Scatter Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -673,13 +677,13 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = SCLWX5B849;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.kakabaev.scatter.dev;
 				PRODUCT_NAME = "Scatter Dev";
 				PROVISIONING_PROFILE_SPECIFIER = "";

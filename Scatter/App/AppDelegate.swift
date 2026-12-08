@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var aboutWindow: NSWindow?
     /// Dedicated clear field editor for `SearchNSTextField` (avoids default glass chrome).
     private var searchFieldEditor: NSTextView?
     private var store: AppStore!
@@ -16,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// run-loop turn so status-item clicks (which resign key before the action) still
     /// see “was front” and can hide instead of re-raising.
     private var mainWindowIsFrontmost = false
+    /// Blocks `applicationDidBecomeActive` from raising the launcher while Settings / About activate.
+    private var suppressMainWindowRaise = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // macOS 26+ injects SF Symbols onto standard menu actions (Settings → gear, Quit, …).
@@ -63,6 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.requestSettings()
     }
 
+    /// App menu / status-item About — AppKit window (same lifecycle as Settings).
+    func openAboutFromMenu() {
+        showAboutWindow()
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         // Do not steal focus back while Launch Services is bringing up another app —
         // that bounce-then-deactivate cycle can quit some utilities (e.g. measurement tools).
@@ -74,20 +82,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// If the launcher is already on screen, make it key/front. No-op when hidden.
     /// Does not call `NSApp.activate` — main window is a nonactivating panel.
-    /// Skips while Settings is up so activate-for-settings does not bury Settings under the panel.
+    /// Skips while Settings / About is up so activate-for-settings does not bury them under the panel.
     private func raiseMainWindowIfVisible() {
+        guard !suppressMainWindowRaise else { return }
         guard !store.isLaunchingExternalApp else { return }
         guard !QuickLookPreview.shared.isSessionActive else { return }
-        if let settings = settingsWindow, settings.isVisible { return }
+        if isSettingsVisible || isAboutVisible { return }
         guard store.isMainWindowVisible, let window = mainWindow, window.isVisible else { return }
         bringMainWindowToFront()
     }
 
     /// Hidden → show on mouse screen as key (without activating the app).
     /// Visible and front → hide. Visible but inactive/buried → raise only (no re-center).
+    /// Settings / About open → dismiss those and the launcher (no raise/flash).
     private func toggleOrRaiseMainWindow() {
         // Hotkey / status click while Quick Look is up: dismiss everything (panel + launcher).
         if QuickLookPreview.shared.isSessionActive {
+            store.hideMainWindow()
+            return
+        }
+        if isSettingsVisible || isAboutVisible {
+            dismissSettingsAndAbout()
             store.hideMainWindow()
             return
         }
@@ -99,6 +114,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             store.showMainWindow()
+        }
+    }
+
+    private var isSettingsVisible: Bool {
+        settingsWindow?.isVisible == true
+    }
+
+    private var isAboutVisible: Bool {
+        aboutWindow?.isVisible == true
+    }
+
+    private func dismissSettingsAndAbout() {
+        if let about = aboutWindow, about.isVisible {
+            about.close()
+        }
+        if let settings = settingsWindow, settings.isVisible {
+            settings.close()
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.restoreAccessoryActivationPolicyIfNeeded()
         }
     }
 
@@ -186,8 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(parent)
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: "Show \(AppIdentity.displayName)", action: #selector(showWindow), keyEquivalent: "")
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: "About \(AppIdentity.displayName)", action: #selector(showAbout), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(AppIdentity.displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
@@ -213,6 +249,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         store.requestSettings()
+    }
+
+    @objc private func showAbout() {
+        openAboutFromMenu()
     }
 
     private func setupMainWindow() {
@@ -305,6 +345,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow = window
         }
         guard let window = settingsWindow else { return }
+        presentAuxiliaryWindow(window)
+    }
+
+    private func showAboutWindow() {
+        if aboutWindow == nil {
+            let hosting = NSHostingController(rootView: AboutView())
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 320, height: 220),
+                styleMask: [.titled, .closable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.contentViewController = hosting
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            aboutWindow = window
+        }
+        guard let window = aboutWindow else { return }
+        presentAuxiliaryWindow(window)
+    }
+
+    /// Settings / About: activating window above the launcher; temporary `.regular` for the App menu.
+    private func presentAuxiliaryWindow(_ window: NSWindow) {
         window.layoutIfNeeded()
         if let content = window.contentViewController?.view {
             let fitting = content.fittingSize
@@ -318,12 +384,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.level = max(main.level + 1, window.level)
         }
         window.collectionBehavior.insert(.moveToActiveSpace)
+        // LSUIElement → .accessory never owns the menu bar; bump to .regular while Settings / About
+        // is up so App menu appears. Dock icon shows only for that span.
+        suppressMainWindowRaise = true
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         if let main = mainWindow, main.isVisible {
             window.order(.above, relativeTo: main.windowNumber)
         }
+        DispatchQueue.main.async { [weak self] in
+            self?.suppressMainWindowRaise = false
+        }
+    }
+
+    private func restoreAccessoryActivationPolicyIfNeeded() {
+        guard NSApp.activationPolicy() == .regular else { return }
+        if isSettingsVisible || isAboutVisible { return }
+        NSApp.setActivationPolicy(.accessory)
     }
 
     private func observeStore() {
@@ -368,10 +447,17 @@ extension AppDelegate: NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow === mainWindow {
+        let window = notification.object as? NSWindow
+        if window === mainWindow {
             store.hideMainWindow()
         }
-        // Settings stays allocated (`isReleasedWhenClosed = false`); next request re-fronts it.
+        if window === settingsWindow || window === aboutWindow {
+            // Defer: `isVisible` is still true during willClose; the other aux may still be open.
+            DispatchQueue.main.async { [weak self] in
+                self?.restoreAccessoryActivationPolicyIfNeeded()
+            }
+        }
+        // Settings / About stay allocated (`isReleasedWhenClosed = false`); next request re-fronts.
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

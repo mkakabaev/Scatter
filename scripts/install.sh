@@ -20,6 +20,17 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
+project_yml="$root/project.yml"
+current="$(sed -n 's/.*CURRENT_PROJECT_VERSION: *"\([0-9][0-9]*\)".*/\1/p' "$project_yml" | head -n 1)"
+if [[ -z "$current" ]]; then
+  echo "Could not read CURRENT_PROJECT_VERSION from $project_yml" >&2
+  exit 1
+fi
+next=$((current + 1))
+# Portable in-place edit (macOS BSD sed needs the empty -i '' arg).
+sed -i '' "s/CURRENT_PROJECT_VERSION: *\"${current}\"/CURRENT_PROJECT_VERSION: \"${next}\"/" "$project_yml"
+echo "Bumped CURRENT_PROJECT_VERSION ${current} → ${next}"
+
 xcodegen generate
 
 echo "Building ${product_name} (${bundle_id})…"

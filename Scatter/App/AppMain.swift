@@ -12,6 +12,11 @@ struct AppMain: App {
             EmptyView()
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About \(AppIdentity.displayName)") {
+                    appDelegate.openAboutFromMenu()
+                }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {
                     appDelegate.openSettingsFromMenu()

@@ -40,7 +40,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
        ├─ StatePersister
        ├─ Web/ (favicon + title enrichment)
        ├─ ItemOpener / resolvers / ingest / layout helpers
-       └─ SwiftUI: MainWindowView, SettingsView
+       └─ SwiftUI: MainWindowView, SettingsView, AboutView
 ```
 
 **Where truth lives** (extend these rather than inventing parallel paths):
@@ -65,6 +65,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
 | Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` |
 | Settings UI | `Views/SettingsView.swift` |
+| About UI | `Views/AboutView.swift` (AppKit window via `AppDelegate`, same path as Settings) |
 | Item / collection Rename dialog | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
 | Canvas item drag preview (over sidebar) | `ItemDragPreviewController`, `MainWindowView`, `CanvasView` |
 
@@ -120,7 +121,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 
 ### Window / chrome
 
-- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings is a normal activating `NSWindow` above the panel; do not raise the main panel while Settings is visible.
+- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow`); do not raise the main panel while either is visible. While either is open, `setActivationPolicy(.regular)` so Scatter owns the menu bar; close restores `.accessory` (`LSUIElement`) when neither remains. Dock icon appears only for that span. No `orderFrontStandardAboutPanel`.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
 - Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once.
@@ -180,7 +181,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Menu bar
 
-- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried. Right click: Quick Access (collections by `sortIndex`, items A–Z), Settings, Show Scatter, Quit. Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
+- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried; if Settings or About is open, dismiss those and the launcher (no raise/flash). Right click: Quick Access (collections by `sortIndex`, items A–Z), About, Settings, Show Scatter, Quit. About is an AppKit window (`AboutView`) managed like Settings. App menu About works while Settings/About hold `.regular`. Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
 
 ### Login item
 
@@ -211,7 +212,7 @@ When changing behavior:
 
 ## Gotchas (non-obvious)
 
-- SwiftUI `Settings` scene is an `EmptyView` stub — Settings is AppKit-only (`AppDelegate` + `settingsRequestID`).
+- SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppDelegate` + `settingsRequestID` / `showAboutWindow`).
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked by alerts, rename, Open With choice, or eyedropper (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). The alert half of that gate is `AppStore.isPresentingBlockingUI` — add new alerts there.
 - The canvas right-mouse monitor sees every right-click in the window, not only ones that reach a tile. Item and empty-canvas menus stand down under the search overlay and alerts, and inside the palette / selection-bar rects (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`). Bitmap ⌘V fallback runs only after that empty result — never instead of a file/URL payload.
