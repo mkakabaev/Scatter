@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct AboutView: View {
@@ -14,7 +13,7 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image("AppIconImage")
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 64, height: 64)

@@ -123,6 +123,12 @@ for (name, px) in appSizes {
     writePNG(drawAppIcon(size: px), to: (iconset as NSString).appendingPathComponent(name))
 }
 
+// Regular imageset for in-app UI (About). AppIcon.appiconset is not loadable via Image("…").
+let aboutImage = (root as NSString).appendingPathComponent("Scatter/Resources/Assets.xcassets/AppIconImage.imageset")
+try? FileManager.default.createDirectory(atPath: aboutImage, withIntermediateDirectories: true)
+writePNG(drawAppIcon(size: 128), to: (aboutImage as NSString).appendingPathComponent("icon_128.png"))
+writePNG(drawAppIcon(size: 256), to: (aboutImage as NSString).appendingPathComponent("icon_128@2x.png"))
+
 let docs = (root as NSString).appendingPathComponent("docs")
 try? FileManager.default.createDirectory(atPath: docs, withIntermediateDirectories: true)
 writePNG(drawAppIcon(size: 1024), to: (docs as NSString).appendingPathComponent("appicon-master.png"))
