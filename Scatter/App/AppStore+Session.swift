@@ -115,17 +115,9 @@ extension AppStore {
         }
     }
 
-    func setItemDragPreview(itemID: UUID, globalOrigin: CGPoint) {
-        let next = ItemDragPreview(itemID: itemID, globalOrigin: globalOrigin)
-        if itemDragPreview != next {
-            itemDragPreview = next
-        }
-    }
-
-    /// Clears sidebar drop-hover and the window-level drag preview.
+    /// Clears sidebar drop-hover for an in-progress canvas item drag.
     func clearItemDragHover() {
         itemDragHoverCollectionID = nil
-        itemDragPreview = nil
     }
 
     /// Empty-canvas context menu: drop normal-mode canvas selection.

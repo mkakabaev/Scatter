@@ -3,6 +3,8 @@ import AppKit
 
 struct MainWindowView: View {
     @EnvironmentObject private var store: AppStore
+    /// Isolated from `AppStore` so drag pointer moves only refresh the overlay.
+    @StateObject private var itemDragPreview = ItemDragPreviewController()
     @State private var renameText: String = ""
     /// New identity each Rename… so the alert `TextField` is not reused empty.
     @State private var renameFieldID = UUID()
@@ -74,7 +76,7 @@ struct MainWindowView: View {
             .opacity(store.isSearching ? 0.35 : 1)
 
             // Canvas item drag preview — above sidebar/canvas so the tile can follow over collections.
-            itemDragPreviewOverlay
+            ItemDragPreviewOverlay(controller: itemDragPreview)
                 .zIndex(5)
 
             if store.isSearching {
@@ -84,6 +86,7 @@ struct MainWindowView: View {
                     .zIndex(10)
             }
         }
+        .environment(\.itemDragPreviewController, itemDragPreview)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 640, minHeight: 400)
         .background(KeyMonitor(handler: handleKey))
@@ -214,41 +217,6 @@ struct MainWindowView: View {
         let count = collectionPendingDelete?.items.count ?? 0
         let items = count == 1 ? "Its 1 item" : "Its \(count) items"
         return "\(items) will be removed from \(AppIdentity.displayName). This can’t be undone."
-    }
-
-    /// Floating copy of the dragged canvas tile; global origin → window-local via the root GeometryReader.
-    @ViewBuilder
-    private var itemDragPreviewOverlay: some View {
-        if let preview = store.itemDragPreview,
-           let item = store.findItem(preview.itemID) {
-            let settings = store.state.settings
-            let iconSize = settings.iconSize
-            let labelSize = settings.labelSize
-            let titleLineLimit = settings.titleLineLimit
-            let tileWidth = TileMetrics.tileWidth(iconSize: iconSize)
-            let tileHeight = TileMetrics.tileHeight(
-                iconSize: iconSize,
-                labelSize: labelSize,
-                titleLineLimit: titleLineLimit
-            )
-            GeometryReader { geo in
-                let root = geo.frame(in: .global)
-                let local = CGPoint(
-                    x: preview.globalOrigin.x - root.minX,
-                    y: preview.globalOrigin.y - root.minY
-                )
-                LauncherItemView(
-                    item: item,
-                    iconSize: iconSize,
-                    labelSize: labelSize,
-                    titleLineLimit: titleLineLimit,
-                    isSelected: false
-                )
-                .frame(width: tileWidth, height: tileHeight, alignment: .top)
-                .offset(x: local.x, y: local.y)
-            }
-            .allowsHitTesting(false)
-        }
     }
 
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {

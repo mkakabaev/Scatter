@@ -14,6 +14,7 @@
 		0FA2141B6874DAE4F1A1A669 /* ItemOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0D107EE4674B2997566A6EA /* ItemOpener.swift */; };
 		0FE2E78321B7D9996089758F /* AppIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABABE689BBFAF1B6DFC2BE97 /* AppIdentity.swift */; };
 		1A0F3574F17C2C42A502534D /* ItemURLResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1CA6E599F20AAE8863AA508 /* ItemURLResolver.swift */; };
+		1E0310FBB2C4E2A60866F026 /* ItemDragPreviewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3401120DE8BF67ECC30236A0 /* ItemDragPreviewController.swift */; };
 		1F3CF423E11D074BC50AE4FB /* QuickLookThumbnailing.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2842B3CAE7B369E9E7E72B3D /* QuickLookThumbnailing.framework */; };
 		2950CE302F5C51CE89A1A52A /* LauncherItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A970F47DFE7EB87E4432E85 /* LauncherItemView.swift */; };
 		2BE226733E014C3EDD9009DF /* AppStore+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0450D3FFB8EC736A54F79A0 /* AppStore+Session.swift */; };
@@ -84,6 +85,7 @@
 		2842B3CAE7B369E9E7E72B3D /* QuickLookThumbnailing.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookThumbnailing.framework; path = System/Library/Frameworks/QuickLookThumbnailing.framework; sourceTree = SDKROOT; };
 		2F10219E725D5A6523C51F90 /* SearchLayoutTranslit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLayoutTranslit.swift; sourceTree = "<group>"; };
 		31DCE2FCC43CB9250DAE6B30 /* FieldEditorStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldEditorStyle.swift; sourceTree = "<group>"; };
+		3401120DE8BF67ECC30236A0 /* ItemDragPreviewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDragPreviewController.swift; sourceTree = "<group>"; };
 		34CA15542A5014170AC4C24E /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 		352B932B5D9149204DCDE002 /* BrowserLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserLocator.swift; sourceTree = "<group>"; };
 		362E6DAB01669A01EE4FC2A1 /* CanvasView+ContextMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CanvasView+ContextMenus.swift"; sourceTree = "<group>"; };
@@ -232,6 +234,7 @@
 				D9F108215F4496EB74C4356F /* CollectionWheelMonitor.swift */,
 				31DCE2FCC43CB9250DAE6B30 /* FieldEditorStyle.swift */,
 				7E2BC253B799C4B752FE578E /* ItemBackgroundPicker.swift */,
+				3401120DE8BF67ECC30236A0 /* ItemDragPreviewController.swift */,
 				AFB482A6AD8F58D8E60A5AAA /* KeyMonitor.swift */,
 				B74F94D22733C2FF525C395C /* LauncherItemIconView.swift */,
 				7A970F47DFE7EB87E4432E85 /* LauncherItemView.swift */,
@@ -405,6 +408,7 @@
 				D31CFEA9AB03FDE0B5CEFF77 /* HotkeyManager.swift in Sources */,
 				CCD9AFBF5DFACDE74DCFEDA1 /* IconProvider.swift in Sources */,
 				05C8849C3AED0D197E81294E /* ItemBackgroundPicker.swift in Sources */,
+				1E0310FBB2C4E2A60866F026 /* ItemDragPreviewController.swift in Sources */,
 				8666720A83ACA4F8DC18467B /* ItemIconStore.swift in Sources */,
 				0FA2141B6874DAE4F1A1A669 /* ItemOpener.swift in Sources */,
 				1A0F3574F17C2C42A502534D /* ItemURLResolver.swift in Sources */,

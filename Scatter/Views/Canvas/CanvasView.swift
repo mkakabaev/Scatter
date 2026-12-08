@@ -3,6 +3,8 @@ import AppKit
 
 struct CanvasView: View {
     @EnvironmentObject var store: AppStore
+    /// Write path only — Environment key, not EnvironmentObject, so preview moves do not redraw the canvas.
+    @Environment(\.itemDragPreviewController) private var itemDragPreview
     @State private var dragOrigins: [UUID: CGPoint] = [:]
     /// Live free-form positions while dragging — not persisted until `finalizeItemPlacement`.
     @State private var dragPositions: [UUID: CGPoint] = [:]
@@ -317,7 +319,7 @@ struct CanvasView: View {
     /// (sidebar drop then moves the original, so the clone stays — copy into another collection).
     /// In select mode: click toggles membership; reposition drag is suppressed (no sidebar drop).
     /// Normal mode: pointer over another sidebar collection moves the item there on drop.
-    /// Visual follow uses a window-level preview (`itemDragPreview`) so the tile can cross the sidebar.
+    /// Visual follow uses a window-level preview (`ItemDragPreviewController`) so the tile can cross the sidebar.
     private func itemPointerGesture(_ item: LauncherItem) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
@@ -339,7 +341,7 @@ struct CanvasView: View {
 
                 let unclamped = CGPoint(x: start.x + dx, y: start.y + dy)
                 if !canvasFrameGlobal.isNull {
-                    store.setItemDragPreview(
+                    itemDragPreview?.set(
                         itemID: item.id,
                         globalOrigin: CGPoint(
                             x: canvasFrameGlobal.minX + unclamped.x,
@@ -376,6 +378,7 @@ struct CanvasView: View {
                     dragMoved.remove(item.id)
                     dropTargetFrame = nil
                     store.clearItemDragHover()
+                    itemDragPreview?.clear()
                 }
                 if moved, let hoverID, hoverID != store.selectedCollection?.id {
                     store.moveItem(item.id, toCollection: hoverID)
