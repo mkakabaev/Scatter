@@ -138,9 +138,9 @@ extension CanvasView {
     }
 
     /// Pointer location in the canvas drop view when it sits over that view; else nil (sidebar / outside).
+    /// Uses only a visible `LauncherWindow` — never `keyWindow`, which may be Settings.
     private func canvasPointUnderMouse() -> CGPoint? {
-        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible })
-                ?? NSApp.keyWindow,
+        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
               let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView) else {
             return nil
         }
