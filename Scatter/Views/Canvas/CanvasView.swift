@@ -465,7 +465,7 @@ struct CanvasView: View {
     private var dragGridOverlay: some View {
         let lineColor = store.state.settings.backgroundColor.isLightBackground
             ? Color.black.opacity(0.16)
-            : Color.white.opacity(0.22)
+            : Color.white.opacity(0.16)
         let items = store.selectedCollection?.items ?? []
         let settings = store.state.settings
         let size = canvasSize

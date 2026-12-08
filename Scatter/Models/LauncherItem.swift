@@ -1,6 +1,8 @@
 import Foundation
 import CoreGraphics
 
+// cSpell: ignore favicons
+
 struct LauncherItem: Codable, Identifiable, Equatable {
 
     enum Kind: String, Codable {
