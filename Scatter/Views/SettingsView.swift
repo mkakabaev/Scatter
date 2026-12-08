@@ -75,7 +75,7 @@ struct SettingsView: View {
                 appearanceSlider(
                     title: "Title size",
                     value: store.state.settings.labelSize,
-                    range: 10...18
+                    range: TileMetrics.minLabelSize...TileMetrics.maxLabelSize
                 ) { value in
                     store.updateSettings { $0.labelSize = value.rounded() }
                 }

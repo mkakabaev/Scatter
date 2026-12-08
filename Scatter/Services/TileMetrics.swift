@@ -5,6 +5,10 @@ enum TileMetrics {
     static let minIconSize: Double = 36
     static let maxIconSize: Double = 128
 
+    /// Settings label-size slider bounds (points).
+    static let minLabelSize: Double = 10
+    static let maxLabelSize: Double = 18
+
     /// Settings title-line slider bounds. Truncation and `titleHeight` both follow the chosen limit.
     static let minTitleLineLimit = 1
     static let maxTitleLineLimit = 4
