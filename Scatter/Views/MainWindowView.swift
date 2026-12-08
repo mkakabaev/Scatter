@@ -279,7 +279,7 @@ struct MainWindowView: View {
         }
 
         if store.backgroundPickerItemID != nil {
-            if event.keyCode == 53 { // escape — close the palette, keep the window
+            if event.keyCode == KeyCode.escape.rawValue { // close the palette, keep the window
                 store.handleMainWindowCancel()
                 return nil
             }
@@ -290,17 +290,17 @@ struct MainWindowView: View {
         }
 
         if store.isSelectingItems {
-            if event.keyCode == 53 { // escape — leave select mode, keep the window
+            if event.keyCode == KeyCode.escape.rawValue { // leave select mode, keep the window
                 store.handleMainWindowCancel()
                 return nil
             }
             // No open / arrows / type-to-search while selecting (Delete is never batch-remove).
             if event.modifierFlags.contains(.command) {
-                if event.keyCode == 126 {
+                if event.keyCode == KeyCode.upArrow.rawValue {
                     store.selectAdjacentCollection(delta: -1)
                     return nil
                 }
-                if event.keyCode == 125 {
+                if event.keyCode == KeyCode.downArrow.rawValue {
                     store.selectAdjacentCollection(delta: 1)
                     return nil
                 }
@@ -319,11 +319,11 @@ struct MainWindowView: View {
         }
 
         if event.modifierFlags.contains(.command) {
-            if event.keyCode == 126 { // up
+            if event.keyCode == KeyCode.upArrow.rawValue {
                 store.selectAdjacentCollection(delta: -1)
                 return nil
             }
-            if event.keyCode == 125 { // down
+            if event.keyCode == KeyCode.downArrow.rawValue {
                 store.selectAdjacentCollection(delta: 1)
                 return nil
             }
@@ -339,11 +339,11 @@ struct MainWindowView: View {
             }
         }
 
-        switch event.keyCode {
-        case 53: // escape
+        switch KeyCode(rawValue: event.keyCode) {
+        case .escape:
             store.handleMainWindowCancel()
             return nil
-        case 36, 76: // return — ⌘ reveals (same as ⌘-click); plain opens and always hides
+        case .return, .keypadEnter: // ⌘ reveals (same as ⌘-click); plain opens and always hides
             if let id = store.selectedItemID, let item = store.findItem(id) {
                 if event.modifierFlags.contains(.command) {
                     let keepOpen = event.modifierFlags.contains(.option)
@@ -353,7 +353,7 @@ struct MainWindowView: View {
                 }
             }
             return nil
-        case 49: // space — Quick Look (arm on down; keyUp commits or dismisses)
+        case .space: // Quick Look (arm on down; keyUp commits or dismisses)
             if Self.isPlainSpace(event) {
                 if !event.isARepeat {
                     store.handleSpacePreviewKeyDown()
@@ -361,12 +361,12 @@ struct MainWindowView: View {
                 return nil
             }
             return event
-        case 123, 124, 125, 126: // arrows — canvas neighbor selection
+        case .leftArrow, .rightArrow, .downArrow, .upArrow: // canvas neighbor selection
             moveCanvasSelection(keyCode: event.keyCode)
             return nil
-        case 51: // delete — start/continue search via backspace only if already searching
+        case .delete: // start/continue search via backspace only if already searching
             return event
-        default:
+        case nil:
             break
         }
 
@@ -386,7 +386,7 @@ struct MainWindowView: View {
 
     /// Finish a Space preview hold. Does not require the launcher to be key — QL steals key on show.
     private func handleKeyUp(_ event: NSEvent) -> NSEvent? {
-        guard event.keyCode == 49 else { return event }
+        guard event.keyCode == KeyCode.space.rawValue else { return event }
         guard Self.isPlainSpace(event) else { return event }
         guard QuickLookPreview.shared.isAwaitingSpaceKeyUp else { return event }
         store.handleSpacePreviewKeyUp()
@@ -400,11 +400,11 @@ struct MainWindowView: View {
     }
 
     private func handleSearchKey(_ event: NSEvent) -> NSEvent? {
-        switch event.keyCode {
-        case 53: // escape — close overlay only; window stays
+        switch KeyCode(rawValue: event.keyCode) {
+        case .escape: // close overlay only; window stays
             store.clearSearch()
             return nil
-        case 36, 76: // return — open selected hit (TextField onSubmit also handles this)
+        case .return, .keypadEnter: // open selected hit (TextField onSubmit also handles this)
             if let id = store.searchSelectedItemID,
                let hit = store.searchResults.first(where: { $0.item.id == id }) {
                 let keepOpen = event.modifierFlags.contains(.option)
@@ -417,13 +417,13 @@ struct MainWindowView: View {
                 return nil
             }
             return event
-        case 125: // down
+        case .downArrow:
             store.selectAdjacentSearchResult(delta: 1)
             return nil
-        case 126: // up
+        case .upArrow:
             store.selectAdjacentSearchResult(delta: -1)
             return nil
-        case 51: // delete/backspace — let TextField handle when focused; also sync via Binding
+        case .delete: // let TextField handle when focused; also sync via Binding
             return event
         default:
             // Let TextField receive typing / paste / etc.
@@ -460,14 +460,14 @@ struct MainWindowView: View {
             return
         }
         let target: LauncherItem?
-        switch keyCode {
-        case 123: // left
+        switch KeyCode(rawValue: keyCode) {
+        case .leftArrow:
             target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: false)
-        case 124: // right
+        case .rightArrow:
             target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: true)
-        case 125: // down
+        case .downArrow:
             target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: true)
-        case 126: // up
+        case .upArrow:
             target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: false)
         default:
             target = nil
@@ -515,6 +515,19 @@ struct MainWindowView: View {
                 return a.id.uuidString < b.id.uuidString
             }
     }
+}
+
+/// Carbon/HIToolbox virtual key codes used by `handleKey` / `handleSearchKey`.
+private enum KeyCode: UInt16 {
+    case `return` = 36
+    case space = 49
+    case delete = 51
+    case escape = 53
+    case keypadEnter = 76
+    case leftArrow = 123
+    case rightArrow = 124
+    case downArrow = 125
+    case upArrow = 126
 }
 
 /// Hairline between the collection panel and the canvas. Hit target is wider than the line.
