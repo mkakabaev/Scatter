@@ -121,7 +121,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 
 ### Window / chrome
 
-- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow`); do not raise the main panel while either is visible. While either is open, `setActivationPolicy(.regular)` so Scatter owns the menu bar; close restores `.accessory` (`LSUIElement`) when neither remains. Dock icon appears only for that span. No `orderFrontStandardAboutPanel`.
+- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow`); do not raise the main panel while either is visible. Stay `.accessory` always (`LSUIElement`) — no Dock icon, no App menu ownership. No `orderFrontStandardAboutPanel`.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`). Empty canvas drag moves the window; empty right-click → Add… / Layout delete row·column.
 - Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once.
@@ -181,7 +181,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Menu bar
 
-- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried; if Settings or About is open, dismiss those and the launcher (no raise/flash). Right click: Quick Access (collections by `sortIndex`, items A–Z), About, Settings, Show Scatter, Quit. About is an AppKit window (`AboutView`) managed like Settings. App menu About works while Settings/About hold `.regular`. Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
+- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried; if Settings or About is open, dismiss those and the launcher (no raise/flash). Right click: Quick Access (collections by `sortIndex`, items A–Z), About, Settings, Show Scatter, Quit. About is an AppKit window (`AboutView`) managed like Settings. Open Settings/About from the status item (no App menu — stay `.accessory`). Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
 
 ### Login item
 

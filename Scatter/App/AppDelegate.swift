@@ -61,12 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// App menu / ⌘, — routed from `AppMain` so the SwiftUI Settings scene stays closed.
+    /// ⌘, / Settings… — routed from `AppMain` so the SwiftUI Settings scene stays closed.
     func openSettingsFromMenu() {
         store.requestSettings()
     }
 
-    /// App menu / status-item About — AppKit window (same lifecycle as Settings).
+    /// Status-item / Commands About — AppKit window (same lifecycle as Settings).
     func openAboutFromMenu() {
         showAboutWindow()
     }
@@ -131,9 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let settings = settingsWindow, settings.isVisible {
             settings.close()
-        }
-        DispatchQueue.main.async { [weak self] in
-            self?.restoreAccessoryActivationPolicyIfNeeded()
         }
     }
 
@@ -369,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         presentAuxiliaryWindow(window)
     }
 
-    /// Settings / About: activating window above the launcher; temporary `.regular` for the App menu.
+    /// Settings / About: activating window above the launcher. Stay `.accessory` (no Dock icon).
     private func presentAuxiliaryWindow(_ window: NSWindow) {
         window.layoutIfNeeded()
         if let content = window.contentViewController?.view {
@@ -384,10 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.level = max(main.level + 1, window.level)
         }
         window.collectionBehavior.insert(.moveToActiveSpace)
-        // LSUIElement → .accessory never owns the menu bar; bump to .regular while Settings / About
-        // is up so App menu appears. Dock icon shows only for that span.
         suppressMainWindowRaise = true
-        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
@@ -397,12 +391,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [weak self] in
             self?.suppressMainWindowRaise = false
         }
-    }
-
-    private func restoreAccessoryActivationPolicyIfNeeded() {
-        guard NSApp.activationPolicy() == .regular else { return }
-        if isSettingsVisible || isAboutVisible { return }
-        NSApp.setActivationPolicy(.accessory)
     }
 
     private func observeStore() {
@@ -450,12 +438,6 @@ extension AppDelegate: NSWindowDelegate {
         let window = notification.object as? NSWindow
         if window === mainWindow {
             store.hideMainWindow()
-        }
-        if window === settingsWindow || window === aboutWindow {
-            // Defer: `isVisible` is still true during willClose; the other aux may still be open.
-            DispatchQueue.main.async { [weak self] in
-                self?.restoreAccessoryActivationPolicyIfNeeded()
-            }
         }
         // Settings / About stay allocated (`isReleasedWhenClosed = false`); next request re-fronts.
     }
