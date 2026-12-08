@@ -512,7 +512,9 @@ struct MainWindowView: View {
                 let aAlong = abs(horizontal ? a.gridColumn - current.gridColumn : a.gridRow - current.gridRow)
                 let bAlong = abs(horizontal ? b.gridColumn - current.gridColumn : b.gridRow - current.gridRow)
                 if aAlong != bAlong { return aAlong < bAlong }
-                return a.id.uuidString < b.id.uuidString
+                // Stable keyboard focus: prefer lower column, then lower row (not UUID order).
+                if a.gridColumn != b.gridColumn { return a.gridColumn < b.gridColumn }
+                return a.gridRow < b.gridRow
             }
     }
 }
