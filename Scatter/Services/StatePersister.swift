@@ -36,8 +36,7 @@ final class StatePersister {
     }
 
     init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent(AppIdentity.applicationSupportFolderName, isDirectory: true)
+        let support = AppIdentity.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         fileURL = support.appendingPathComponent("state.json")
     }

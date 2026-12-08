@@ -3,8 +3,7 @@ import Foundation
 /// Favicon PNGs live beside `state.json` as `icons/<itemID>.png` — not inline in JSON.
 enum ItemIconStore {
     static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent(AppIdentity.applicationSupportFolderName, isDirectory: true)
+        AppIdentity.applicationSupportDirectory
             .appendingPathComponent("icons", isDirectory: true)
     }
 

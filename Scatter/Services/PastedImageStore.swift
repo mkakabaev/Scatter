@@ -3,8 +3,7 @@ import Foundation
 /// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.png` — owned by Scatter.
 enum PastedImageStore {
     static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent(AppIdentity.applicationSupportFolderName, isDirectory: true)
+        AppIdentity.applicationSupportDirectory
             .appendingPathComponent("pasted-images", isDirectory: true)
     }
 
