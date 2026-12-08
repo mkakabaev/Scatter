@@ -84,21 +84,24 @@ final class StatePersister {
     }
 
     /// Cancel any pending debounce and write `state.json` now (e.g. on quit).
+    /// Failures are logged only — during terminate an alert cannot be acted on.
     func flush(_ state: AppState) {
         saveTask?.cancel()
         saveTask = nil
-        _ = persistImmediately(state)
+        _ = persistImmediately(state, reportFailure: false)
     }
 
     @discardableResult
-    func persistImmediately(_ state: AppState) -> Bool {
+    func persistImmediately(_ state: AppState, reportFailure: Bool = true) -> Bool {
         do {
             let data = try JSONEncoder().encode(state)
             try data.write(to: fileURL, options: [.atomic])
             return true
         } catch {
             NSLog("\(AppIdentity.displayName) save failed: \(error)")
-            onSaveFailure?(error)
+            if reportFailure {
+                onSaveFailure?(error)
+            }
             return false
         }
     }
