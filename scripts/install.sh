@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the daily Scatter app, replace ~/bin/Scatter.app, and launch it.
 # Xcode builds stay Scatter Dev (com.kakabaev.scatter.dev). This script is the
-# only path that produces com.kakabaev.scatter.
+# only path that installs com.kakabaev.scatter into ~/bin.
 
 set -euo pipefail
 
@@ -15,36 +15,7 @@ app_src="$derived/Build/Products/Install/${product_name}.app"
 app_dst="$HOME/bin/${product_name}.app"
 lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
-if ! command -v xcodegen >/dev/null 2>&1; then
-  echo "xcodegen is not on PATH" >&2
-  exit 1
-fi
-
-project_yml="$root/project.yml"
-current="$(sed -n 's/.*CURRENT_PROJECT_VERSION: *"\([0-9][0-9]*\)".*/\1/p' "$project_yml" | head -n 1)"
-if [[ -z "$current" ]]; then
-  echo "Could not read CURRENT_PROJECT_VERSION from $project_yml" >&2
-  exit 1
-fi
-next=$((current + 1))
-# Portable in-place edit (macOS BSD sed needs the empty -i '' arg).
-sed -i '' "s/CURRENT_PROJECT_VERSION: *\"${current}\"/CURRENT_PROJECT_VERSION: \"${next}\"/" "$project_yml"
-echo "Bumped CURRENT_PROJECT_VERSION ${current} → ${next}"
-
-xcodegen generate
-
-echo "Building ${product_name} (${bundle_id})…"
-xcodebuild \
-  -scheme Scatter \
-  -configuration Install \
-  -derivedDataPath "$derived" \
-  -allowProvisioningUpdates \
-  build
-
-if [[ ! -d "$app_src" ]]; then
-  echo "Build product not found: $app_src" >&2
-  exit 1
-fi
+"$root/scripts/build.sh"
 
 quit_if_running() {
   osascript - "$bundle_id" <<'EOF'

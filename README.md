@@ -56,14 +56,15 @@ Useful when you want one app to behave as if it’s in another city without chan
 
 ## Build
 
-Xcode builds Scatter Dev (`com.kakabaev.scatter.dev`). The daily app is a separate identity installed by `scripts/install.sh`.
+Xcode builds Scatter Dev (`com.kakabaev.scatter.dev`). The daily app is a separate identity built by `scripts/build.sh` and installed by `scripts/install.sh`.
 
 ```bash
 xcodegen generate
 xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
 open "build/Build/Products/Debug/Scatter Dev.app"
 
-scripts/install.sh   # ~/bin/Scatter.app, bundle id com.kakabaev.scatter
+scripts/build.sh     # Install config → build/stable/.../Scatter.app
+scripts/install.sh   # build + ~/bin/Scatter.app + relaunch (com.kakabaev.scatter)
 ```
 
 ## License

@@ -195,7 +195,7 @@ xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
 open "build/Build/Products/Debug/Scatter Dev.app"
 ```
 
-Daily install (release identity `com.kakabaev.scatter`): `scripts/install.sh`.
+Daily build (release identity `com.kakabaev.scatter`): `scripts/build.sh` → `build/stable/.../Install/Scatter.app`. Install to `~/bin` and relaunch: `scripts/install.sh` (runs build, then copy + restart).
 
 Xcode Debug / Release / Profile → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line (breaks the KeyboardShortcuts resource bundle). Signing: automatic Apple Development for team `SCLWX5B849`; sandbox stays off.
 
