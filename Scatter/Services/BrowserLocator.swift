@@ -8,10 +8,23 @@ enum BrowserLocator {
         var isDefault: Bool
     }
 
+    /// Short TTL so URL-drop / Open With paths do not rescan Launch Services every pointer move.
+    private static let cacheTTL: TimeInterval = 30
+    private static var cachedBrowsers: (value: [Browser], fetchedAt: Date)?
+
     /// Apps that handle both `https:` and HTML — a practical installed-browser list.
     /// System default first, then A–Z by display name. URLs are standardized.
-    /// Cheap (~1ms for a typical install); no cache — called once per menu / URL drop.
     static var installedBrowsers: [Browser] {
+        if let cached = cachedBrowsers,
+           Date().timeIntervalSince(cached.fetchedAt) < cacheTTL {
+            return cached.value
+        }
+        let value = scanInstalledBrowsers()
+        cachedBrowsers = (value, Date())
+        return value
+    }
+
+    private static func scanInstalledBrowsers() -> [Browser] {
         guard let httpsURL = URL(string: "https:") else { return [] }
         let https = Set(NSWorkspace.shared.urlsForApplications(toOpen: httpsURL))
         let html = Set(NSWorkspace.shared.urlsForApplications(toOpen: .html))
