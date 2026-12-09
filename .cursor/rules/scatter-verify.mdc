@@ -1,0 +1,11 @@
+---
+description: Scatter verify — xcodegen/xcodebuild and AppIdentity when editing app code
+globs: Scatter/**/*.swift,project.yml,scripts/**
+alwaysApply: false
+---
+
+# Scatter verify
+
+- If `project.yml` changed: run `xcodegen generate` before building.
+- After Swift edits: `xcodebuild` per `SPEC.md` **Build / run** before claiming done.
+- UI/copy product name comes from `AppIdentity.displayName` — do not hardcode it into type/symbol identifiers.

@@ -1,7 +1,15 @@
 # Scatter — agent instructions
 
-Before changing product behavior, data model, persistence, seeding, layout, or Open With, read and follow [`SPEC.md`](SPEC.md).
+## Before coding
 
-Update `SPEC.md` in the same change set when those decisions change.
+- Behavior or contracts in [`SPEC.md`](SPEC.md): read and follow that file.
+- Prefer paths under **Where truth lives** in `SPEC.md`; do not invent parallel stores, openers, or persistence paths.
 
-Do not reintroduce out-of-scope items listed in `SPEC.md` (Spotlight, Sparkle, licensing) unless the user explicitly asks.
+## When finishing a change
+
+- If `SPEC.md` contracts changed: update it in the same change set (contracts/invariants only — point at source for mechanics).
+- After Swift edits: verify per `SPEC.md` **Build / run** before claiming done.
+
+## Do not
+
+- Reintroduce `SPEC.md` non-goals (Spotlight, Sparkle, licensing, Windows/iOS, App Management TCC / security-scoped target bookmarks) unless the user explicitly asks.

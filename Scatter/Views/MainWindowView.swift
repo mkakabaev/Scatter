@@ -6,7 +6,9 @@ struct MainWindowView: View {
     /// Isolated from `AppStore` so drag pointer moves only refresh the overlay.
     @StateObject private var itemDragPreview = ItemDragPreviewController()
     @State private var renameText: String = ""
-    /// New identity each Rename… so the alert `TextField` is not reused empty.
+    /// New identity each Rename… so the alert `TextField` is recreated.
+    /// Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen, so SwiftUI
+    /// reuses an empty AppKit field on the 2nd+ present when the bound string is unchanged.
     @State private var renameFieldID = UUID()
     /// Collection the Rename… context menu was opened on. Not the active selection.
     @State private var renameCollectionID: UUID?

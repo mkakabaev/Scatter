@@ -85,7 +85,8 @@ extension CanvasView {
     /// otherwise the next free grid cell(s).
     /// URL + `com.apple.linkpresentation.metadata` → Always Open in Safari when Safari isn’t default.
     /// When the pasteboard has no file/URL payload, a raw bitmap is saved under `pasted-images/` and
-    /// ingested as a normal image file.
+    /// ingested as a normal image file. Bitmap runs only after `PasteboardIngest.read` is empty —
+    /// never instead of a file/URL payload (including all-missing paths).
     func pasteFromClipboard() {
         let pasteboard = NSPasteboard.general
         var contents = PasteboardIngest.read(from: pasteboard)

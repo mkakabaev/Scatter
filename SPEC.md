@@ -5,6 +5,8 @@ Do not treat as end-user documentation.
 
 **How to use this file:** Treat sections below as contracts and invariants. For algorithms, constants, and UI wiring, open the cited source — do not re-copy those details here.
 
+**Contents:** [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
+
 ## Identity
 
 | Key | Value |
@@ -212,12 +214,11 @@ When changing behavior:
 
 ## Gotchas (non-obvious)
 
-- SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppDelegate` + `settingsRequestID` / `showAboutWindow`).
+Cross-cutting traps only — local workarounds live as comments on the code.
+
+- SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate` + `settingsRequestID` / `showAboutWindow`).
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked by alerts, rename, Open With choice, or eyedropper (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). The alert half of that gate is `AppStore.isPresentingBlockingUI` — add new alerts there.
 - The canvas right-mouse monitor sees every right-click in the window, not only ones that reach a tile. Item and empty-canvas menus stand down under the search overlay and alerts, and inside the palette / selection-bar rects (`itemContextMenuBlockedRects`).
-- Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`). Bitmap ⌘V fallback runs only after that empty result — never instead of a file/URL payload.
-- Collection delete rewrites `sortIndex` from sorted remaining order (same as reorder), not raw array index.
-- `WebLinkEnricher.cancel*` must not zero `runningCount` — each Task’s `defer` owns the decrement.
-- Quick Look `makeKey` activates the app; `applicationDidBecomeActive` / `bringMainWindowToFront` must stand down while `QuickLookPreview.isSessionActive` or the launcher `orderFrontRegardless` flashes/dismisses the panel.
-- Space Quick Look timing: keyDown arms; show only after `holdThreshold`; then `stickyCommitWindow` chooses sticky vs dismiss-on-release. Peek stays non-key; sticky `makeKey` is deferred one turn. KeyUp must run for the whole armed/peeking press.
-- SwiftUI `.alert` `TextField` reuses an empty AppKit field on the 2nd+ present when the bound string is unchanged. Rename bumps `renameFieldID` and `.id`s the field on every open so SwiftUI recreates it. (Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen.)
+- Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`). Bitmap ⌘V fallback runs only after that empty result — never instead of a file/URL payload (`CanvasView+Ingest.pasteFromClipboard`).
+- Quick Look `makeKey` activates the app; `applicationDidBecomeActive` / `bringMainWindowToFront` (and other raise paths) must stand down while `QuickLookPreview.isSessionActive` or the launcher `orderFrontRegardless` flashes/dismisses the panel.
+- Space Quick Look: keyUp must run even when QL is key (`MainWindowView`); sticky `makeKey` is deferred so raise paths do not fight the press (`QuickLookPreview.commitSticky`). Hold/peek timing lives on `QuickLookPreview` (also UX **Space** row).

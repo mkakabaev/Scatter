@@ -17,7 +17,9 @@ struct CanvasView: View {
     @State private var externalDropDepth = 0
     @State var renameItemID: UUID?
     @State var renameText: String = ""
-    /// New identity each Rename… so the alert `TextField` is not reused empty.
+    /// New identity each Rename… so the alert `TextField` is recreated.
+    /// Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen, so SwiftUI
+    /// reuses an empty AppKit field on the 2nd+ present when the bound string is unchanged.
     @State var renameFieldID = UUID()
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: PendingDrop?

@@ -42,6 +42,8 @@ extension AppStore {
         }
     }
 
+    /// Removes the collection, then rewrites remaining `sortIndex` values from sorted order
+    /// (same as `moveCollection`) — never leave raw array gaps.
     func deleteCollection(_ id: UUID) {
         // Keep at least one collection so Finder drop / paste / Add… always have a target.
         guard state.collections.count > 1 else { return }

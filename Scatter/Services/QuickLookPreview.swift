@@ -124,7 +124,8 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         presentation = .sticky
         ignoreSpaceInPanel = true
         orderFrontIfNeeded(makeKey: false)
-        // Become key only after Space keyUp has drained.
+        // Become key only after Space keyUp has drained — deferred makeKey avoids AppDelegate
+        // raise paths fighting the press while `isSessionActive`.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.presentation == .sticky else { return }
             self.orderFrontIfNeeded(makeKey: true)
