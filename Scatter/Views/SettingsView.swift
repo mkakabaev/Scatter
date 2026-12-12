@@ -23,10 +23,12 @@ struct SettingsView: View {
                 )
                 .onAppear {
                     // Preference mirrors system status; never register/unregister here (toggle only).
-                    let systemOn = LoginItemManager.isEnabled
-                    if store.state.settings.launchAtLogin != systemOn {
-                        store.updateSettings { $0.launchAtLogin = systemOn }
-                    }
+                    syncLaunchAtLoginFromSystem()
+                }
+                if LoginItemManager.requiresApproval {
+                    Text("Waiting for approval in System Settings → General → Login Items & Extensions.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Picker(
                     "Time zone",
@@ -140,6 +142,26 @@ struct SettingsView: View {
             Text(valueLabel?(value) ?? "\(Int(value))")
                 .monospacedDigit()
                 .frame(width: 36, alignment: .trailing)
+        }
+    }
+
+    /// Mirror ServiceManagement into the preference. `.requiresApproval` keeps the toggle on
+    /// (user already opted in) instead of looking “off” until System Settings allows the item.
+    private func syncLaunchAtLoginFromSystem() {
+        switch LoginItemManager.status {
+        case .enabled, .requiresApproval:
+            if !store.state.settings.launchAtLogin {
+                store.updateSettings { $0.launchAtLogin = true }
+            }
+        case .notRegistered, .notFound:
+            if store.state.settings.launchAtLogin {
+                store.updateSettings { $0.launchAtLogin = false }
+            }
+        @unknown default:
+            let systemOn = LoginItemManager.isEnabled
+            if store.state.settings.launchAtLogin != systemOn {
+                store.updateSettings { $0.launchAtLogin = systemOn }
+            }
         }
     }
 

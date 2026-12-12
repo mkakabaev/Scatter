@@ -61,7 +61,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Drop Open With eligibility (editor-ish files) | `Services/Open/EditorOpenableDetector.swift` |
 | Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
-| Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarMetrics.swift` |
+| Tile / sidebar / window metrics | `Services/TileMetrics.swift`, `Services/SidebarMetrics.swift`, `Services/WindowMetrics.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `AppStore.handleSpacePreviewKeyDown/Up` / `quickLookTarget` (`QuickLookTarget`: file path or `ItemURLWebloc`), `LauncherWindow` QL hooks |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
@@ -119,7 +119,7 @@ AppState.Settings
   launchAtLogin
 ```
 
-Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `SnapToGrid`, and `SidebarMetrics` — do not duplicate numbers here.
+Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `WindowMetrics` (window content min 640×400), `SnapToGrid`, and `SidebarMetrics` — do not duplicate numbers here.
 
 ### First-launch seed
 
@@ -187,7 +187,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Open With
 
-- Files / folders / URLs only. Resolution: per-item bookmark → bundle id → system default if unset. Set but unresolved → missing-app alert (**no** silent fallback).
+- Files / folders / URLs only. Resolution: per-item bookmark → bundle id → system default if unset. A saved Open With path must still be an **app bundle** on disk (`OpenWithResolver.applicationExists` — not a bare file). Set but unresolved → missing-app alert (**no** silent fallback).
 - Context primary: `Open` or `Open in {App}` when `hasOpenWith`. Clear Open With restores `Open`.
 - Files/folders: `OpenWithPanel` with optional Always Open in. URLs: browser submenus from `BrowserLocator` (no NSOpenPanel). Both one-shot and Always Open in open immediately and **hide on success** (same as primary Open). No dedicated “Open With {workspace app}” context item — that choice is Finder-drop only (`CodeWorkspaceAppLocator`).
 - App items: no Open With UI, badge, or storage (`setOpenWith` refuses).
@@ -198,7 +198,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Login item
 
-`SMAppService` only on Settings toggle or `--register-login-item` (`scripts/install.sh`). Cold launch does not register/unregister. Mirror status into `launchAtLogin` when Settings appears; revert preference on toggle failure (`LoginItemManager`).
+`SMAppService` only on Settings toggle or `--register-login-item` (`scripts/install.sh`). Cold launch does not register/unregister. Mirror status into `launchAtLogin` when Settings appears (`.enabled` / `.requiresApproval` → on; not registered → off); show a caption while `.requiresApproval`; revert preference on toggle failure (`LoginItemManager`).
 
 ## Build / run
 

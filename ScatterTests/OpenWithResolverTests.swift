@@ -23,6 +23,16 @@ final class OpenWithResolverTests: XCTestCase {
         XCTAssertNil(OpenWithResolver.resolve(applicationAt: missing))
     }
 
+    func testResolveApplicationAtPlainFileReturnsNil() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-open-with-\(UUID().uuidString).txt")
+        try "not an app".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(OpenWithResolver.applicationExists(at: file))
+        XCTAssertNil(OpenWithResolver.resolve(applicationAt: file))
+    }
+
     func testResolveForItemWithMissingOpenWithReturnsNil() {
         let item = LauncherItem(
             kind: .file,

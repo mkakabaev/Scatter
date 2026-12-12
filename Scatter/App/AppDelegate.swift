@@ -300,8 +300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyRestoredContentSize(to window: NSWindow) {
-        let width = max(640, store.state.settings.windowWidth)
-        let height = max(400, store.state.settings.windowHeight)
+        let width = WindowMetrics.clampedWidth(store.state.settings.windowWidth)
+        let height = WindowMetrics.clampedHeight(store.state.settings.windowHeight)
         window.setContentSize(NSSize(width: width, height: height))
     }
 

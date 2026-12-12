@@ -103,8 +103,8 @@ extension CanvasView {
             let visible = screen.visibleFrame
             let chromeW = window.frame.width - contentW
             let chromeH = window.frame.height - contentH
-            let maxContentW = max(640, visible.maxX - window.frame.minX - chromeW)
-            let maxContentH = max(400, window.frame.maxY - visible.minY - chromeH)
+            let maxContentW = max(WindowMetrics.minWidth, visible.maxX - window.frame.minX - chromeW)
+            let maxContentH = max(WindowMetrics.minHeight, window.frame.maxY - visible.minY - chromeH)
             targetContent.width = min(targetContent.width, maxContentW)
             targetContent.height = min(targetContent.height, maxContentH)
         }

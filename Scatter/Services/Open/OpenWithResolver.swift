@@ -32,8 +32,14 @@ enum OpenWithResolver {
         applicationExists(at: url) ? resolved(url) : nil
     }
 
-    private static func applicationExists(at url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url.path)
+    /// True when `url` is an existing app bundle (not a bare file or ordinary folder).
+    static func applicationExists(at url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        if let bundle = Bundle(url: url), bundle.bundleIdentifier != nil {
+            return true
+        }
+        return NSWorkspace.shared.isFilePackage(atPath: url.path)
+            && url.pathExtension.lowercased() == "app"
     }
 
     private static func resolved(_ url: URL) -> Resolved {

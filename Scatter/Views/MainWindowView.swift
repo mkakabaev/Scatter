@@ -86,7 +86,7 @@ struct MainWindowView: View {
         }
         .environmentObject(itemDragSession)
         .ignoresSafeArea(edges: .top)
-        .frame(minWidth: 640, minHeight: 400)
+        .frame(minWidth: WindowMetrics.minWidth, minHeight: WindowMetrics.minHeight)
         .background(KeyMonitor(handler: handleKey))
         .background(
             CollectionWheelMonitor(

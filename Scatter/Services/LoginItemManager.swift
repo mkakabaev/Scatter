@@ -2,14 +2,24 @@ import Foundation
 import ServiceManagement
 
 enum LoginItemManager {
-    /// Current system registration (read-only — never registers on cold launch).
+    /// Current ServiceManagement status (read-only — never registers on cold launch).
+    static var status: SMAppService.Status {
+        SMAppService.mainApp.status
+    }
+
+    /// True when the login item is fully enabled (not merely awaiting approval).
     static var isEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
+        status == .enabled
+    }
+
+    /// Registered but waiting for the user to allow Scatter in System Settings → Login Items.
+    static var requiresApproval: Bool {
+        status == .requiresApproval
     }
 
     /// True when ServiceManagement already has this app (enabled or waiting for Login Items approval).
     private static var isRegistered: Bool {
-        switch SMAppService.mainApp.status {
+        switch status {
         case .enabled, .requiresApproval:
             return true
         default:

@@ -15,6 +15,8 @@ extension AppStore {
                 $0.settings.emptyRowHeightFactor
             )
             $0.settings.sidebarWidth = $0.settings.sidebarWidth.rounded()
+            $0.settings.windowWidth = WindowMetrics.clampedWidth($0.settings.windowWidth)
+            $0.settings.windowHeight = WindowMetrics.clampedHeight($0.settings.windowHeight)
             // Icon / spacing / title-line / empty-row factor changes require recomputing absolute positions from grid coords.
             if before.iconSize != $0.settings.iconSize
                 || before.labelSize != $0.settings.labelSize

@@ -59,6 +59,22 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.labelSize, TileMetrics.minLabelSize)
     }
 
+    func testSettingsDecodeClampsWindowSizeToMinimum() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "windowWidth": 12,
+            "windowHeight": 3.2
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.windowWidth, WindowMetrics.minWidth)
+        XCTAssertEqual(state.settings.windowHeight, WindowMetrics.minHeight)
+    }
+
     func testInvalidBackgroundColorFallsBackToDefault() throws {
         let json = """
         {

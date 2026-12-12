@@ -145,8 +145,12 @@ extension AppState.Settings: Codable {
         selectedCollectionID = try? c.decodeIfPresent(UUID.self, forKey: .selectedCollectionID)
         sidebarWidth = ((try? c.decodeIfPresent(Double.self, forKey: .sidebarWidth))
             ?? Self.default.sidebarWidth).rounded()
-        windowWidth = (try? c.decodeIfPresent(Double.self, forKey: .windowWidth)) ?? Self.default.windowWidth
-        windowHeight = (try? c.decodeIfPresent(Double.self, forKey: .windowHeight)) ?? Self.default.windowHeight
+        windowWidth = WindowMetrics.clampedWidth(
+            (try? c.decodeIfPresent(Double.self, forKey: .windowWidth)) ?? Self.default.windowWidth
+        )
+        windowHeight = WindowMetrics.clampedHeight(
+            (try? c.decodeIfPresent(Double.self, forKey: .windowHeight)) ?? Self.default.windowHeight
+        )
         timeZoneIdentifier = try? c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
     }
