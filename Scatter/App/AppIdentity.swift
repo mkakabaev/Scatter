@@ -13,6 +13,13 @@ enum AppIdentity {
     /// Shared library for the installed app and dev builds. Quit one identity before launching the other.
     static let applicationSupportFolderName = "Scatter"
 
+    /// Stable product reverse-DNS (not the `.dev` bundle id). Private pasteboard / UTI types use this
+    /// so Debug and Install builds share one identifier — same idea as `applicationSupportFolderName`.
+    static let productReverseDNS = "com.kakabaev.scatter"
+
+    /// Private in-app item-drag pasteboard / UTI id (`ItemDragPasteboard`).
+    static let internalItemDragTypeIdentifier = "\(productReverseDNS).internal-item"
+
     /// `~/Library/Application Support/Scatter` without force-unwrapping the system directory lookup.
     static var applicationSupportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

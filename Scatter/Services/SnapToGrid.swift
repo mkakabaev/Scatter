@@ -518,6 +518,20 @@ enum SnapToGrid {
         )
     }
 
+    /// Axis-aligned bounds of the pale drag lattice in canvas coordinates (same edges as `dragGridLines`).
+    static func dragGridFrame(
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> CGRect {
+        let lines = dragGridLines(items: items, settings: settings, canvasSize: canvasSize)
+        guard let minX = lines.columnEdges.first, let maxX = lines.columnEdges.last,
+              let minY = lines.rowEdges.first, let maxY = lines.rowEdges.last,
+              maxX > minX, maxY > minY
+        else { return .null }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
     static func gridBounds(canvasSize: CGSize?, settings: AppState.Settings) -> Cell {
         let size = cellSize(settings: settings)
         // Bound drop rows using empty-row pitch so half-height strips remain addressable.

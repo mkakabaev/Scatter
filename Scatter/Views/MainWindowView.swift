@@ -3,8 +3,8 @@ import AppKit
 
 struct MainWindowView: View {
     @EnvironmentObject private var store: AppStore
-    /// Isolated from `AppStore` so drag pointer moves only refresh the overlay.
-    @StateObject private var itemDragPreview = ItemDragPreviewController()
+    /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
+    @StateObject private var itemDragSession = ItemDragSessionController()
     @State private var renameText: String = ""
     /// New identity each Rename… so the alert `TextField` is recreated.
     /// Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen, so SwiftUI
@@ -77,10 +77,6 @@ struct MainWindowView: View {
             .padding(.trailing, 8)
             .opacity(store.isSearching ? 0.35 : 1)
 
-            // Canvas item drag preview — above sidebar/canvas so the tile can follow over collections.
-            ItemDragPreviewOverlay(controller: itemDragPreview)
-                .zIndex(5)
-
             if store.isSearching {
                 // No opacity transition on the overlay: animating an NSTextField
                 // (field editor) on first focus flashes a small frosted “ghost” window.
@@ -88,7 +84,7 @@ struct MainWindowView: View {
                     .zIndex(10)
             }
         }
-        .environment(\.itemDragPreviewController, itemDragPreview)
+        .environmentObject(itemDragSession)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 640, minHeight: 400)
         .background(KeyMonitor(handler: handleKey))

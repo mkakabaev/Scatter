@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Uses AppKit so `performDrag(with:)` receives the original mouse-down event.
 /// Finder / browser drops are handled here too — SwiftUI `.onDrop` on an `NSViewRepresentable`
 /// often shows the green-plus cursor but never completes `NSItemProvider` loads for regular files.
+/// Canvas item reposition uses `NSDraggingSession` (tiles are display-only; this view owns the pointer).
 struct WindowBackgroundDragView: NSViewRepresentable {
     struct MenuItem {
         var title: String
@@ -77,6 +78,23 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var frame: CGRect
     }
 
+    /// Canvas tile pointer + internal drop (nil on sidebar chrome / pass-through overlay).
+    struct ItemDragHandling {
+        var isSelectingItems: () -> Bool
+        /// Short click (no drag). Select-mode toggles; otherwise open / modifiers.
+        var onItemClick: (UUID) -> Void
+        var dragImage: (UUID) -> NSImage?
+        var onSessionBegan: (UUID, Bool /* hideSource */, CGSize /* grabOffset */) -> Void
+        var onHideSourceChanged: (Bool) -> Void
+        var onSessionEnded: () -> Void
+        /// Internal drag over canvas. `cursorInView` is flipped view coords; return whether the
+        /// lattice accepts (shows snap UI). `isCopy` reflects Option at this update.
+        var onInternalDragUpdated: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+        var onInternalDragExited: () -> Void
+        /// Commit internal drop on canvas. Return false to reject (slide-back).
+        var onInternalDrop: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+    }
+
     var onClick: () -> Void
     /// Right-click menu for empty canvas / sidebar padding (AppKit — reliable over NSView).
     var contextMenuItems: [MenuItem] = []
@@ -97,6 +115,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// Regions of this view covered by controls drawn above the tiles (palette, selection bar),
     /// in the same flipped coordinates as `itemFrames`. A right-click inside one is not an item hit.
     var itemContextMenuBlockedRects: [CGRect] = []
+    var itemDragHandling: ItemDragHandling? = nil
 
     func makeNSView(context: Context) -> WindowBackgroundDragNSView {
         let view = WindowBackgroundDragNSView()
@@ -120,11 +139,13 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         view.itemFrames = itemFrames
         view.itemContextMenuItems = itemContextMenuItems
         view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
+        view.itemDragHandling = itemDragHandling
         view.updateItemContextMenuMonitoring()
+        view.registerDraggedTypes()
     }
 }
 
-final class WindowBackgroundDragNSView: NSView {
+final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     /// Stable lookup for ⌘V placement — avoids ambiguous walks when multiple drag views exist.
     static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
 
@@ -143,6 +164,7 @@ final class WindowBackgroundDragNSView: NSView {
     var itemFrames: [WindowBackgroundDragView.ItemFrame] = []
     var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
     var itemContextMenuBlockedRects: [CGRect] = []
+    var itemDragHandling: WindowBackgroundDragView.ItemDragHandling?
 
     private var lastMenuPoint: CGPoint = .zero
     /// Retains leaf-item targets for the open context menu.
@@ -150,13 +172,15 @@ final class WindowBackgroundDragNSView: NSView {
 
     private var rightMouseMonitor: Any?
 
-    /// Match item-drag threshold in `CanvasView`.
+    /// Match historical item-drag threshold in `CanvasView`.
     private let dragThreshold: CGFloat = 4
     /// Cache `PasteboardIngest.read` across `draggingUpdated` for the same pasteboard generation.
     private var acceptCacheChangeCount: Int?
     private var acceptCacheResult = false
     /// Last value sent to `onExternalDragChanged`, so `draggingUpdated` does not republish.
     private var externalDragActive = false
+    /// True while an accepted internal item drag is over this canvas (snap UI).
+    private var internalDragActive = false
 
     override var isFlipped: Bool { true }
 
@@ -206,17 +230,27 @@ final class WindowBackgroundDragNSView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        // File URLs + generic URLs (browser link pasteboards).
-        registerForDraggedTypes([
-            .fileURL,
-            .URL,
-            NSPasteboard.PasteboardType(UTType.url.identifier),
-            NSPasteboard.PasteboardType(UTType.fileURL.identifier),
-        ])
+        registerDraggedTypes()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func registerDraggedTypes() {
+        var types: [NSPasteboard.PasteboardType] = [
+            .fileURL,
+            .URL,
+            NSPasteboard.PasteboardType(UTType.url.identifier),
+            NSPasteboard.PasteboardType(UTType.fileURL.identifier),
+        ]
+        // Only the canvas surface that owns `itemDragHandling` accepts internal item drags.
+        // The pass-through Finder overlay must NOT register this type — it sits above the
+        // canvas and would swallow the session with a permanent reject (no snap UI / no drop).
+        if itemDragHandling != nil {
+            types.append(ItemDragPasteboard.pasteboardType)
+        }
+        registerForDraggedTypes(types)
     }
 
     deinit {
@@ -384,44 +418,74 @@ private final class ContextMenuHandler: NSObject {
 }
 
 extension WindowBackgroundDragNSView {
-    // MARK: - Dragging destination (Finder / browser)
+    // MARK: - Dragging destination
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         clearAcceptCache()
-        let operation: NSDragOperation = canAccept(sender) ? .copy : []
-        setExternalDragActive(operation == .copy)
-        return operation
+        return draggingUpdated(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let operation: NSDragOperation = canAccept(sender) ? .copy : []
+        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
+            return updateInternalDrag(sender, itemID: itemID)
+        }
+        let operation: NSDragOperation = canAcceptExternal(sender) ? .copy : []
         setExternalDragActive(operation == .copy)
+        setInternalDragActive(false)
         return operation
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         clearAcceptCache()
         setExternalDragActive(false)
+        if internalDragActive {
+            setInternalDragActive(false)
+            itemDragHandling?.onInternalDragExited()
+        }
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
         clearAcceptCache()
         setExternalDragActive(false)
+        // Do not clear snap UI here — AppKit also sends `draggingEnded` to the source view
+        // when the session finishes, which would wipe the target before `performDragOperation`.
+        internalDragActive = false
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
         clearAcceptCache()
         setExternalDragActive(false)
+        setInternalDragActive(false)
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        canAccept(sender)
+        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+            guard itemDragHandling != nil else { return false }
+            let point = convert(sender.draggingLocation, from: nil)
+            guard let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) else {
+                return false
+            }
+            let isCopy = NSEvent.modifierFlags.contains(.option)
+            return itemDragHandling?.onInternalDragUpdated(itemID, point, isCopy) ?? false
+        }
+        return canAcceptExternal(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer {
             clearAcceptCache()
             setExternalDragActive(false)
+            setInternalDragActive(false)
+        }
+        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
+            guard let handling = itemDragHandling else { return false }
+            // Back canvas + pass-through overlay can both be asked; commit once.
+            guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
+            let point = convert(sender.draggingLocation, from: nil)
+            let isCopy = NSEvent.modifierFlags.contains(.option)
+            let ok = handling.onInternalDrop(itemID, point, isCopy)
+            handling.onInternalDragExited()
+            return ok
         }
         guard let onURLsDropped else { return false }
         // The pass-through overlay and the canvas view behind it can both be registered.
@@ -434,10 +498,28 @@ extension WindowBackgroundDragNSView {
         return true
     }
 
+    private func updateInternalDrag(_ sender: NSDraggingInfo, itemID: UUID) -> NSDragOperation {
+        guard let handling = itemDragHandling else {
+            setInternalDragActive(false)
+            return []
+        }
+        setExternalDragActive(false)
+        let point = convert(sender.draggingLocation, from: nil)
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        let accepted = handling.onInternalDragUpdated(itemID, point, isCopy)
+        setInternalDragActive(accepted)
+        guard accepted else { return [] }
+        return isCopy ? .copy : .move
+    }
+
     private func setExternalDragActive(_ active: Bool) {
         guard externalDragActive != active else { return }
         externalDragActive = active
         onExternalDragChanged?(active)
+    }
+
+    private func setInternalDragActive(_ active: Bool) {
+        internalDragActive = active
     }
 
     /// One Finder/browser drop must ingest once even if two registered canvas views are asked.
@@ -454,8 +536,12 @@ extension WindowBackgroundDragNSView {
         return true
     }
 
-    private func canAccept(_ sender: NSDraggingInfo) -> Bool {
+    private func canAcceptExternal(_ sender: NSDraggingInfo) -> Bool {
         guard onURLsDropped != nil else { return false }
+        // Internal item drags must not fall through to Finder ingest.
+        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+            return false
+        }
         let changeCount = sender.draggingPasteboard.changeCount
         if acceptCacheChangeCount == changeCount {
             return acceptCacheResult
@@ -470,10 +556,105 @@ extension WindowBackgroundDragNSView {
         acceptCacheResult = false
     }
 
-    // MARK: - Window drag
+    // MARK: - NSDraggingSource
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
+        // v1: in-app only. Outside Scatter → no public types and empty mask → slide-back.
+        context == .withinApplication ? [.move, .copy] : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        let hideSource = !NSEvent.modifierFlags.contains(.option)
+        itemDragHandling?.onHideSourceChanged(hideSource)
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        endedAt screenPoint: NSPoint,
+        operation: NSDragOperation
+    ) {
+        itemDragHandling?.onSessionEnded()
+    }
+
+    // MARK: - Pointer: item drag session or window drag
 
     override func mouseDown(with event: NSEvent) {
         guard event.type == .leftMouseDown, let window else { return }
+        let local = convert(event.locationInWindow, from: nil)
+
+        if let handling = itemDragHandling,
+           let itemID = itemID(at: local) {
+            trackItemPointer(event: event, itemID: itemID, handling: handling)
+            return
+        }
+
+        trackWindowDrag(event: event)
+    }
+
+    private func trackItemPointer(
+        event: NSEvent,
+        itemID: UUID,
+        handling: WindowBackgroundDragView.ItemDragHandling
+    ) {
+        guard let window else { return }
+        let start = event.locationInWindow
+        var beganSession = false
+
+        window.trackEvents(
+            matching: [.leftMouseDragged, .leftMouseUp],
+            timeout: NSEvent.foreverDuration,
+            mode: .eventTracking
+        ) { tracked, stop in
+            guard let tracked else { return }
+            if tracked.type == .leftMouseUp {
+                if !beganSession {
+                    DispatchQueue.main.async { handling.onItemClick(itemID) }
+                }
+                stop.pointee = true
+                return
+            }
+            if beganSession { return }
+            let dx = tracked.locationInWindow.x - start.x
+            let dy = tracked.locationInWindow.y - start.y
+            guard hypot(dx, dy) >= self.dragThreshold else { return }
+            // Select mode: click toggles only — keep tracking until mouseUp.
+            if handling.isSelectingItems() { return }
+            beganSession = true
+            self.beginItemDraggingSession(itemID: itemID, event: event, handling: handling)
+            stop.pointee = true
+        }
+    }
+
+    private func beginItemDraggingSession(
+        itemID: UUID,
+        event: NSEvent,
+        handling: WindowBackgroundDragView.ItemDragHandling
+    ) {
+        guard let frame = itemFrames.first(where: { $0.id == itemID })?.frame else { return }
+        let mouse = convert(event.locationInWindow, from: nil)
+        let grabOffset = CGSize(width: mouse.x - frame.minX, height: mouse.y - frame.minY)
+        let hideSource = !NSEvent.modifierFlags.contains(.option)
+        handling.onSessionBegan(itemID, hideSource, grabOffset)
+
+        let pbItem = ItemDragPasteboard.makePasteboardItem(itemID: itemID)
+        let draggingItem = NSDraggingItem(pasteboardWriter: pbItem)
+        draggingItem.draggingFrame = frame
+        let image = handling.dragImage(itemID)
+        draggingItem.imageComponentsProvider = {
+            guard let image else { return [] }
+            let component = NSDraggingImageComponent(key: .icon)
+            component.contents = image
+            component.frame = CGRect(origin: .zero, size: frame.size)
+            return [component]
+        }
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
+    }
+
+    private func trackWindowDrag(event: NSEvent) {
+        guard let window else { return }
         let start = event.locationInWindow
         var didMoveWindow = false
 

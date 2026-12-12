@@ -22,11 +22,8 @@ extension AppStore {
         }
     }
 
-    /// Leave a same-cell clone of `itemID` (new UUID) while the original keeps dragging.
-    /// Used when Option is held as a canvas drag crosses the move threshold.
-    @discardableResult
-    func duplicateItemInPlace(_ itemID: UUID) -> UUID? {
-        guard let original = findItem(itemID) else { return nil }
+    /// Clone for Option-drag copy — managed paste files and icon sidecars are duplicated here (commit time).
+    private func makeItemClone(of original: LauncherItem) -> LauncherItem {
         var clone = original
         clone.id = UUID()
         // Managed paste files are owned by one item — copy so Remove on either side stays independent.
@@ -42,19 +39,63 @@ extension AppStore {
                 clone.iconPNGData = nil
             }
         }
-        mutate {
-            for ci in $0.collections.indices {
-                guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else {
-                    continue
-                }
-                $0.collections[ci].items.insert(clone, at: ii)
-                return
-            }
-        }
-        return clone.id
+        return clone
     }
 
-    /// End of a drag: take the drop cell; displace others only as needed (gap-preserving row shift).
+    /// Option-drag copy onto the same collection: insert a clone and place it at `point`.
+    func copyItem(_ itemID: UUID, toPoint point: CGPoint, canvasSize: CGSize) {
+        guard let original = findItem(itemID) else { return }
+        let clone = makeItemClone(of: original)
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                for ci in $0.collections.indices {
+                    guard $0.collections[ci].items.contains(where: { $0.id == itemID }) else { continue }
+                    $0.collections[ci].items.append(clone)
+                    $0.collections[ci].items = SnapToGrid.placeReplacing(
+                        itemID: clone.id,
+                        proposed: point,
+                        items: $0.collections[ci].items,
+                        settings: $0.settings,
+                        canvasSize: canvasSize
+                    )
+                    return
+                }
+            }
+        }
+    }
+
+    /// Option-drag copy onto another collection: clone into the target; original stays put.
+    func copyItem(_ itemID: UUID, toCollection collectionID: UUID) {
+        guard let original = findItem(itemID) else { return }
+        guard state.collections.contains(where: { $0.id == collectionID }) else { return }
+        let clone = makeItemClone(of: original)
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                guard let dest = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
+                let prefs = $0.settings
+                var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
+                let canvas = canvasSizeFromWindowSettings()
+                let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: prefs)
+                var placed = clone
+                let free = SnapToGrid.nearestFreeCell(
+                    from: .init(column: 0, row: 0),
+                    occupied: occupied,
+                    bounds: bounds
+                )
+                placed.gridColumn = free.column
+                placed.gridRow = free.row
+                $0.collections[dest].items.append(placed)
+                SnapToGrid.applyCompressedPositions(
+                    items: &$0.collections[dest].items,
+                    settings: $0.settings
+                )
+            }
+        }
+        // Same cleanup as a sidebar click — clears canvas selection pointing at the source collection.
+        selectCollection(collectionID)
+    }
+
+    /// End of a move drag: take the drop cell; displace others only as needed (gap-preserving row shift).
     func finalizeItemPlacement(_ itemID: UUID, at point: CGPoint, canvasSize: CGSize) {
         withAnimation(Self.layoutAnimation) {
             mutate {
@@ -330,14 +371,10 @@ extension AppStore {
                     items: &$0.collections[dest].items,
                     settings: $0.settings
                 )
-                $0.settings.selectedCollectionID = collectionID
             }
         }
-        if let id = selectedItemID, itemIDs.contains(id) {
-            clearCanvasSelection()
-        }
-        // Destination collection switch ends multi-select (same as `selectCollection`).
-        exitItemSelection()
+        // Destination switch clears canvas selection / multi-select (same as a sidebar click).
+        selectCollection(collectionID)
     }
 
     func setItemBackground(_ itemID: UUID, color: ColorHex?) {

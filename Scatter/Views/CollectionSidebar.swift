@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CollectionSidebar: View {
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var itemDragSession: ItemDragSessionController
     var onRequestNew: () -> Void
     var onRequestRename: (AppState.Collection) -> Void
     /// The owner confirms before deleting a collection that still has items.
@@ -93,6 +94,28 @@ struct CollectionSidebar: View {
             store.selectCollection(collection.id)
         }
         .background(rowFrameReader(collection.id))
+        .overlay {
+            InternalItemDropTarget(
+                collectionID: collection.id,
+                isCurrentCollection: isSelected,
+                session: itemDragSession,
+                onHover: { hovering in
+                    if hovering {
+                        store.setItemDragHoverCollection(collection.id)
+                    } else if store.itemDragHoverCollectionID == collection.id {
+                        store.clearItemDragHover()
+                    }
+                },
+                onDrop: { itemID, isCopy in
+                    if isCopy {
+                        store.copyItem(itemID, toCollection: collection.id)
+                    } else {
+                        store.moveItem(itemID, toCollection: collection.id)
+                    }
+                    return true
+                }
+            )
+        }
         .offset(y: draggingCollectionID == collection.id ? dragTranslation : 0)
         .zIndex(draggingCollectionID == collection.id ? 1 : 0)
         .highPriorityGesture(reorderGesture(for: collection))

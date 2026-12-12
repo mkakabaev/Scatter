@@ -119,6 +119,10 @@ extension AppStore {
     func setItemDragHoverCollection(_ id: UUID?) {
         if itemDragHoverCollectionID != id {
             itemDragHoverCollectionID = id
+            // Crossing into another collection clears canvas selection (same as a collection switch).
+            if id != nil {
+                clearCanvasSelection()
+            }
         }
     }
 
