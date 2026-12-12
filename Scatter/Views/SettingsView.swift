@@ -44,7 +44,7 @@ struct SettingsView: View {
                         Text(timeZoneTitle(identifier)).tag(identifier)
                     }
                 }
-                Text("System follows this Mac. A chosen zone is passed as TZ only for items with Time Zone checked in the context menu, when a new instance starts.")
+                Text("System follows this Mac. A chosen zone is injected into the app environment (including XPC helpers) only for items with Time Zone checked in the context menu, when a new instance starts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -88,7 +88,7 @@ enum PastedImageStore {
     /// Finder resolves it on drop). Smaller files are always copied. Symlink failures
     /// still fall back to copy. A consumer that follows the link and writes can still
     /// mutate the owned App Support file.
-    private static let dragTempSymlinkMinByteCount: Int64 = 1_048_576
+    static let dragTempSymlinkMinByteCount: Int64 = 1_048_576
 
     /// Temp file for external drag under `FileManager.temporaryDirectory` /
     /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → symlink then

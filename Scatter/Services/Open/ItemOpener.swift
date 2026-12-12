@@ -375,15 +375,18 @@ enum ItemOpener {
         }
     }
 
-    /// `TZ` for a new app instance. Empty when the preference is system / unset / unknown.
-    /// `__XPC_TZ` is intentionally omitted: Core Foundation reads `TZ` (then `TZFILE`), and this
-    /// OS has no `__XPC_TZ` consumer in the dyld shared cache.
-    private static func launchEnvironment(timeZoneIdentifier: String?) -> [String: String] {
+    /// Time zone env for a new app instance. Empty when the preference is system / unset / unknown.
+    /// Sets `TZ` for the main process (CF / `tzset`) and `__XPC_TZ` so XPC services (e.g. WebKit)
+    /// inherit `TZ` after libxpc strips the `__XPC_` prefix.
+    static func launchEnvironment(timeZoneIdentifier: String?) -> [String: String] {
         guard let timeZoneIdentifier, TimeZone(identifier: timeZoneIdentifier) != nil else { return [:] }
-        return ["TZ": timeZoneIdentifier]
+        return [
+            "TZ": timeZoneIdentifier,
+            "__XPC_TZ": timeZoneIdentifier,
+        ]
     }
 
-    private static func missingOpenWithMessage(applicationURL: URL?) -> String {
+    static func missingOpenWithMessage(applicationURL: URL?) -> String {
         // One-shot path may be missing on disk but the path still yields a label.
         if let applicationURL {
             return "“\(FileDisplayName.of(applicationURL))” could not be found."
@@ -391,7 +394,7 @@ enum ItemOpener {
         return "The Open With application could not be found."
     }
 
-    private static func openConfiguration(item: LauncherItem, settings: AppState.Settings) -> NSWorkspace.OpenConfiguration {
+    static func openConfiguration(item: LauncherItem, settings: AppState.Settings) -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         // Allow Gatekeeper / consent UI when needed (Finder shows these; silent openApplication often will not).
@@ -400,7 +403,7 @@ enum ItemOpener {
         let tz = launchEnvironment(timeZoneIdentifier: settings.timeZoneIdentifier)
         guard !tz.isEmpty else { return configuration }
         // `OpenConfiguration.environment` replaces inheritance when non-nil — merge onto the
-        // current process environment so PATH/HOME/etc. survive, then overlay TZ.
+        // current process environment so PATH/HOME/etc. survive, then overlay TZ / __XPC_TZ.
         var environment = ProcessInfo.processInfo.environment
         for (key, value) in tz {
             environment[key] = value

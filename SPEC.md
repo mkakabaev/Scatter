@@ -140,7 +140,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 ### Launching
 
 - Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). File/app/folder resolve prefers bookmark over `urlString` when the bookmark target still exists on disk (moved target vs replaced file at the old path); if the bookmark path is missing, fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
-- **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone; no `__XPC_TZ`).
+- **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone). Inject both `TZ` and `__XPC_TZ` (same IANA id) so XPC helpers / WebKit get the zone after libxpc strips the `__XPC_` prefix.
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
 - Canvas `selectedItemID` survives open/reveal (success or failure) and window hide/show. Collection switch and empty-canvas click still clear it; multi-select still exits on hide.
 - Canvas selection (`selectedItemID`) always draws the accent frame. Click / arrows set it; drag and right-click / item context menus do not — the menu target is the tile under the pointer. Return / Space with no (or stale) selection adopt the tile under the pointer when any (`ensureCanvasSelectionFromPointer`); otherwise beep.
