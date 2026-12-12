@@ -33,6 +33,7 @@ extension WindowBackgroundDragNSView {
             schedulePendingDragTempSafetyCleanup()
         }
         if let deletedID {
+            Feedback.draggedToTrash()
             itemDragHandling?.onExternalDelete(deletedID)
         }
         itemDragHandling?.onSessionEnded()

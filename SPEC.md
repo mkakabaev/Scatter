@@ -77,6 +77,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Window / canvas / sidebar drag (`NSDraggingSession`) | `Services/Drag/*`, `Views/Drag/*` (`WindowBackgroundDragView` + menus/drop/item-session/window-move; also sidebar chrome), `CanvasView` |
 | Managed paste files / drag temps / Trash recycle | `Services/Persistence/PastedImageStore.swift` |
 | Transient failure beep | `Feedback.somethingWentWrong` |
+| Dock Trash drag sound | `Feedback.draggedToTrash` (system `drag to trash.aif`; on external `.delete`) |
 | Unexpected failure log (+ optional beep) | `Feedback.report` |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
