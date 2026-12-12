@@ -22,7 +22,7 @@ enum SearchLayoutTranslit {
     // MARK: - Detection
 
     /// True if any Russian keyboard layout / input source is installed (enabled or not).
-    static var isRussianInputInstalled: Bool {
+    private static var isRussianInputInstalled: Bool {
         if let cached = cachedRussianInstalled { return cached }
         let value = detectRussianInputInstalled()
         cachedRussianInstalled = value
@@ -66,7 +66,7 @@ enum SearchLayoutTranslit {
 
     /// Convert a string typed on one layout into the characters the same physical keys
     /// produce on the other. Direction: Cyrillic present → RU→EN; otherwise EN→RU.
-    static func remap(_ string: String) -> String {
+    private static func remap(_ string: String) -> String {
         let toEnglish = string.contains(where: \.isCyrillic)
         let table = toEnglish ? ruToEn : enToRu
         return String(string.map { table[$0] ?? $0 })

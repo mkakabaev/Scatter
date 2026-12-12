@@ -3,12 +3,12 @@ import Foundation
 
 /// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.png` — owned by Scatter.
 enum PastedImageStore {
-    static var directory: URL {
+    private static var directory: URL {
         AppIdentity.applicationSupportDirectory
             .appendingPathComponent("pasted-images", isDirectory: true)
     }
 
-    static func ensureDirectory() {
+    private static func ensureDirectory() {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -87,7 +87,7 @@ enum PastedImageStore {
     /// At or above this size, external drag prefers a hard link (cheap for large pastes).
     /// Smaller files are always copied so a pasteboard consumer cannot write through to
     /// Application Support. Link failures (cross-volume, etc.) still fall back to copy.
-    static let dragTempHardLinkMinByteCount: Int64 = 1_048_576
+    private static let dragTempHardLinkMinByteCount: Int64 = 1_048_576
 
     /// Temp file for external drag under `FileManager.temporaryDirectory` /
     /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → hard link then

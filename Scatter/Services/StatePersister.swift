@@ -107,7 +107,7 @@ final class StatePersister {
     }
 
     @discardableResult
-    func persistImmediately(_ state: AppState, reportFailure: Bool = true) -> Bool {
+    private func persistImmediately(_ state: AppState, reportFailure: Bool = true) -> Bool {
         do {
             let data = try JSONEncoder().encode(state)
             try data.write(to: fileURL, options: [.atomic])

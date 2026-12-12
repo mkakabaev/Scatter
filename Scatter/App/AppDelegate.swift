@@ -480,7 +480,7 @@ extension AppDelegate: NSWindowDelegate {
 /// Nonactivating launcher panel: can be key (type-to-search) without stealing the menu bar.
 /// Swallows Esc / unhandled keys without AppKit’s alert beep.
 final class LauncherWindow: NSPanel {
-    var onCancel: (() -> Void)?
+    fileprivate var onCancel: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
 

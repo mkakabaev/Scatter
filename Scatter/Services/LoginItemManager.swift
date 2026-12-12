@@ -8,7 +8,7 @@ enum LoginItemManager {
     }
 
     /// True when ServiceManagement already has this app (enabled or waiting for Login Items approval).
-    static var isRegistered: Bool {
+    private static var isRegistered: Bool {
         switch SMAppService.mainApp.status {
         case .enabled, .requiresApproval:
             return true

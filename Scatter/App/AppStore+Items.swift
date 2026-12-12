@@ -129,7 +129,7 @@ extension AppStore {
         )
     }
 
-    func setItemIcon(_ itemID: UUID, pngData: Data) {
+    private func setItemIcon(_ itemID: UUID, pngData: Data) {
         // Memory icon must match the sidecar — skip session update when disk write fails.
         guard ItemIconStore.save(itemID: itemID, pngData: pngData) else { return }
         mutate {
@@ -142,7 +142,7 @@ extension AppStore {
     }
 
     /// Async favicon/title path: only rename if the user has not already changed the label.
-    func setItemDisplayName(_ itemID: UUID, to name: String, onlyIfCurrentEquals expected: String) {
+    private func setItemDisplayName(_ itemID: UUID, to name: String, onlyIfCurrentEquals expected: String) {
         mutate {
             for ci in $0.collections.indices {
                 guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else { continue }

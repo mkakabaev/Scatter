@@ -5,12 +5,9 @@ import UniformTypeIdentifiers
 /// plus kind-specific public types for outside Scatter (Finder / other apps / Trash).
 enum ItemDragPasteboard {
     /// Single source string — see `AppIdentity.internalItemDragTypeIdentifier`.
-    static let typeIdentifier = AppIdentity.internalItemDragTypeIdentifier
+    private static let typeIdentifier = AppIdentity.internalItemDragTypeIdentifier
 
     static let pasteboardType = NSPasteboard.PasteboardType(typeIdentifier)
-
-    /// UTI twin of `pasteboardType` for SwiftUI `.onDrop` / `UTType` APIs.
-    static let utType = UTType(exportedAs: typeIdentifier)
 
     /// Result of building a drag writer: public payload gates outside-app `.copy`.
     struct DragWriter {
@@ -19,11 +16,6 @@ enum ItemDragPasteboard {
         var allowsExternalCopy: Bool
         /// Temp files (webloc / pasted-image copy) cleaned up after the session ends.
         var cleanupAfterDrag: (() -> Void)? = nil
-    }
-
-    static func write(_ itemID: UUID, to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        pasteboard.setString(itemID.uuidString, forType: pasteboardType)
     }
 
     /// Private id only (no public types).

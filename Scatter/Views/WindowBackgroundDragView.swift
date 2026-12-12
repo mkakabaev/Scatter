@@ -151,7 +151,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
 
 final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     /// Stable lookup for ⌘V placement — avoids ambiguous walks when multiple drag views exist.
-    static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
+    private static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
 
     var onClick: (() -> Void)?
     var contextMenuItems: [WindowBackgroundDragView.MenuItem] = []
@@ -160,7 +160,7 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     var onExternalDragChanged: ((Bool) -> Void)?
     var passesMouseEventsThrough = false
     /// True when this view is the canvas drop surface (set from `onURLsDropped != nil`).
-    var isCanvasDropTarget = false {
+    fileprivate var isCanvasDropTarget = false {
         didSet {
             identifier = isCanvasDropTarget ? Self.canvasDropIdentifier : nil
         }
@@ -218,7 +218,7 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     }
 
     /// Canvas surface that owns tile frames (not the pass-through drop overlay).
-    static func canvasItemHitTarget(in root: NSView?) -> WindowBackgroundDragNSView? {
+    private static func canvasItemHitTarget(in root: NSView?) -> WindowBackgroundDragNSView? {
         guard let root else { return nil }
         if let drag = root as? WindowBackgroundDragNSView,
            drag.isCanvasDropTarget,
@@ -253,7 +253,7 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func registerDraggedTypes() {
+    fileprivate func registerDraggedTypes() {
         var types: [NSPasteboard.PasteboardType] = [
             .fileURL,
             .URL,
@@ -273,7 +273,7 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
         tearDownItemContextMenuMonitoring()
     }
 
-    func updateItemContextMenuMonitoring() {
+    fileprivate func updateItemContextMenuMonitoring() {
         if itemContextMenuItems != nil {
             installItemContextMenuMonitoring()
         } else {
@@ -312,7 +312,7 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     }
 
     /// Hit-test in this view’s flipped coordinates. Blocked chrome (palette / selection bar) wins over tiles.
-    func itemID(at point: CGPoint) -> UUID? {
+    private func itemID(at point: CGPoint) -> UUID? {
         guard bounds.contains(point) else { return nil }
         // The monitor sees every right-click in the window, including ones on a control that
         // covers a tile. Those belong to the control, not to the tile underneath.
@@ -619,7 +619,7 @@ extension WindowBackgroundDragNSView {
     }
 
     /// Quit path: also fold in the in-flight session cleanup (drag may not have ended).
-    func flushDragTempsForTerminate() {
+    private func flushDragTempsForTerminate() {
         if let cleanup = activeDragEndCleanup {
             activeDragEndCleanup = nil
             pendingDragTempCleanups.append(cleanup)

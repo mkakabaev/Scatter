@@ -33,7 +33,7 @@ struct CanvasView: View {
     }
 
     /// Named space whose origin is the canvas top-left — the same coordinates as item positions.
-    static let canvasCoordinateSpace = "canvas"
+    private static let canvasCoordinateSpace = "canvas"
 
     private var iconSize: CGFloat { store.state.settings.iconSize }
     private var labelSize: CGFloat { store.state.settings.labelSize }
@@ -493,21 +493,6 @@ struct CanvasView: View {
         )
         guard frame != .null else { return false }
         return frame.contains(local)
-    }
-
-    private func updateDropTarget(for itemID: UUID, proposed: CGPoint) {
-        guard let collection = store.selectedCollection else {
-            dropTargetFrame = nil
-            return
-        }
-        let frame = SnapToGrid.previewFrame(
-            itemID: itemID,
-            proposed: proposed,
-            items: collection.items,
-            settings: store.state.settings,
-            canvasSize: canvasSize
-        )
-        dropTargetFrame = frame == .null ? nil : frame
     }
 
     private func pickerOffset(for item: LauncherItem) -> CGSize {

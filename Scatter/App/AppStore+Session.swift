@@ -328,7 +328,7 @@ extension AppStore {
         }
     }
 
-    func beginSearchSessionIfNeeded() {
+    private func beginSearchSessionIfNeeded() {
         guard !isSearchSessionActive else { return }
         SearchLayoutTranslit.invalidateInstallationCache()
         isSearchSessionActive = true
@@ -352,7 +352,7 @@ extension AppStore {
         syncSearchSelection()
     }
 
-    func syncSearchSelection() {
+    private func syncSearchSelection() {
         let hits = searchResults
         if let current = searchSelectedItemID, hits.contains(where: { $0.item.id == current }) {
             return

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// Image / video poster frames for launcher tiles (generated on ingest; sidecars hydrate at launch).
 enum FileThumbnailGenerator {
     /// Same floor as favicons so Settings icon size stays sharp.
-    static let maxIconPixels = WebFavicon.maxIconPixels
+    private static let maxIconPixels = WebFavicon.maxIconPixels
 
     /// Images and movies only — not PDF, audio, or generic documents.
     static func isSupported(at url: URL) -> Bool {

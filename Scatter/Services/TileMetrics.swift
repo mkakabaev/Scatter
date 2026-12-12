@@ -14,7 +14,7 @@ enum TileMetrics {
     static let maxTitleLineLimit = 4
 
     /// One line of the system label font: `ceil(ascender − descender + leading)`.
-    static func titleLineHeight(labelSize: Double) -> CGFloat {
+    private static func titleLineHeight(labelSize: Double) -> CGFloat {
         let font = NSFont.systemFont(ofSize: CGFloat(labelSize))
         return max(CGFloat(1), ceil(font.ascender - font.descender + font.leading))
     }

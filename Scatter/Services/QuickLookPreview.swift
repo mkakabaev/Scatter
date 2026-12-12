@@ -9,7 +9,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
 
     /// After Space keyDown shows the panel, release within this window → sticky; hold past it → dismiss on keyUp.
     /// Finder’s threshold is undocumented; 0.5s matches prior Scatter timing.
-    static let stickyCommitWindow: TimeInterval = 0.5
+    private static let stickyCommitWindow: TimeInterval = 0.5
 
     private enum Presentation {
         case none

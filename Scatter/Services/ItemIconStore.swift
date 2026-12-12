@@ -2,16 +2,16 @@ import Foundation
 
 /// Favicon PNGs live beside `state.json` as `icons/<itemID>.png` — not inline in JSON.
 enum ItemIconStore {
-    static var directory: URL {
+    private static var directory: URL {
         AppIdentity.applicationSupportDirectory
             .appendingPathComponent("icons", isDirectory: true)
     }
 
-    static func fileURL(for itemID: UUID) -> URL {
+    private static func fileURL(for itemID: UUID) -> URL {
         directory.appendingPathComponent("\(itemID.uuidString).png", isDirectory: false)
     }
 
-    static func ensureDirectory() {
+    private static func ensureDirectory() {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

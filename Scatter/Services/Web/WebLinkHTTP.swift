@@ -2,7 +2,7 @@ import Foundation
 
 /// Shared ephemeral session + capped downloads for web-link enrichment.
 enum WebLinkHTTP {
-    static let session: URLSession = {
+    private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 12
@@ -14,8 +14,8 @@ enum WebLinkHTTP {
     }()
 
     static let htmlByteLimit = 256 * 1024
-    static let manifestByteLimit = 64 * 1024
-    static let imageByteLimit = 1_500_000
+    private static let manifestByteLimit = 64 * 1024
+    private static let imageByteLimit = 1_500_000
 
     struct PagePrefix {
         var data: Data

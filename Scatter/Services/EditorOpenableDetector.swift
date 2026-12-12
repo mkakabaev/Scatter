@@ -11,7 +11,7 @@ enum EditorOpenableDetector {
 
     /// Lowercased path extensions that typically open in a code/text editor.
     /// Keep curated and editor-oriented; do not grow into a general “any document” list.
-    static let textExtensions: Set<String> = [
+    private static let textExtensions: Set<String> = [
         // Source
         "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx", "m", "mm",
         "swift", "kt", "kts", "java", "cs", "fs", "fsx", "go", "rs",
@@ -87,7 +87,7 @@ enum EditorOpenableDetector {
         }
     }
 
-    static func looksEditorOpenable(at url: URL) -> Bool {
+    private static func looksEditorOpenable(at url: URL) -> Bool {
         let name = url.lastPathComponent
         if looksEditorOpenableByName(name) {
             return true

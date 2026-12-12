@@ -52,7 +52,7 @@ final class AppStore: ObservableObject {
     /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
     @Published var itemDragHoverCollectionID: UUID?
 
-    let persister: StatePersister
+    private let persister: StatePersister
     let webLinkEnricher = WebLinkEnricher()
     let fileThumbnailEnricher = FileThumbnailEnricher()
 

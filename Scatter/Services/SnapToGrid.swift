@@ -626,15 +626,6 @@ enum SnapToGrid {
         return (point, free)
     }
 
-    /// Top-left of the first free cell in row-major order (for ⌘V / auto-place).
-    static func nextFreePosition(
-        items: [LauncherItem],
-        settings: AppState.Settings,
-        canvasSize: CGSize
-    ) -> CGPoint {
-        nextFreePlacement(items: items, settings: settings, canvasSize: canvasSize).point
-    }
-
     static func nearestFreeCell(from preferred: Cell, occupied: Set<Cell>, bounds: Cell? = nil) -> Cell {
         let start = Cell(column: max(0, preferred.column), row: max(0, preferred.row))
         if !occupied.contains(start) { return start }
