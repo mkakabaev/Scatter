@@ -45,9 +45,6 @@ struct CollectionSidebar: View {
                             rowFrames = frames
                         }
                     }
-                    .onPreferenceChange(CollectionRowGlobalFramesKey.self) { frames in
-                        store.updateSidebarRowFrames(frames)
-                    }
 
                     // Fill leftover viewport below the last row (collapses when the list is long).
                     WindowBackgroundDragView(onClick: {})
@@ -101,20 +98,19 @@ struct CollectionSidebar: View {
         .overlay {
             InternalItemDropTarget(
                 collectionID: collection.id,
-                isCurrentCollection: isSelected,
                 session: itemDragSession,
-                onHover: { hovering in
-                    if hovering {
-                        store.setItemDragHoverCollection(collection.id)
-                    } else if store.itemDragHoverCollectionID == collection.id {
-                        store.clearItemDragHover()
-                    }
+                onScreenFrameChange: { id, rect in
+                    store.updateSidebarRowFrame(id, screenRect: rect)
                 },
                 onDrop: { itemID, isCopy in
+                    // Target follows the icon center — may be a different row than this view.
+                    guard let icon = itemDragSession.iconCenterScreenPoint(settings: store.state.settings),
+                          let dest = store.itemDragSidebarTarget(atScreenPoint: icon)
+                    else { return false }
                     if isCopy {
-                        store.copyItem(itemID, toCollection: collection.id)
+                        store.copyItem(itemID, toCollection: dest)
                     } else {
-                        store.moveItem(itemID, toCollection: collection.id)
+                        store.moveItem(itemID, toCollection: dest)
                     }
                     return true
                 }
@@ -146,10 +142,6 @@ struct CollectionSidebar: View {
                 .preference(
                     key: CollectionRowFramesKey.self,
                     value: [id: geo.frame(in: .named("collection-sidebar"))]
-                )
-                .preference(
-                    key: CollectionRowGlobalFramesKey.self,
-                    value: [id: geo.frame(in: .global)]
                 )
         }
     }
@@ -221,9 +213,3 @@ private struct CollectionRowFramesKey: PreferenceKey {
     }
 }
 
-private struct CollectionRowGlobalFramesKey: PreferenceKey {
-    static var defaultValue: [UUID: CGRect] = [:]
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}

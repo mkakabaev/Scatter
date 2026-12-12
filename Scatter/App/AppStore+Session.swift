@@ -93,14 +93,18 @@ extension AppStore {
         }
     }
 
-    func updateSidebarRowFrames(_ frames: [UUID: CGRect]) {
-        sidebarRowFramesGlobal = frames
+    func updateSidebarRowFrame(_ id: UUID, screenRect: CGRect?) {
+        if let screenRect {
+            sidebarRowFramesGlobal[id] = screenRect
+        } else {
+            sidebarRowFramesGlobal.removeValue(forKey: id)
+        }
     }
 
-    /// Sidebar collection under `point` in global coordinates, if any.
+    /// Sidebar collection under `point` in AppKit screen coordinates, if any.
     /// Vertical gaps between rows are assigned to the nearer neighbor so drop-hover doesn’t flicker.
     /// Empty chrome above/below the list stays a miss.
-    func collectionID(atGlobalPoint point: CGPoint) -> UUID? {
+    func collectionID(atScreenPoint point: CGPoint) -> UUID? {
         let frames: [(id: UUID, frame: CGRect)] = sortedCollections.compactMap { collection in
             guard let frame = sidebarRowFramesGlobal[collection.id] else { return nil }
             return (collection.id, frame)
@@ -116,19 +120,28 @@ extension AppStore {
               point.x >= minX, point.x <= maxX
         else { return nil }
 
+        // AppKit screen Y grows upward — “above” a row is larger Y.
         for index in frames.indices {
             let frame = frames[index].frame
             let top = index == 0
-                ? frame.minY
-                : (frames[index - 1].frame.maxY + frame.minY) / 2
-            let bottom = index == frames.count - 1
                 ? frame.maxY
-                : (frame.maxY + frames[index + 1].frame.minY) / 2
-            if point.y >= top, point.y <= bottom {
+                : (frames[index - 1].frame.minY + frame.maxY) / 2
+            let bottom = index == frames.count - 1
+                ? frame.minY
+                : (frame.minY + frames[index + 1].frame.maxY) / 2
+            if point.y <= top, point.y >= bottom {
                 return frames[index].id
             }
         }
         return nil
+    }
+
+    /// Cross-collection destination under the icon center, if any (never the open collection).
+    func itemDragSidebarTarget(atScreenPoint point: CGPoint) -> UUID? {
+        guard let id = collectionID(atScreenPoint: point),
+              id != selectedCollection?.id
+        else { return nil }
+        return id
     }
 
     func setItemDragHoverCollection(_ id: UUID?) {

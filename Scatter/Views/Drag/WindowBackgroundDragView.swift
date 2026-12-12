@@ -97,6 +97,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var onInternalDragExited: () -> Void
         /// Commit internal drop on canvas. Return false to reject (slide-back).
         var onInternalDrop: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+        /// Session moved (including over the sidebar). `cursorInView` is this canvas view’s coords.
+        var onDragMovedInView: (CGPoint) -> Void
     }
 
     var onClick: () -> Void

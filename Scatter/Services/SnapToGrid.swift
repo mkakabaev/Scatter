@@ -195,8 +195,8 @@ enum SnapToGrid {
     // MARK: - Interactive layout
 
     /// Where `itemID` would land (drag ghost).
-    /// Row pick uses distance to each strip’s **vertical center** (half-height empty rows
-    /// included). The full tile slot is centered in the pale cell; the dashed frame is the
+    /// Landing cell is whichever pale cell contains the **icon center** (half-height empty
+    /// rows included). The full tile slot is centered in that cell; the dashed frame is the
     /// painted size, top-aligned in that slot, and clamped when the cell is smaller.
     /// Origin row stays occupied until drop commits.
     static func previewFrame(
@@ -577,8 +577,19 @@ enum SnapToGrid {
         )
     }
 
-    /// Drop targeting: column from uniform X; row = nearest strip by **vertical center**.
-    /// Probe uses the item tile’s vertical center (`point` is top-left).
+    /// Icon center in canvas coords for a tile whose top-left is `point`
+    /// (matches `LauncherItemView`: horizontally centered icon under `verticalPadding`).
+    static func iconCenter(forTileOrigin point: CGPoint, settings: AppState.Settings) -> CGPoint {
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let icon = CGFloat(settings.iconSize)
+        return CGPoint(
+            x: point.x + tileW / 2,
+            y: point.y + TileMetrics.verticalPadding + icon / 2
+        )
+    }
+
+    /// Drop targeting: pale cell (same edges as `dragGridLines`) that contains the icon center.
+    /// `point` is the item tile’s top-left. Outside the lattice clamps to `bounds`.
     static func cell(
         for point: CGPoint,
         occupiedRows: Set<Int>,
@@ -587,24 +598,24 @@ enum SnapToGrid {
     ) -> Cell {
         let size = cellSize(settings: settings)
         guard size.width > 0 else { return Cell(column: 0, row: 0) }
-        let column = Int(round((point.x - origin.x) / size.width))
-        let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
-        let probeY = point.y + tileH / 2
 
-        var bestRow = 0
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        var y = origin.y
+        let probe = iconCenter(forTileOrigin: point, settings: settings)
+        let shiftX = CGFloat(settings.gridSpacingHorizontal) / 2
+        let shiftY = CGFloat(settings.gridSpacingVertical) / 2
+        let column = Int(floor((probe.x - (origin.x - shiftX)) / size.width))
+
+        // Half-open strips `[edge, edge + height)`; above the first strip → row 0, below the last → bounds.row.
+        var bestRow = max(0, bounds.row)
+        var y = origin.y - shiftY
         for row in 0...max(0, bounds.row) {
             let h = rowHeight(row: row, occupiedRows: occupiedRows, settings: settings)
-            let center = y + h / 2
-            let dist = abs(probeY - center)
-            if dist < bestDist {
-                bestDist = dist
+            if probe.y < y + h {
                 bestRow = row
+                break
             }
             y += h
         }
-        return clamp(Cell(column: max(0, column), row: bestRow), to: bounds)
+        return clamp(Cell(column: column, row: bestRow), to: bounds)
     }
 
     /// First free cell + top-left point in row-major order (for ⌘V / auto-place).

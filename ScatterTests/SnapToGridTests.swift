@@ -90,6 +90,43 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(row2.y, SnapToGrid.origin.y + fullH + emptyH, accuracy: 0.001)
     }
 
+    func testCellForUsesIconCenterContainmentAcrossRowBoundary() {
+        // Occupied row 0 (full) + empty row 1 (half) so strip heights differ — nearest-tile-center
+        // targeting used to flip early; icon-center containment follows the pale edges.
+        let occupied: Set<Int> = [0, 2]
+        let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: settings)
+        let tileH = TileMetrics.tileHeight(
+            iconSize: settings.iconSize,
+            labelSize: settings.labelSize,
+            titleLineLimit: settings.titleLineLimit
+        )
+        let fullH = tileH + settings.gridSpacingVertical
+        let shiftY = CGFloat(settings.gridSpacingVertical) / 2
+        let icon = CGFloat(settings.iconSize)
+        let iconOffsetY = TileMetrics.verticalPadding + icon / 2
+
+        // Pale boundary between row 0 and row 1.
+        let boundaryY = SnapToGrid.origin.y - shiftY + fullH
+
+        let stillIn0 = CGPoint(
+            x: SnapToGrid.origin.x,
+            y: boundaryY - 1 - iconOffsetY
+        )
+        XCTAssertEqual(
+            SnapToGrid.cell(for: stillIn0, occupiedRows: occupied, settings: settings, bounds: bounds),
+            SnapToGrid.Cell(column: 0, row: 0)
+        )
+
+        let crossedInto1 = CGPoint(
+            x: SnapToGrid.origin.x,
+            y: boundaryY + 1 - iconOffsetY
+        )
+        XCTAssertEqual(
+            SnapToGrid.cell(for: crossedInto1, occupiedRows: occupied, settings: settings, bounds: bounds),
+            SnapToGrid.Cell(column: 0, row: 1)
+        )
+    }
+
     func testPlaceReplacingUnknownIDReturnsUnchanged() {
         let a = item(column: 0, row: 0, name: "A")
         let proposed = SnapToGrid.positionForGrid(

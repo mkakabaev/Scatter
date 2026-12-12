@@ -312,24 +312,45 @@ struct CanvasView: View {
             },
             onInternalDrop: { itemID, cursorInView, isCopy in
                 commitInternalCanvasDrop(itemID: itemID, cursorInView: cursorInView, isCopy: isCopy)
+            },
+            onDragMovedInView: { cursorInView in
+                syncItemDragSidebarHover(cursorInView: cursorInView)
             }
         )
     }
 
     private func tileOrigin(forCursor cursorInView: CGPoint) -> CGPoint {
-        let grab = itemDragSession.grabOffset
-        return CGPoint(
-            x: max(0, cursorInView.x - grab.width),
-            y: max(0, cursorInView.y - grab.height)
-        )
+        itemDragSession.tileOrigin(forCursorInCanvasView: cursorInView)
     }
 
-    /// Snap UI / accept only inside the pale lattice. Sidebar rows own cross-collection drops
-    /// (`InternalItemDropTarget`); leaving the canvas clears this via `onInternalDragExited`.
+    /// Sidebar hover follows the icon center (same probe as canvas cell targeting).
+    private func syncItemDragSidebarHover(cursorInView: CGPoint) {
+        guard itemDragSession.isActive,
+              let icon = itemDragSession.iconCenterScreenPoint(
+                cursorInCanvasView: cursorInView,
+                settings: store.state.settings
+              ),
+              let dest = store.itemDragSidebarTarget(atScreenPoint: icon)
+        else {
+            store.clearItemDragHover()
+            return
+        }
+        store.setItemDragHoverCollection(dest)
+    }
+
+    /// Snap UI when the icon center is in the lattice and not over another collection.
+    /// Still accepts when the icon is over a sidebar collection so canvas can receive and re-route the drop.
     private func updateInternalCanvasDrag(itemID: UUID, cursorInView: CGPoint) -> Bool {
+        syncItemDragSidebarHover(cursorInView: cursorInView)
         let proposed = tileOrigin(forCursor: cursorInView)
-        // Accept when the tile origin sits in the lattice (same as pre-session free-form).
-        guard isLocalPointInGrid(proposed) else {
+        if let icon = itemDragSession.iconCenterScreenPoint(
+            cursorInCanvasView: cursorInView,
+            settings: store.state.settings
+        ), store.itemDragSidebarTarget(atScreenPoint: icon) != nil {
+            publishDropTarget(nil)
+            return true
+        }
+        guard isIconCenterInGrid(forTileOrigin: proposed) else {
             publishDropTarget(nil)
             return false
         }
@@ -351,7 +372,19 @@ struct CanvasView: View {
 
     private func commitInternalCanvasDrop(itemID: UUID, cursorInView: CGPoint, isCopy: Bool) -> Bool {
         let proposed = tileOrigin(forCursor: cursorInView)
-        guard isLocalPointInGrid(proposed) else { return false }
+        if let icon = itemDragSession.iconCenterScreenPoint(
+            cursorInCanvasView: cursorInView,
+            settings: store.state.settings
+        ), let dest = store.itemDragSidebarTarget(atScreenPoint: icon) {
+            if isCopy {
+                store.copyItem(itemID, toCollection: dest)
+            } else {
+                store.moveItem(itemID, toCollection: dest)
+            }
+            publishDropTarget(nil)
+            return true
+        }
+        guard isIconCenterInGrid(forTileOrigin: proposed) else { return false }
         if isCopy {
             store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize)
         } else {
@@ -484,14 +517,15 @@ struct CanvasView: View {
         }
     }
 
-    private func isLocalPointInGrid(_ local: CGPoint) -> Bool {
+    private func isIconCenterInGrid(forTileOrigin topLeft: CGPoint) -> Bool {
+        let settings = store.state.settings
         let frame = SnapToGrid.dragGridFrame(
             items: store.selectedCollection?.items ?? [],
-            settings: store.state.settings,
+            settings: settings,
             canvasSize: canvasSize
         )
         guard frame != .null else { return false }
-        return frame.contains(local)
+        return frame.contains(SnapToGrid.iconCenter(forTileOrigin: topLeft, settings: settings))
     }
 
     private func pickerOffset(for item: LauncherItem) -> CGSize {

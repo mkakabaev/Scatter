@@ -56,7 +56,7 @@ final class AppStore: ObservableObject {
     @Published var saveFailureMessage: String?
     /// Launch found `state.json` unusable or partly undecodable. Shown once as an alert; not persisted.
     @Published var loadFailureMessage: String?
-    /// Global frames for sidebar collection rows (canvas item-drag hit-testing). Not published — updated often during layout.
+    /// AppKit screen frames for sidebar collection rows (item-drag icon-center hit-testing). Not published.
     var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
     /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
     @Published var itemDragHoverCollectionID: UUID?

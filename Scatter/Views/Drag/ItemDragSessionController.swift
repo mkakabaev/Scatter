@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Chrome for an in-flight canvas item `NSDraggingSession`.
@@ -29,5 +30,35 @@ final class ItemDragSessionController: ObservableObject {
         draggingItemID = nil
         hidesSource = false
         grabOffset = .zero
+    }
+
+    /// Tile top-left in canvas drop-view coordinates (unclamped — may be negative over the sidebar).
+    func tileOrigin(forCursorInCanvasView cursor: CGPoint) -> CGPoint {
+        CGPoint(x: cursor.x - grabOffset.width, y: cursor.y - grabOffset.height)
+    }
+
+    /// Dragged item icon center in AppKit screen coordinates (same space as sidebar row frames).
+    func iconCenterScreenPoint(
+        cursorInCanvasView: CGPoint,
+        settings: AppState.Settings
+    ) -> CGPoint? {
+        guard isActive,
+              let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
+              let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView)
+        else { return nil }
+        let origin = tileOrigin(forCursorInCanvasView: cursorInCanvasView)
+        let iconLocal = SnapToGrid.iconCenter(forTileOrigin: origin, settings: settings)
+        let inWindow = canvas.convert(iconLocal, to: nil)
+        return window.convertPoint(toScreen: inWindow)
+    }
+
+    /// Icon center from the current mouse location (sidebar drop path).
+    func iconCenterScreenPoint(settings: AppState.Settings) -> CGPoint? {
+        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
+              let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView)
+        else { return nil }
+        let windowPoint = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let cursorInView = canvas.convert(windowPoint, from: nil)
+        return iconCenterScreenPoint(cursorInCanvasView: cursorInView, settings: settings)
     }
 }

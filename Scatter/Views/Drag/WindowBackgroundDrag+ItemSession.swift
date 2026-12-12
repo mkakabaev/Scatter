@@ -17,6 +17,10 @@ extension WindowBackgroundDragNSView {
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
         let hideSource = !NSEvent.modifierFlags.contains(.option)
         itemDragHandling?.onHideSourceChanged(hideSource)
+        guard let window, let handling = itemDragHandling else { return }
+        let windowPoint = window.convertPoint(fromScreen: screenPoint)
+        let cursorInView = convert(windowPoint, from: nil)
+        handling.onDragMovedInView(cursorInView)
     }
 
     func draggingSession(
