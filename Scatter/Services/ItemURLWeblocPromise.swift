@@ -39,6 +39,8 @@ final class ItemURLWeblocPromise: NSObject {
             try data.write(to: fileURL, options: .atomic)
             var weblocURL = fileURL
             if let iconPNGData, let image = NSImage(data: iconPNGData) {
+                // Favicons are often non-standard sizes (e.g. 152×152 apple-touch). IconServices may
+                // log "Invalid image size X: … Y: …" while still applying the icon — harmless.
                 NSWorkspace.shared.setIcon(image, forFile: weblocURL.path, options: [])
             }
             // After icon — Finder “Hide extension” (must keep `.webloc` on disk).
