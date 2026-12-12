@@ -618,6 +618,22 @@ extension WindowBackgroundDragNSView {
         pending.forEach { $0() }
     }
 
+    /// Quit path: also fold in the in-flight session cleanup (drag may not have ended).
+    func flushDragTempsForTerminate() {
+        if let cleanup = activeDragEndCleanup {
+            activeDragEndCleanup = nil
+            pendingDragTempCleanups.append(cleanup)
+        }
+        flushPendingDragTempCleanups()
+    }
+
+    /// Walk every launcher window’s canvas drop view and delete deferred paste/webloc temps.
+    static func flushAllDragTempsForTerminate() {
+        for window in NSApp.windows {
+            canvasDropTarget(in: window.contentView)?.flushDragTempsForTerminate()
+        }
+    }
+
     private func schedulePendingDragTempSafetyCleanup() {
         pendingDragTempSafetyWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
