@@ -81,31 +81,36 @@ enum PastedImageStore {
         }
     }
 
-    /// Folder name prefix under `temporaryDirectory` for external-drag hard links / copies.
+    /// Folder name prefix under `temporaryDirectory` for external-drag symlinks / copies.
     private static let dragTempFolderPrefix = "scatter-paste-"
 
-    /// At or above this size, external drag prefers a hard link (cheap for large pastes).
-    /// Smaller files are always copied so a pasteboard consumer cannot write through to
-    /// Application Support. Link failures (cross-volume, etc.) still fall back to copy.
-    private static let dragTempHardLinkMinByteCount: Int64 = 1_048_576
+    /// At or above this size, external drag prefers a symlink (cheap for large pastes;
+    /// Finder resolves it on drop). Smaller files are always copied. Symlink failures
+    /// still fall back to copy. A consumer that follows the link and writes can still
+    /// mutate the owned App Support file.
+    private static let dragTempSymlinkMinByteCount: Int64 = 1_048_576
 
     /// Temp file for external drag under `FileManager.temporaryDirectory` /
-    /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → hard link then
+    /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → symlink then
     /// copy fallback. Never put the live Application Support path on the pasteboard.
     static func makeDragTempCopy(of url: URL) -> URL? {
         guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return nil }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(dragTempFolderPrefix)\(UUID().uuidString)", isDirectory: true)
         let dest = dir.appendingPathComponent(url.lastPathComponent, isDirectory: false)
-        let preferHardLink = (fileByteCount(of: url) ?? 0) >= dragTempHardLinkMinByteCount
+        let preferSymlink = (fileByteCount(of: url) ?? 0) >= dragTempSymlinkMinByteCount
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            if preferHardLink {
+            if preferSymlink {
                 do {
-                    try FileManager.default.linkItem(at: url, to: dest)
+                    // Absolute destination so the link works from `/var/.../T/` to App Support.
+                    try FileManager.default.createSymbolicLink(
+                        at: dest,
+                        withDestinationURL: url.resolvingSymlinksInPath().standardizedFileURL
+                    )
                     return dest
                 } catch {
-                    // Same as before: cross-volume / FS limits → full copy.
+                    // Permissions / FS limits → full copy.
                 }
             }
             try FileManager.default.copyItem(at: url, to: dest)
