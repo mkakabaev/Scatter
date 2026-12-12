@@ -6,8 +6,8 @@ extension AppStore {
             let before = $0.settings
             update(&$0.settings)
             // Appearance dimensions are whole points (prefs sliders step by 1), except empty-row factor (0.1).
-            $0.settings.iconSize = $0.settings.iconSize.rounded()
-            $0.settings.labelSize = $0.settings.labelSize.rounded()
+            $0.settings.iconSize = TileMetrics.clampedIconSize($0.settings.iconSize)
+            $0.settings.labelSize = TileMetrics.clampedLabelSize($0.settings.labelSize)
             $0.settings.titleLineLimit = TileMetrics.clampedTitleLineLimit($0.settings.titleLineLimit)
             $0.settings.gridSpacingHorizontal = $0.settings.gridSpacingHorizontal.rounded()
             $0.settings.gridSpacingVertical = $0.settings.gridSpacingVertical.rounded()

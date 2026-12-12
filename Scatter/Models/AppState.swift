@@ -92,8 +92,12 @@ extension AppState.Settings: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         backgroundColor = try c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor)
             ?? Self.default.backgroundColor
-        iconSize = (try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? Self.default.iconSize).rounded()
-        labelSize = (try c.decodeIfPresent(Double.self, forKey: .labelSize) ?? Self.default.labelSize).rounded()
+        iconSize = TileMetrics.clampedIconSize(
+            try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? Self.default.iconSize
+        )
+        labelSize = TileMetrics.clampedLabelSize(
+            try c.decodeIfPresent(Double.self, forKey: .labelSize) ?? Self.default.labelSize
+        )
         titleLineLimit = TileMetrics.clampedTitleLineLimit(
             try c.decodeIfPresent(Int.self, forKey: .titleLineLimit) ?? Self.default.titleLineLimit
         )

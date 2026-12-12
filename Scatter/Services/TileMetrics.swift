@@ -29,6 +29,16 @@ enum TileMetrics {
         min(max(value, minTitleLineLimit), maxTitleLineLimit)
     }
 
+    /// Clamp to `minIconSize...maxIconSize`, then round to a whole point.
+    static func clampedIconSize(_ value: Double) -> Double {
+        min(max(value, minIconSize), maxIconSize).rounded()
+    }
+
+    /// Clamp to `minLabelSize...maxLabelSize`, then round to a whole point.
+    static func clampedLabelSize(_ value: Double) -> Double {
+        min(max(value, minLabelSize), maxLabelSize).rounded()
+    }
+
     /// Title column is this much wider than the icon (8pt each side).
     static let titleSideInset: CGFloat = 8
     /// Gap between the title column and the tile edge. Included in `tileWidth`, so the painted background matches the grid cell.
