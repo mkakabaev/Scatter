@@ -137,7 +137,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Launching
 
-- Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
+- Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). File/app/folder resolve prefers bookmark over `urlString` when both exist (moved target vs replaced file at the old path); HTTP(S) uses `urlString`. Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
 - **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone; no `__XPC_TZ`).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
 - Canvas `selectedItemID` survives open/reveal (success or failure) and window hide/show. Collection switch and empty-canvas click still clear it; multi-select still exits on hide.
