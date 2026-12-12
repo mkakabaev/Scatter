@@ -12,9 +12,8 @@ final class AppStore: ObservableObject {
     @Published var isSearchSessionActive = false
     /// Highlight in the search overlay results list only — never drives canvas selection.
     @Published var searchSelectedItemID: UUID?
+    /// Canvas focus for Return / arrows / Space. Draws the accent frame when set. Not persisted.
     @Published var selectedItemID: UUID?
-    /// Accent stroke on `selectedItemID`. Keyboard navigation turns this on; mouse click/drag keeps selection but leaves it off. Not persisted.
-    @Published var isCanvasSelectionHighlighted = false
     /// Explicit multi-select mode for the open collection. Transient; not persisted.
     @Published var isSelectingItems = false
     /// IDs toggled while `isSelectingItems`. Transient; not persisted.

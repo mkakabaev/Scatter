@@ -177,6 +177,31 @@ final class WindowBackgroundDragNSView: NSView {
         return nil
     }
 
+    /// Canvas surface that owns tile frames (not the pass-through drop overlay).
+    static func canvasItemHitTarget(in root: NSView?) -> WindowBackgroundDragNSView? {
+        guard let root else { return nil }
+        if let drag = root as? WindowBackgroundDragNSView,
+           drag.isCanvasDropTarget,
+           drag.itemContextMenuItems != nil {
+            return drag
+        }
+        for child in root.subviews {
+            if let found = canvasItemHitTarget(in: child) { return found }
+        }
+        return nil
+    }
+
+    /// Tile under the mouse in the visible launcher window, if any (same hit rules as item context menus).
+    static func itemIDUnderMouse() -> UUID? {
+        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
+              let canvas = canvasItemHitTarget(in: window.contentView) else {
+            return nil
+        }
+        let windowPoint = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let local = canvas.convert(windowPoint, from: nil)
+        return canvas.itemID(at: local)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -233,7 +258,11 @@ final class WindowBackgroundDragNSView: NSView {
 
     private func itemIDAtEvent(_ event: NSEvent) -> UUID? {
         guard let window, event.window === window else { return nil }
-        let point = convert(event.locationInWindow, from: nil)
+        return itemID(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Hit-test in this view’s flipped coordinates. Blocked chrome (palette / selection bar) wins over tiles.
+    func itemID(at point: CGPoint) -> UUID? {
         guard bounds.contains(point) else { return nil }
         // The monitor sees every right-click in the window, including ones on a control that
         // covers a tile. Those belong to the control, not to the tile underneath.

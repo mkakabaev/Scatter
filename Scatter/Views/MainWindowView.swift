@@ -346,13 +346,16 @@ struct MainWindowView: View {
             store.handleMainWindowCancel()
             return nil
         case .return, .keypadEnter: // ⌘ reveals (same as ⌘-click); plain opens and always hides
-            if let id = store.selectedItemID, let item = store.findItem(id) {
-                if event.modifierFlags.contains(.command) {
-                    let keepOpen = event.modifierFlags.contains(.option)
-                    ItemOpener.reveal(item, keepWindowOpen: keepOpen, store: store)
-                } else {
-                    ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
-                }
+            store.ensureCanvasSelectionFromPointer()
+            guard let id = store.selectedItemID, let item = store.findItem(id) else {
+                Feedback.somethingWentWrong()
+                return nil
+            }
+            if event.modifierFlags.contains(.command) {
+                let keepOpen = event.modifierFlags.contains(.option)
+                ItemOpener.reveal(item, keepWindowOpen: keepOpen, store: store)
+            } else {
+                ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
             }
             return nil
         case .space: // Quick Look (arm on down; keyUp commits or dismisses)
@@ -457,7 +460,7 @@ struct MainWindowView: View {
         // Nil or an ID outside the open collection: any arrow seeds top-left (no neighbor jump).
         guard let current = items.first(where: { $0.id == store.selectedItemID }) else {
             if let seed = Self.topLeftItem(in: items) {
-                store.setCanvasSelection(seed.id, highlighted: true)
+                store.setCanvasSelection(seed.id)
             }
             return
         }
@@ -475,10 +478,7 @@ struct MainWindowView: View {
             target = nil
         }
         if let target {
-            store.setCanvasSelection(target.id, highlighted: true)
-        } else if !store.isCanvasSelectionHighlighted {
-            // Mouse-selected item: first arrow reveals the accent without moving.
-            store.setCanvasSelection(current.id, highlighted: true)
+            store.setCanvasSelection(target.id)
         }
     }
 

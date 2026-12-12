@@ -295,13 +295,11 @@ struct CanvasView: View {
         if store.isSelectingItems {
             return store.selectedItemIDs.contains(item.id)
         }
-        // Accent is keyboard-driven; mouse open keeps `selectedItemID` without drawing it.
-        guard store.isCanvasSelectionHighlighted else { return false }
         return store.selectedItemID == item.id
     }
 
     private func handleClick(_ item: LauncherItem) {
-        store.setCanvasSelection(item.id, highlighted: false)
+        store.setCanvasSelection(item.id)
         let flags = NSEvent.modifierFlags
         let keepOpen = flags.contains(.option)
         if flags.contains(.command) {
@@ -328,7 +326,6 @@ struct CanvasView: View {
                 if store.isSelectingItems { return }
                 if dragOrigins[item.id] == nil {
                     dragOrigins[item.id] = item.position.cgPoint
-                    store.setCanvasSelection(item.id, highlighted: false)
                 }
                 guard let start = dragOrigins[item.id] else { return }
                 let dx = value.location.x - value.startLocation.x

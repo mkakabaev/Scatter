@@ -10,15 +10,22 @@ extension AppStore {
         settingsRequestID &+= 1
     }
 
-    /// Canvas focus for Return / arrows. `highlighted` draws the accent (keyboard); mouse open uses `false`.
-    func setCanvasSelection(_ id: UUID?, highlighted: Bool) {
+    /// Canvas focus for Return / arrows / Space. Selection always draws the accent frame.
+    func setCanvasSelection(_ id: UUID?) {
         selectedItemID = id
-        isCanvasSelectionHighlighted = id != nil && highlighted
     }
 
     func clearCanvasSelection() {
         selectedItemID = nil
-        isCanvasSelectionHighlighted = false
+    }
+
+    /// When keyboard focus is missing (or stale), adopt the tile under the pointer if any.
+    func ensureCanvasSelectionFromPointer() {
+        if let id = selectedItemID, findItem(id) != nil { return }
+        selectedItemID = nil
+        guard let id = WindowBackgroundDragNSView.itemIDUnderMouse(),
+              visibleItems.contains(where: { $0.id == id }) else { return }
+        setCanvasSelection(id)
     }
 
     /// Space preview: keyDown arms timers (no immediate show); keyUp commits sticky or dismisses.
@@ -31,13 +38,14 @@ extension AppStore {
         if QuickLookPreview.shared.isAwaitingSpaceKeyUp {
             return
         }
+        ensureCanvasSelectionFromPointer()
         guard let id = selectedItemID,
               let item = findItem(id),
               let resolved = ItemURLResolver.resolveDetailed(item),
               resolved.url.isFileURL,
               FileManager.default.fileExists(atPath: resolved.url.path)
         else {
-            NSSound.beep()
+            Feedback.somethingWentWrong()
             return
         }
         refreshStaleBookmarks(
@@ -59,7 +67,7 @@ extension AppStore {
               resolved.url.isFileURL,
               FileManager.default.fileExists(atPath: resolved.url.path)
         else {
-            NSSound.beep()
+            Feedback.somethingWentWrong()
             return
         }
         refreshStaleBookmarks(
@@ -67,7 +75,6 @@ extension AppStore {
             itemBookmark: resolved.refreshedBookmarkData,
             openWithBookmark: nil
         )
-        setCanvasSelection(item.id, highlighted: false)
         QuickLookPreview.shared.showSticky(fileURL: resolved.url)
     }
 
@@ -177,7 +184,7 @@ extension AppStore {
         clearSearch()
         webLinkEnricher.cancelAll()
         fileThumbnailEnricher.cancelAll()
-        // Keep `selectedItemID` / highlight flag across hide/show (including dismiss-on-open).
+        // Keep `selectedItemID` across hide/show (including dismiss-on-open).
         clearItemDragHover()
         exitItemSelection()
         backgroundPickerItemID = nil

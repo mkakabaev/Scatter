@@ -69,6 +69,7 @@
 		F1092443BB35EA1A7CCC47FF /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 3AD80950C5DB7D9C49E34177 /* KeyboardShortcuts */; };
 		F4C2EABCC415BED9A5B4910C /* PasteboardIngest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F4A22EEC63396FA8C08D604 /* PasteboardIngest.swift */; };
 		F7110BC7A562286697FC0BBD /* LauncherItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A66DDD80BDDDA90ADD07147 /* LauncherItem.swift */; };
+		FA28CBD96A130E66039120F5 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC14C0C35CB079DD147A1EA /* Feedback.swift */; };
 		FB7C68C813A0F5C7078C0A49 /* KeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFB482A6AD8F58D8E60A5AAA /* KeyMonitor.swift */; };
 		FECC75FCD2F54F850D7C62CD /* WebLinkFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EDECA429A9721AC1E5D82B8 /* WebLinkFetcher.swift */; };
 /* End PBXBuildFile section */
@@ -136,6 +137,7 @@
 		E4D014A09EE92053C06A6603 /* SidebarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarLayout.swift; sourceTree = "<group>"; };
 		E8938ECF89184377DD4870A9 /* LoginItemManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemManager.swift; sourceTree = "<group>"; };
 		ED5DF0ECF9D500010CDE709F /* WebLinkHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebLinkHTTP.swift; sourceTree = "<group>"; };
+		EFC14C0C35CB079DD147A1EA /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
 		F0CE881BC0C749E89CF76521 /* Scatter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Scatter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F0D107EE4674B2997566A6EA /* ItemOpener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemOpener.swift; sourceTree = "<group>"; };
 		F1C53DBE148B3C27511929BE /* SnapToGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapToGrid.swift; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				352B932B5D9149204DCDE002 /* BrowserLocator.swift */,
 				E301D7AD55835EA7FC868903 /* CodeWorkspaceAppLocator.swift */,
 				99EEFF616DEF0E14A8FEE9E3 /* EditorOpenableDetector.swift */,
+				EFC14C0C35CB079DD147A1EA /* Feedback.swift */,
 				D7CB51066487904F9A614588 /* FileDisplayName.swift */,
 				238148DDD9F1A33E1B0A6547 /* FileThumbnailEnricher.swift */,
 				AE4CAEBB0770D6FEFE2430E0 /* FileThumbnailGenerator.swift */,
@@ -405,6 +408,7 @@
 				3C04BB3969CAB85C68FF20FF /* CollectionWheelMonitor.swift in Sources */,
 				A5E01C7C790330CBDA24BBD6 /* ColorHex.swift in Sources */,
 				574DFC37BC62B509EA18CF38 /* EditorOpenableDetector.swift in Sources */,
+				FA28CBD96A130E66039120F5 /* Feedback.swift in Sources */,
 				C8F62A1FA163C8BA1A08924A /* FieldEditorStyle.swift in Sources */,
 				65155EF2BC0667DD708C31C4 /* FileDisplayName.swift in Sources */,
 				511F0F41F4CA38AC2614321A /* FileThumbnailEnricher.swift in Sources */,

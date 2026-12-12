@@ -150,7 +150,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         else { return }
         guard let panel = QLPreviewPanel.shared() else {
             endSession(notify: false)
-            NSSound.beep()
+            Feedback.somethingWentWrong()
             return
         }
         panel.dataSource = self

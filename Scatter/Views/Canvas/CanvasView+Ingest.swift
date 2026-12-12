@@ -93,7 +93,7 @@ extension CanvasView {
         if contents.isEmpty {
             guard let png = PasteboardIngest.imagePNGData(from: pasteboard),
                   let fileURL = PastedImageStore.savePNG(png) else {
-                NSSound.beep()
+                Feedback.somethingWentWrong()
                 return
             }
             contents = PasteboardContents(items: [.init(url: fileURL, title: nil)])
@@ -185,7 +185,7 @@ extension CanvasView {
         guard !items.isEmpty else { return }
         // Do not replace a batch waiting on Default / Open With {App} / Cancel.
         if pendingDrop != nil {
-            NSSound.beep()
+            Feedback.somethingWentWrong()
             return
         }
         let hasWorkspaceApp = CodeWorkspaceAppLocator.application != nil

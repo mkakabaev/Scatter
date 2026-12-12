@@ -70,6 +70,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | About UI | `Views/AboutView.swift` (AppKit window via `AppDelegate`, same path as Settings) |
 | Item / collection Rename dialog | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
 | Canvas item drag preview (over sidebar) | `ItemDragPreviewController`, `MainWindowView`, `CanvasView` |
+| Transient failure beep | `Feedback.somethingWentWrong` |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
 
@@ -137,17 +138,17 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 - **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone; no `__XPC_TZ`).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
 - Canvas `selectedItemID` survives open/reveal (success or failure) and window hide/show. Collection switch and empty-canvas click still clear it; multi-select still exits on hide.
-- Accent highlight (`isCanvasSelectionHighlighted`) is for keyboard navigation only. Mouse click/drag sets selection without the accent; right-click does not accent the tile.
+- Canvas selection (`selectedItemID`) always draws the accent frame. Click / arrows set it; drag and right-click / item context menus do not — the menu target is the tile under the pointer. Return / Space with no (or stale) selection adopt the tile under the pointer when any (`ensureCanvasSelectionFromPointer`); otherwise beep.
 - Missing target or missing Open With app → alert; do not call `NSWorkspace`. An app launch that LS / `open` accepts is success, even if the app exits at once. The stay-alive check and the quarantine advice apply only when the bundle carries a quarantine flag macOS has not approved: `ItemOpener` (advise-only; never clear xattrs; launch-only).
 - Time zone injection is opt-in: item `applyTimeZone` **and** a valid Settings IANA id.
 
 | Input | Contract |
 |-------|----------|
-| Click | Primary open; keep `selectedItemID` without accent; hide **only on success**. Option keeps window |
-| Return (canvas) | Primary open; always hide on success. ⌘Return = Reveal (same as ⌘-click; Option keeps) |
+| Click | Primary open; set `selectedItemID` (accent visible); hide **only on success**. Option keeps window |
+| Return (canvas) | Primary open for `selectedItemID`; always hide on success. ⌘Return = Reveal (same as ⌘-click; Option keeps). Missing/stale selection → adopt pointer-hit tile when any; else beep |
 | Return (search) | Open highlighted hit; ⌘Return = Reveal; Option keeps window |
-| Space (canvas) | Quick Look for `selectedItemID` when previewable (`QLPreviewPanel`); beep otherwise. **keyDown** arms only (no show). After `holdThreshold`, show non-key peek and start `stickyCommitWindow`: release in that window → sticky; hold past it → dismiss on keyUp. Release before first show → sticky. Sticky + Space closes. Never type-to-search. Off in select mode / search / blocking UI. KeyUp handled even if QL is key |
-| Item context Quick Look | Apps / files / folders only (with Reveal). Sticky immediately via `AppStore.showQuickLook` — same resolve/existence as Space (beep if missing); no hold timing |
+| Space (canvas) | Quick Look for `selectedItemID` when previewable (`QLPreviewPanel`). Missing/stale selection → adopt pointer-hit tile when any; beep if still unusable. **keyDown** arms only (no show). After `holdThreshold`, show non-key peek and start `stickyCommitWindow`: release in that window → sticky; hold past it → dismiss on keyUp. Release before first show → sticky. Sticky + Space closes. Never type-to-search. Off in select mode / search / blocking UI. KeyUp handled even if QL is key |
+| Item context Quick Look | Apps / files / folders only (with Reveal). Sticky immediately via `AppStore.showQuickLook` for the pointer-hit tile — same resolve/existence as Space (beep if missing); no hold timing; does not change canvas selection |
 | ⌘-click | Reveal in Finder (no-op for URLs); hide on success (Option keeps) |
 | Shift-click | Select mode if collection has **>1** items; else Open. ⌘ wins if both held |
 | Escape | `handleMainWindowCancel` — gated while eyedropper, blocking alerts, rename/new alerts, palette, select mode, search (search clears overlay only) |
@@ -155,7 +156,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop onto current collection (beep if empty); when the pasteboard has no file/URL payload, a raw bitmap is saved under `pasted-images/` and added as a file item; while searching, paste goes to the search field |
-| Arrows | If canvas selection is nil or not on the open collection, select + highlight the top-left tile (`gridRow` then `gridColumn`). Otherwise axis-preferring grid neighbor (`nearestOnAxis`: same row for ←/→, same column for ↑/↓, then along-axis distance — not Euclidean diagonal). Show the accent. Off in select mode. Search moves search highlight only — never canvas selection |
+| Arrows | If canvas selection is nil or not on the open collection, select the top-left tile (`gridRow` then `gridColumn`). Otherwise axis-preferring grid neighbor (`nearestOnAxis`: same row for ←/→, same column for ↑/↓, then along-axis distance — not Euclidean diagonal). Off in select mode. Search moves search highlight only — never canvas selection |
 | Type | Search overlay over **all** collections’ `displayName` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI-only Remove) |
 
