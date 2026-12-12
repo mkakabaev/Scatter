@@ -8,4 +8,5 @@ alwaysApply: false
 
 - If `project.yml` changed: run `xcodegen generate` before building.
 - After Swift edits: `xcodebuild` per `SPEC.md` **Build / run** before claiming done.
+- When touching grid / ingest / persistence / `ScatterTests`: also run `scripts/test.sh`.
 - UI/copy product name comes from `AppIdentity.displayName` — do not hardcode it into type/symbol identifiers.
