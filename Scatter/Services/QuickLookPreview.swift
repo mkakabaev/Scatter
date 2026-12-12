@@ -22,6 +22,8 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     }
 
     private var fileURL: URL?
+    /// Optional teardown for the current preview file (e.g. temp `.webloc` folder).
+    private var sessionCleanup: (() -> Void)?
     private var presentation: Presentation = .none
     private var commitWorkItem: DispatchWorkItem?
     private var ignoreSpaceInPanel = false
@@ -46,9 +48,10 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     var isSticky: Bool { presentation == .sticky }
 
     /// Space keyDown: show non-key peek immediately and start the sticky-commit timer.
-    func beginSpacePress(fileURL url: URL) {
+    /// Pass `cleanup` when the preview file is owned (e.g. temp `.webloc`); runs on session end.
+    func beginSpacePress(fileURL url: URL, cleanup: (() -> Void)? = nil) {
         cancelTimers()
-        fileURL = url
+        replacePreviewFile(url, cleanup: cleanup)
         presentation = .peekingCommit
         ignoreSpaceInPanel = true
         orderFrontIfNeeded(makeKey: false)
@@ -62,9 +65,10 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     }
 
     /// Context menu: sticky panel immediately (no Space hold timing). Reloads if already sticky.
-    func showSticky(fileURL url: URL) {
+    /// Pass `cleanup` when the preview file is owned (e.g. temp `.webloc`); runs on session end.
+    func showSticky(fileURL url: URL, cleanup: (() -> Void)? = nil) {
         cancelTimers()
-        fileURL = url
+        replacePreviewFile(url, cleanup: cleanup)
         ignoreSpaceInPanel = false
         if presentation == .sticky, let panel = QLPreviewPanel.shared(), panel.isVisible {
             panel.reloadData()
@@ -121,6 +125,18 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         commitWorkItem = nil
     }
 
+    private func replacePreviewFile(_ url: URL, cleanup: (() -> Void)?) {
+        runSessionCleanup()
+        fileURL = url
+        sessionCleanup = cleanup
+    }
+
+    private func runSessionCleanup() {
+        let cleanup = sessionCleanup
+        sessionCleanup = nil
+        cleanup?()
+    }
+
     private func orderFrontIfNeeded(makeKey: Bool) {
         guard presentation == .peekingCommit
             || presentation == .peekingUntilUp
@@ -169,6 +185,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     private func endSession(notify: Bool) {
         cancelTimers()
         fileURL = nil
+        runSessionCleanup()
         ignoreSpaceInPanel = false
         guard presentation != .none else { return }
         presentation = .none

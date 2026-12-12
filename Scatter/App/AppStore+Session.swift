@@ -41,19 +41,12 @@ extension AppStore {
         ensureCanvasSelectionFromPointer()
         guard let id = selectedItemID,
               let item = findItem(id),
-              let resolved = ItemURLResolver.resolveDetailed(item),
-              resolved.url.isFileURL,
-              FileManager.default.fileExists(atPath: resolved.url.path)
+              let target = quickLookTarget(for: item)
         else {
             Feedback.somethingWentWrong()
             return
         }
-        refreshStaleBookmarks(
-            for: item.id,
-            itemBookmark: resolved.refreshedBookmarkData,
-            openWithBookmark: nil
-        )
-        QuickLookPreview.shared.beginSpacePress(fileURL: resolved.url)
+        presentQuickLook(target, spacePress: true)
     }
 
     /// Completes a press started by `handleSpacePreviewKeyDown` (must run even when QL stole key).
@@ -63,19 +56,41 @@ extension AppStore {
 
     /// Item context menu Quick Look — sticky immediately. Same resolve rules as Space (beep if not previewable).
     func showQuickLook(for item: LauncherItem) {
-        guard let resolved = ItemURLResolver.resolveDetailed(item),
-              resolved.url.isFileURL,
-              FileManager.default.fileExists(atPath: resolved.url.path)
-        else {
+        guard let target = quickLookTarget(for: item) else {
             Feedback.somethingWentWrong()
             return
         }
+        presentQuickLook(target, spacePress: false)
+    }
+
+    /// File/app/folder path on disk, or a temp `.webloc` for http(s) URL tiles (Finder-style page preview).
+    private func quickLookTarget(for item: LauncherItem) -> (any QuickLookTarget)? {
+        guard let resolved = ItemURLResolver.resolveDetailed(item) else { return nil }
         refreshStaleBookmarks(
             for: item.id,
             itemBookmark: resolved.refreshedBookmarkData,
             openWithBookmark: nil
         )
-        QuickLookPreview.shared.showSticky(fileURL: resolved.url)
+        if resolved.url.isFileURL {
+            guard FileManager.default.fileExists(atPath: resolved.url.path) else { return nil }
+            return FileQuickLookTarget(url: resolved.url)
+        }
+        guard resolved.url.isHTTP else { return nil }
+        return ItemURLWebloc.make(
+            itemID: item.id,
+            pageURL: resolved.url,
+            title: item.displayName,
+            iconPNGData: nil
+        )
+    }
+
+    private func presentQuickLook(_ target: any QuickLookTarget, spacePress: Bool) {
+        let cleanup = { target.cleanup() }
+        if spacePress {
+            QuickLookPreview.shared.beginSpacePress(fileURL: target.previewFileURL, cleanup: cleanup)
+        } else {
+            QuickLookPreview.shared.showSticky(fileURL: target.previewFileURL, cleanup: cleanup)
+        }
     }
 
     func updateSidebarRowFrames(_ frames: [UUID: CGRect]) {
@@ -356,4 +371,24 @@ extension AppStore {
         let next = max(0, min(hits.count - 1, idx + delta))
         searchSelectedItemID = hits[next].item.id
     }
+}
+
+/// Preview file for Space / context Quick Look. `cleanup` runs when the panel session ends.
+private protocol QuickLookTarget {
+    var previewFileURL: URL { get }
+    func cleanup()
+}
+
+private struct FileQuickLookTarget: QuickLookTarget {
+    let previewFileURL: URL
+
+    init(url: URL) {
+        previewFileURL = url
+    }
+
+    func cleanup() {}
+}
+
+extension ItemURLWebloc: QuickLookTarget {
+    var previewFileURL: URL { weblocFileURL }
 }

@@ -77,7 +77,7 @@ enum ItemDragPasteboard {
                 )
             }
             let iconData = item.iconPNGData ?? ItemIconStore.load(itemID: itemID)
-            if let package = ItemURLWeblocPromise.make(
+            if let package = ItemURLWebloc.make(
                 itemID: itemID,
                 pageURL: url,
                 title: item.displayName,

@@ -47,7 +47,7 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 - **⌥-click** — open and keep the window open
 - **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
 - **⇧-click** — enter select mode for that item (when the collection has more than one)
-- **Space** — Quick Look for apps, files, and folders (tap to stick, hold to peek until release; Space again closes when sticky)
+- **Space** — Quick Look for apps, files, folders, and URLs (tap to stick, hold to peek until release; Space again closes when sticky)
 
 ## Special options
 

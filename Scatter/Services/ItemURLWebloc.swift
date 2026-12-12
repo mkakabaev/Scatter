@@ -1,10 +1,9 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Eager temp `.webloc` for URL tile drags (favicon icon when available).
-/// Prefer this over `NSFilePromiseProvider` — Swift/AppKit promise + mixed pasteboard types
-/// was unreliable. Caller retains until Finder is done (next drag / safety delay), then `cleanup()`.
-final class ItemURLWeblocPromise: NSObject {
+/// Temp `.webloc` files for URL tiles (external drag + Quick Look page preview).
+/// Eager on-disk write — not `NSFilePromiseProvider` (Swift/AppKit promise + mixed pasteboard was unreliable).
+final class ItemURLWebloc: NSObject {
     let itemID: UUID
     let pageURL: URL
     let title: String
@@ -16,15 +15,35 @@ final class ItemURLWeblocPromise: NSObject {
     private static let urlNameType = NSPasteboard.PasteboardType("public.url-name")
     private static let webURLsWithTitlesType = NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")
 
-    /// Writes a temp webloc + optional icon. Nil if the write fails.
+    /// Write temp webloc + optional favicon (drag package or Quick Look). Nil if the write fails.
+    /// Caller retains until done (Finder drag delay / QL session end), then `cleanup()`.
     static func make(
         itemID: UUID,
         pageURL: URL,
         title: String,
         iconPNGData: Data?
-    ) -> ItemURLWeblocPromise? {
+    ) -> ItemURLWebloc? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fileName = sanitizedWeblocFileName(title: trimmed, fallbackHost: pageURL.host)
+        guard let written = writeTemp(pageURL: pageURL, title: trimmed, iconPNGData: iconPNGData) else {
+            return nil
+        }
+        return ItemURLWebloc(
+            itemID: itemID,
+            pageURL: pageURL,
+            title: trimmed,
+            weblocFileURL: written.weblocFileURL,
+            tempDirectoryURL: written.directoryURL
+        )
+    }
+
+    /// Writes a temp `.webloc` under `temporaryDirectory` / `scatter-webloc-<uuid>/`.
+    private static func writeTemp(
+        pageURL: URL,
+        title: String,
+        iconPNGData: Data? = nil
+    ) -> (weblocFileURL: URL, directoryURL: URL)? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = sanitizedFileName(title: trimmed, fallbackHost: pageURL.host)
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-webloc-\(UUID().uuidString)", isDirectory: true)
         let fileURL = dir.appendingPathComponent(fileName, isDirectory: false)
@@ -47,13 +66,7 @@ final class ItemURLWeblocPromise: NSObject {
             var hideExt = URLResourceValues()
             hideExt.hasHiddenExtension = true
             try weblocURL.setResourceValues(hideExt)
-            return ItemURLWeblocPromise(
-                itemID: itemID,
-                pageURL: pageURL,
-                title: trimmed,
-                weblocFileURL: weblocURL,
-                tempDirectoryURL: dir
-            )
+            return (weblocURL, dir)
         } catch {
             NSLog("\(AppIdentity.displayName) webloc temp write failed: \(error)")
             try? FileManager.default.removeItem(at: dir)
@@ -96,7 +109,7 @@ final class ItemURLWeblocPromise: NSObject {
     }
 
     /// Finder-safe base name + `.webloc`.
-    static func sanitizedWeblocFileName(title: String, fallbackHost: String?) -> String {
+    private static func sanitizedFileName(title: String, fallbackHost: String?) -> String {
         var base = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if base.isEmpty {
             base = fallbackHost ?? "Link"
