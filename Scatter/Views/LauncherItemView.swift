@@ -52,6 +52,10 @@ struct LauncherItemView: View {
                 .frame(height: huggedFillHeight, alignment: .top)
         }
         .help(item.displayName)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.displayName)
+        .accessibilityValue(item.kind.accessibilityValue)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onPreferenceChange(TitleBlockHeightKey.self) { measuredTitleHeight = $0 }
     }
 

@@ -90,6 +90,10 @@ struct CollectionSidebar: View {
             }
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(collection.name)
+        .accessibilityValue(collection.items.count == 1 ? "1 item" : "\(collection.items.count) items")
+        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .onTapGesture {
             store.selectCollection(collection.id)
         }

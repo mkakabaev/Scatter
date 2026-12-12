@@ -30,6 +30,16 @@ struct LauncherItem: Codable, Identifiable, Equatable {
                 return "The item’s location could not be resolved."
             }
         }
+
+        /// Short kind spoken after the tile name (VoiceOver value).
+        var accessibilityValue: String {
+            switch self {
+            case .app: return "Application"
+            case .file: return "File"
+            case .folder: return "Folder"
+            case .url: return "Link"
+            }
+        }
     }
 
     /// Named tile-background swatches. 
