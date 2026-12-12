@@ -39,7 +39,8 @@ enum ItemIconStore {
         }
     }
 
-    /// Delete `icons/<uuid>.png` files whose item id is not in `itemIDs` (skipped-decode / crash leftovers).
+    /// Delete `icons/<uuid>.png` files whose item id is not in `itemIDs` (true orphans after a clean load).
+    /// Not called when bootstrap had a load problem — skipped-item sidecars must survive for bak restore.
     static func pruneOrphans(keeping itemIDs: Set<UUID>) {
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(

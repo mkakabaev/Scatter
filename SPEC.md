@@ -85,7 +85,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore — except quit flush, which is `Feedback.report` only (`reportFailure: false`) because the process is exiting.
 - Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
 - One item that fails to decode is left out instead of failing the file. The original is backed up the same way and the launch alert gives the count (`AppState.Collection` decode, `StatePersister.LoadProblem`).
-- Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`); prune orphan `icons/<id>.png` and unreferenced `pasted-images/` files (`ItemIconStore.pruneOrphans`, `PastedImageStore.pruneOrphans`).
+- Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`); prune orphan `icons/<id>.png` and unreferenced `pasted-images/` files (`ItemIconStore.pruneOrphans`, `PastedImageStore.pruneOrphans`) only on a clean load — skip prune when `loadProblem` is set so bak restore can still recover skipped/replaced tiles’ sidecars.
 - No auto-migration from other apps’ Application Support folders (including between `Scatter` and `Scatter Dev`).
 - Unknown JSON keys are ignored on decode and dropped on next save.
 

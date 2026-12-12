@@ -63,11 +63,15 @@ final class StatePersister {
             _ = persistImmediately(state)
         }
 
-        Self.pruneOrphanSidecars(for: state)
+        // After a load problem, sidecars for skipped/replaced items must stay so bak restore
+        // can still recover tiles. True orphans are pruned only on a clean load.
+        if loadProblem == nil {
+            Self.pruneOrphanSidecars(for: state)
+        }
         return state
     }
 
-    /// Drop icon PNGs and managed pastes that no longer belong to any item (lossy decode leftovers).
+    /// Drop icon PNGs and managed pastes that no longer belong to any item.
     private static func pruneOrphanSidecars(for state: AppState) {
         let liveIDs = Set(state.collections.flatMap { $0.items.map(\.id) })
         ItemIconStore.pruneOrphans(keeping: liveIDs)

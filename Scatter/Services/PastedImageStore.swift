@@ -35,7 +35,7 @@ enum PastedImageStore {
         }
     }
 
-    /// Recycle `pasted-images/` files not referenced by any live item (bootstrap orphan cleanup).
+    /// Recycle `pasted-images/` files not referenced by any live item (clean-load bootstrap only).
     static func pruneOrphans(keepingPaths: Set<String>) {
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(
