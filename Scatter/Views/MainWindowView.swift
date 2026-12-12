@@ -53,7 +53,7 @@ struct MainWindowView: View {
                             sidebarWidthOverride = nil
                         }
                     )
-                    .frame(width: CGFloat(SidebarMetrics.splitterThickness))
+                    .frame(width: CGFloat(WindowMetrics.splitterThickness))
                     .frame(maxHeight: .infinity)
 
                     CanvasView()
@@ -219,7 +219,7 @@ struct MainWindowView: View {
 
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {
         let stored = sidebarWidthOverride ?? store.state.settings.sidebarWidth
-        return CGFloat(SidebarMetrics.clampedWidth(stored, containerWidth: Double(containerWidth)))
+        return CGFloat(WindowMetrics.clampedSidebarWidth(stored, containerWidth: Double(containerWidth)))
     }
 
     /// Same gates as ⌘↑ / ⌘↓: launcher is key, not searching, and no alert / palette / text field owns the window.
@@ -547,7 +547,7 @@ private struct SidebarSplitter: NSViewRepresentable {
 }
 
 private final class SidebarSplitterView: NSView {
-    var currentWidth: CGFloat = SidebarMetrics.defaultWidth
+    var currentWidth: CGFloat = WindowMetrics.defaultSidebarWidth
     var containerWidth: CGFloat = 900
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
@@ -575,7 +575,7 @@ private final class SidebarSplitterView: NSView {
             mode: .eventTracking
         ) { event, stop in
             guard let event else { return }
-            let next = SidebarMetrics.clampedWidth(
+            let next = WindowMetrics.clampedSidebarWidth(
                 Double(startWidth + (event.locationInWindow.x - startX)),
                 containerWidth: Double(self.containerWidth)
             )

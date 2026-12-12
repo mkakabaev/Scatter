@@ -50,18 +50,21 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 
 | Concern | Start here |
 |---------|------------|
-| Identity / Application Support folder / private drag UTI | `App/AppIdentity.swift` |
+| Identity / Application Support folder / private drag UTI | `App/AppIdentity.swift` (`applicationSupportDirectory`) |
 | Windows, status item, visibility | `App/AppDelegate.swift` |
 | State mutations + transient UI session | `App/AppStore*.swift` |
+| In-flight canvas drag chrome (source hide) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore` so Option/pointer updates do not invalidate every subscriber) |
 | Persistence / seed / backups / sidecars | `Services/Persistence/*` (`StatePersister`, `ItemIconStore`, `PastedImageStore`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
+| Item create from URL (seed / drop / Add… / paste) | `Services/LauncherItemFactory.swift` |
+| Launch-only bookmarks (no security scope) | `Services/MinimalBookmark.swift` |
 | Open / reveal window policy | `Services/Open/LauncherOpen.swift` |
 | Open / reveal / TZ / launch diagnostics | `Services/Open/ItemOpener.swift` |
 | Open With resolve | `Services/Open/OpenWithResolver.swift` |
 | Drop Open With eligibility (editor-ish files) | `Services/Open/EditorOpenableDetector.swift` |
 | Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
-| Tile / sidebar / window metrics | `Services/TileMetrics.swift`, `Services/SidebarMetrics.swift`, `Services/WindowMetrics.swift` |
+| Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` (window mins + sidebar|splitter|canvas) |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `AppStore.handleSpacePreviewKeyDown/Up` / `quickLookTarget` (`QuickLookTarget`: file path or `ItemURLWebloc`), `LauncherWindow` QL hooks |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
@@ -80,7 +83,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 
 ## Persistence
 
-- Path: `~/Library/Application Support/<folder>/state.json` (`AppIdentity.applicationSupportFolderName`). Installed app → `Scatter`; Xcode/dev → `Scatter Dev`. Separate libraries so both may run at once — no auto-copy between them (seed Dev manually if desired).
+- Path: `~/Library/Application Support/<folder>/state.json` (`AppIdentity.applicationSupportDirectory`). Installed app → `Scatter`; Xcode/dev → `Scatter Dev`. Separate libraries so both may run at once — no auto-copy between them (seed Dev manually if desired).
 - Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`). Launch hydrate loads any existing sidecar (URL favicons and image/video posters). Media thumbs are generated on Finder ingest (`FileThumbnailEnricher` + `QLThumbnailGenerator`).
 - ⌘V bitmap pastes: `pasted-images/Pasted Image MMM d at HH.mm.png` beside `icons/` (`PastedImageStore`; e.g. `Pasted Image Dec 7 at 21.39.png`; no year/seconds; collision suffix if needed). Tile `displayName` is the file stem. Ingested as a normal **file** item; removing the item (or its collection) moves the managed file to the system Trash via `NSWorkspace.recycle` (not a permanent unlink). Option-drag clone copies the managed file.
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore — except quit flush, which is `Feedback.report` only (`reportFailure: false`) because the process is exiting.
@@ -119,7 +122,7 @@ AppState.Settings
   launchAtLogin
 ```
 
-Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `WindowMetrics` (window content min 640×400), `SnapToGrid`, and `SidebarMetrics` — do not duplicate numbers here.
+Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `WindowMetrics` (window mins + sidebar|splitter|canvas), and `SnapToGrid` — do not duplicate numbers here.
 
 ### First-launch seed
 
@@ -139,7 +142,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 ### Launching
 
-- Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks are `.minimalBookmark` (no security scope). File/app/folder resolve prefers bookmark over `urlString` when the bookmark target still exists on disk (moved target vs replaced file at the old path); if the bookmark path is missing, fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
+- Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks via `MinimalBookmark` (`.minimalBookmark`; no security scope). File/app/folder resolve prefers bookmark over `urlString` when the bookmark target still exists on disk (moved target vs replaced file at the old path); if the bookmark path is missing, fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Refresh stale bookmarks through `AppStore.refreshStaleBookmarks`.
 - **Apps:** Open With does not apply; always open the app itself. Prefer `/usr/bin/open` when no TZ; TZ via `NSWorkspace` + inherited env merge (never `["TZ": …]` alone). Inject both `TZ` and `__XPC_TZ` (same IANA id) so XPC helpers / WebKit get the zone after libxpc strips the `__XPC_` prefix.
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal so activation does not re-raise mid-handoff. Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
 - Canvas `selectedItemID` survives open/reveal (success or failure) and window hide/show. Collection switch and empty-canvas click still clear it; multi-select still exits on hide.
@@ -177,7 +180,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 - **External drag** (outside Scatter; kinds and pasteboard — `ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`. Option outside the window is a no-op. Successful external **copy** leaves the tile in place. Dock Trash ends with `.delete` → `removeItems` (tile only for non-owned targets).
   - **App:** private id only; outside mask `[.delete]` only (Finder slide-back — no bundle copy/alias).
   - **File / folder (non-managed):** resolved `fileURL`; outside mask `[.copy, .delete]`.
-  - **Managed pasted image:** at drag start, temp under `temporaryDirectory` / `scatter-paste-<uuid>/` (`PastedImageStore.makeDragTempCopy`): copy when under `dragTempSymlinkMinByteCount` (1 MiB); at/above that prefer symlink to the owned file, then copy fallback. Pasteboard `fileURL` is that temp path — **never** the live Application Support path. Outside mask `[.copy, .delete]`. Temp folder kept until the **next** item drag starts, a multi-minute safety cleanup, or quit (`WindowBackgroundDragNSView.flushAllDragTempsForTerminate`) — not a short post-drop timer (Finder “Keep Both” still needs the source). On remove / Dock Trash / delete collection: `NSWorkspace.recycle` the owned `pasted-images/` file (system Trash).
+  - **Managed pasted image:** at drag start, temp under `temporaryDirectory` / `scatter-paste-<uuid>/` (`PastedImageStore.makeDragTempCopy`): copy when under `dragTempSymlinkMinByteCount` (1 MiB); at/above that prefer symlink to the owned file, then copy fallback (a consumer that follows the symlink and writes can mutate the owned App Support file). Pasteboard `fileURL` is that temp path — **never** the live Application Support path. Outside mask `[.copy, .delete]`. Temp folder kept until the **next** item drag starts, a 5-minute safety cleanup (`dragTempSafetyCleanupDelay`), or quit (`WindowBackgroundDragNSView.flushAllDragTempsForTerminate`) — not a short post-drop timer (Finder “Keep Both” still needs the source). On remove / Dock Trash / delete collection: `NSWorkspace.recycle` the owned `pasted-images/` file (system Trash).
   - **URL:** at drag start, eager temp `.webloc` under `temporaryDirectory` / `scatter-webloc-<uuid>/` (`fileURL`; name from `displayName`; extension hidden; favicon via `NSWorkspace.setIcon` when available) plus `public.url` / `public.url-name` / `WebURLsWithTitlesPboardType`; outside mask `[.copy, .delete]`; same deferred temp cleanup as pasted-image drag temps (including quit flush). Unresolved URL → private only + `[.delete]`.
 - Empty **rows** compress (pitch = full row × `emptyRowHeightFactor`); empty **columns** do not. Consecutive empty rows are preserved (not collapsed on relayout). Insert/delete row·column APIs on `AppStore` + `SnapToGrid`.
 - Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest`. A multi-item batch keeps its pasteboard order on the grid. When `CodeWorkspaceAppLocator` finds a `.code-workspace` handler: **folders** and **editor-openable files** (not `*.code-workspace`) get **Default** vs **Open With {App}**; if any need it, the **whole batch** waits — Cancel discards all. Handler missing mid-confirm → ingest-failure alert; items not added (resolve once before any insert; never partial batch). Editor-openable = extension/basename allowlist, else text-family UTI, else (extensionless only) light content sniff — `EditorOpenableDetector`. Non-editor files (images, PDFs, archives, …), `*.code-workspace`, apps, and URLs skip the dialog (workspaces added with no Open With; other skips ingest with Default). No handler → all files/folders ingest with Default (no dialog). Hiding the window clears `pendingDrop`. After add, **image** and **movie** files get an async Quick Look poster (`FileThumbnailEnricher`): center-cropped square (aspect fill), never upscaled past the source shorter edge / `maxIconPixels`; failure leaves the system file icon. Cancelled on remove / hide (same as favicon enrich).
@@ -189,12 +192,12 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Files / folders / URLs only. Resolution: per-item bookmark → bundle id → system default if unset. A saved Open With path must still be an **app bundle** on disk (`OpenWithResolver.applicationExists` — not a bare file). Set but unresolved → missing-app alert (**no** silent fallback).
 - Context primary: `Open` or `Open in {App}` when `hasOpenWith`. Clear Open With restores `Open`.
-- Files/folders: `OpenWithPanel` with optional Always Open in. URLs: browser submenus from `BrowserLocator` (no NSOpenPanel). Both one-shot and Always Open in open immediately and **hide on success** (same as primary Open). No dedicated “Open With {workspace app}” context item — that choice is Finder-drop only (`CodeWorkspaceAppLocator`).
+- Files/folders: `OpenWithPanel` with optional Always Open in. URLs: browser submenus from `BrowserLocator` (no NSOpenPanel). Context Open / Reveal / Open With (one-shot and Always Open in) use `LauncherOpen.WindowPolicy.alwaysDismiss` — Option does **not** keep the window (unlike canvas click / Return / search, which use `.respectOption`). No dedicated “Open With {workspace app}” context item — that choice is Finder-drop only (`CodeWorkspaceAppLocator`).
 - App items: no Open With UI, badge, or storage (`setOpenWith` refuses).
 
 ### Menu bar
 
-- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried; if Settings or About is open, dismiss those and the launcher (no raise/flash). Right click: Quick Access (collections by `sortIndex`, items A–Z), About, Settings, Show Scatter, Quit. About is an AppKit window (`AboutView`) managed like Settings. Open Settings/About from the status item (no App menu — stay `.accessory`). Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open. AppIcon regenerated via `scripts/generate_icons.swift`.
+- Same status symbol (`square.grid.2x2`) for installed and dev; Xcode/dev uses a red non-template image. Left click / hotkey: show / hide-if-front / raise-if-buried; if Settings or About is open, or a Quick Look session is active, dismiss those and the launcher (no raise/flash). Right click: Quick Access (collections by `sortIndex`, items A–Z), then Show Scatter, Settings, About, Quit. About is an AppKit window (`AboutView`) managed like Settings. Open Settings/About from the status item (no App menu — stay `.accessory`). Default hotkey ⌥⌘Space (`KeyboardShortcuts.Name.toggleApp`). Quick Access opens keep the window open (`alwaysKeep`). AppIcon regenerated via `scripts/generate_icons.swift`.
 
 ### Login item
 
@@ -206,10 +209,10 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 xcodegen generate
 xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
 open "build/Build/Products/Debug/Scatter Dev.app"
-scripts/test.sh   # ScatterTests (SnapToGrid, PasteboardIngest, AppState decode, ItemURLResolver, EditorOpenableDetector, StatePersister backup logic)
+scripts/test.sh   # ScatterTests (SnapToGrid, PasteboardIngest, AppState decode, ItemURLResolver, ItemOpener, OpenWithResolver, EditorOpenableDetector, PastedImageStore, StatePersister backup logic)
 ```
 
-Daily build (release identity `com.kakabaev.scatter`): `scripts/build.sh` → `build/stable/.../Install/Scatter.app`. Install to `~/bin` and relaunch: `scripts/install.sh` (runs build, then copy + restart).
+Daily build (release identity `com.kakabaev.scatter`): `scripts/build.sh` bumps `CURRENT_PROJECT_VERSION` in `project.yml`, then → `build/stable/.../Install/Scatter.app`. Install to `~/bin` and relaunch: `scripts/install.sh` (runs build, then copy + restart).
 
 Xcode Debug / Release / Profile → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line (breaks the KeyboardShortcuts resource bundle). Signing: automatic Apple Development for team `SCLWX5B849`; sandbox stays off.
 
@@ -232,6 +235,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked by alerts, rename, Open With choice, or eyedropper (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). The alert half of that gate is `AppStore.isPresentingBlockingUI` — add new alerts there.
 - The canvas right-mouse monitor sees every right-click in the window, not only ones that reach a tile. Item and empty-canvas menus stand down under the search overlay and alerts, and inside the palette / selection-bar rects (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file / `code/file-list` paths → empty ingest (beep); do not fall through to http(s) text (`PasteboardIngest`). Bitmap ⌘V fallback runs only after that empty result — never instead of a file/URL payload (`CanvasView+Ingest.pasteFromClipboard`).
-- External drag of a managed paste must not put the live `pasted-images/` path on the pasteboard — Dock Trash can destroy that path outside our `recycle` path. Use the size-gated temp link/copy (`PastedImageStore.makeDragTempCopy`). Do not subclass `NSFilePromiseProvider` in Swift (unimplemented `init()` crash); URL weblocs are eager temp files (`ItemURLWebloc`).
+- External drag of a managed paste must not put the live `pasted-images/` path on the pasteboard — Dock Trash can destroy that path outside our `recycle` path. Use the size-gated temp link/copy (`PastedImageStore.makeDragTempCopy`). Symlinked large temps still point at `pasted-images/`; a consumer that follows and writes can mutate the owned file. Do not subclass `NSFilePromiseProvider` in Swift (unimplemented `init()` crash); URL weblocs are eager temp files (`ItemURLWebloc`).
+- Launch opts out of `NSMenuEnableActionImages` so Quick Access stays text-only; context menus force image visibility via `preferredImageVisibility` (`WindowBackgroundDragNSView.forceMenuImageVisible`) on macOS 26+.
 - Quick Look `makeKey` activates the app; `applicationDidBecomeActive` / `bringMainWindowToFront` (and other raise paths) must stand down while `QuickLookPreview.isSessionActive` or the launcher `orderFrontRegardless` flashes/dismisses the panel.
 - Space Quick Look: keyUp must run even when QL is key (`MainWindowView`); sticky Space keyDown also bypasses the launcher-key gate so close goes through `AppStore.handleSpacePreviewKeyDown` (QL delegate swallows that Space). Sticky `makeKey` is deferred so raise paths do not fight the press (`QuickLookPreview.commitSticky`). Immediate peek + sticky-commit timing live on `QuickLookPreview` (also UX **Space** row).

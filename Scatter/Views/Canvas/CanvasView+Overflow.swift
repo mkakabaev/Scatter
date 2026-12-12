@@ -69,11 +69,11 @@ extension CanvasView {
         // Keep the window’s top-left fixed; remaining room is to the right and down.
         let maxContentW = max(0, visible.maxX - window.frame.minX - chromeW)
         let maxContentH = max(0, window.frame.maxY - visible.minY - chromeH)
-        let sidebar = SidebarMetrics.clampedWidth(
+        let sidebar = WindowMetrics.clampedSidebarWidth(
             store.state.settings.sidebarWidth,
             containerWidth: Double(contentW)
         )
-        let maxCanvasW = max(0, maxContentW - sidebar - SidebarMetrics.splitterThickness)
+        let maxCanvasW = max(0, maxContentW - sidebar - WindowMetrics.splitterThickness)
         return CGSize(
             width: max(0, maxCanvasW - canvasSize.width),
             height: max(0, maxContentH - contentH)
@@ -88,14 +88,14 @@ extension CanvasView {
 
         let contentW = window.contentView?.bounds.width ?? window.frame.width
         let contentH = window.contentView?.bounds.height ?? window.frame.height
-        let sidebar = SidebarMetrics.clampedWidth(
+        let sidebar = WindowMetrics.clampedSidebarWidth(
             store.state.settings.sidebarWidth,
             containerWidth: Double(contentW)
         )
         let neededCanvasW = bounds.maxX + Self.fitContentMargin
         let neededCanvasH = bounds.maxY + Self.fitContentMargin + Self.canvasTopInset
         var targetContent = CGSize(
-            width: max(contentW, sidebar + SidebarMetrics.splitterThickness + neededCanvasW),
+            width: max(contentW, sidebar + WindowMetrics.splitterThickness + neededCanvasW),
             height: max(contentH, neededCanvasH)
         )
 

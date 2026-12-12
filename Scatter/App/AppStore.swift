@@ -106,14 +106,14 @@ final class AppStore: ObservableObject {
 
     /// Canvas size implied by persisted window + sidebar (for placement without a live GeometryReader).
     func canvasSizeFromWindowSettings() -> CGSize {
-        let sidebar = SidebarMetrics.clampedWidth(
+        let sidebar = WindowMetrics.clampedSidebarWidth(
             state.settings.sidebarWidth,
             containerWidth: state.settings.windowWidth
         )
         return CGSize(
             width: max(
-                SidebarMetrics.minimumCanvasWidth,
-                state.settings.windowWidth - sidebar - SidebarMetrics.splitterThickness
+                WindowMetrics.minCanvasWidth,
+                state.settings.windowWidth - sidebar - WindowMetrics.splitterThickness
             ),
             height: state.settings.windowHeight
         )
