@@ -46,6 +46,46 @@ final class ItemURLResolverTests: XCTestCase {
         )
     }
 
+    func testMissingBookmarkFallsBackToExistingURLString() throws {
+        let bookmarked = tempDir.appendingPathComponent("bookmarked-gone.txt")
+        let fallback = tempDir.appendingPathComponent("fallback.txt")
+        try "bookmark".write(to: bookmarked, atomically: true, encoding: .utf8)
+        try "fallback".write(to: fallback, atomically: true, encoding: .utf8)
+        let bookmark = try XCTUnwrap(MinimalBookmark.data(for: bookmarked))
+        try FileManager.default.removeItem(at: bookmarked)
+
+        let item = LauncherItem(
+            kind: .file,
+            bookmarkData: bookmark,
+            urlString: fallback.path,
+            displayName: "Doc",
+            position: .init(.zero)
+        )
+        let resolved = try XCTUnwrap(ItemURLResolver.resolve(item))
+        XCTAssertEqual(
+            resolved.resolvingSymlinksInPath().standardizedFileURL.path,
+            fallback.resolvingSymlinksInPath().standardizedFileURL.path
+        )
+    }
+
+    func testUnresolvableBookmarkWithoutURLStringReturnsNil() throws {
+        // After delete, `.minimalBookmark` resolve typically fails entirely (nil) —
+        // same as no bookmark. When resolve *does* return a missing path, resolveDetailed
+        // still surfaces that URL so open/reveal can report a missing target.
+        let bookmarked = tempDir.appendingPathComponent("only-bookmark-gone.txt")
+        try "bookmark".write(to: bookmarked, atomically: true, encoding: .utf8)
+        let bookmark = try XCTUnwrap(MinimalBookmark.data(for: bookmarked))
+        try FileManager.default.removeItem(at: bookmarked)
+
+        let item = LauncherItem(
+            kind: .file,
+            bookmarkData: bookmark,
+            displayName: "Doc",
+            position: .init(.zero)
+        )
+        XCTAssertNil(ItemURLResolver.resolve(item))
+    }
+
     func testMissingPathWithNoBookmarkReturnsNil() {
         let missing = tempDir.appendingPathComponent("missing-\(UUID().uuidString).txt")
         let item = LauncherItem(

@@ -12,9 +12,10 @@ enum ItemURLResolver {
         resolveDetailed(item)?.url
     }
 
-    /// Prefer bookmark when present (tracks moves; avoids a replaced file at the old `urlString` path).
-    /// Fall back to on-disk `urlString`. HTTP(S) tiles use `urlString` only.
-    /// Returns refreshed bookmark bytes when the bookmark was stale.
+    /// Prefer bookmark when its target still exists (tracks moves; avoids a replaced file at the
+    /// old `urlString` path). If the bookmark path is missing, fall back to an on-disk `urlString`.
+    /// HTTP(S) tiles use `urlString` only. Returns refreshed bookmark bytes when the bookmark was
+    /// stale and that path still exists.
     static func resolveDetailed(_ item: LauncherItem) -> Resolution? {
         if let urlString = item.urlString,
            let url = URL(string: urlString),
@@ -22,20 +23,36 @@ enum ItemURLResolver {
             return Resolution(url: url)
         }
 
-        if let bookmarkData = item.bookmarkData,
-           let resolved = MinimalBookmark.resolve(bookmarkData) {
+        let bookmarkResolution: Resolution? = {
+            guard let bookmarkData = item.bookmarkData,
+                  let resolved = MinimalBookmark.resolve(bookmarkData) else { return nil }
             return Resolution(url: resolved.url, refreshedBookmarkData: resolved.refreshedData)
+        }()
+
+        if let bookmarkResolution,
+           FileManager.default.fileExists(atPath: bookmarkResolution.url.path) {
+            return bookmarkResolution
         }
 
-        if let urlString = item.urlString {
-            if urlString.hasPrefix("/"), FileManager.default.fileExists(atPath: urlString) {
-                return Resolution(url: URL(fileURLWithPath: urlString))
-            }
-            if let url = URL(string: urlString),
-               url.isFileURL,
-               FileManager.default.fileExists(atPath: url.path) {
-                return Resolution(url: url)
-            }
+        if let fromURLString = fileURLResolution(from: item.urlString) {
+            return fromURLString
+        }
+
+        // Bookmark resolved to a missing path and urlString was absent or also missing.
+        // (If resolve itself failed after delete, this is nil — same as no bookmark.)
+        return bookmarkResolution
+    }
+
+    /// On-disk file URL from a stored path / `file://` string when the target exists.
+    private static func fileURLResolution(from urlString: String?) -> Resolution? {
+        guard let urlString else { return nil }
+        if urlString.hasPrefix("/"), FileManager.default.fileExists(atPath: urlString) {
+            return Resolution(url: URL(fileURLWithPath: urlString))
+        }
+        if let url = URL(string: urlString),
+           url.isFileURL,
+           FileManager.default.fileExists(atPath: url.path) {
+            return Resolution(url: url)
         }
         return nil
     }
