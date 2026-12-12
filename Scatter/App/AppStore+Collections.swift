@@ -3,6 +3,12 @@ import Foundation
 extension AppStore {
     func selectCollection(_ id: UUID) {
         mutate { $0.settings.selectedCollectionID = id }
+        clearCollectionSwitchTransients()
+    }
+
+    /// Canvas selection, select mode, search, drag hover, background picker — cleared on
+    /// collection switch and when deleting the open collection (same as a switch).
+    private func clearCollectionSwitchTransients() {
         clearCanvasSelection()
         clearItemDragHover()
         clearSearch()
@@ -47,6 +53,7 @@ extension AppStore {
     func deleteCollection(_ id: UUID) {
         // Keep at least one collection so Finder drop / paste / Add… always have a target.
         guard state.collections.count > 1 else { return }
+        let deletingSelected = state.settings.selectedCollectionID == id
         let removedItems = state.collections.first(where: { $0.id == id })?.items ?? []
         let removedIDs = Set(removedItems.map(\.id))
         let managedPasteURLs = removedItems.compactMap { item -> URL? in
@@ -69,6 +76,11 @@ extension AppStore {
         }
         for url in managedPasteURLs {
             PastedImageStore.removeIfManaged(url)
+        }
+        if deletingSelected {
+            clearCollectionSwitchTransients()
+        } else if itemDragHoverCollectionID == id {
+            clearItemDragHover()
         }
     }
 
