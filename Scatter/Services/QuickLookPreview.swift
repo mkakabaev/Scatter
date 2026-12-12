@@ -7,16 +7,13 @@ import QuickLookUI
 final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = QuickLookPreview()
 
-    /// Delay after Space keyDown before the panel appears (no show on the initial press).
-    static let holdThreshold: TimeInterval = 0.5
-    /// After the panel appears, release within this window → sticky; hold past it → dismiss on keyUp.
+    /// After Space keyDown shows the panel, release within this window → sticky; hold past it → dismiss on keyUp.
+    /// Finder’s threshold is undocumented; 0.5s matches prior Scatter timing.
     static let stickyCommitWindow: TimeInterval = 0.5
 
     private enum Presentation {
         case none
-        /// Space down; measuring toward `holdThreshold`. Panel not shown yet.
-        case armed
-        /// Panel visible (non-key). Release now → sticky.
+        /// Panel visible (non-key) right after Space keyDown. Release now → sticky.
         case peekingCommit
         /// Panel visible (non-key). Held past commit window; dismiss on keyUp.
         case peekingUntilUp
@@ -26,7 +23,6 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
 
     private var fileURL: URL?
     private var presentation: Presentation = .none
-    private var showWorkItem: DispatchWorkItem?
     private var commitWorkItem: DispatchWorkItem?
     private var ignoreSpaceInPanel = false
 
@@ -39,28 +35,30 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
 
     var isSessionActive: Bool { presentation != .none }
 
-    /// True from Space keyDown until keyUp for this press (armed or peeking).
+    /// True from Space keyDown until keyUp for this press (peeking).
     var isAwaitingSpaceKeyUp: Bool {
         switch presentation {
-        case .armed, .peekingCommit, .peekingUntilUp: return true
+        case .peekingCommit, .peekingUntilUp: return true
         case .none, .sticky: return false
         }
     }
 
     var isSticky: Bool { presentation == .sticky }
 
-    /// Space keyDown: start timers only — do not show yet.
+    /// Space keyDown: show non-key peek immediately and start the sticky-commit timer.
     func beginSpacePress(fileURL url: URL) {
         cancelTimers()
         fileURL = url
-        presentation = .armed
+        presentation = .peekingCommit
         ignoreSpaceInPanel = true
+        orderFrontIfNeeded(makeKey: false)
 
-        let show = DispatchWorkItem { [weak self] in
-            self?.revealAfterHoldThreshold()
+        let commit = DispatchWorkItem { [weak self] in
+            guard let self, self.presentation == .peekingCommit else { return }
+            self.presentation = .peekingUntilUp
         }
-        showWorkItem = show
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdThreshold, execute: show)
+        commitWorkItem = commit
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stickyCommitWindow, execute: commit)
     }
 
     /// Context menu: sticky panel immediately (no Space hold timing). Reloads if already sticky.
@@ -75,18 +73,13 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         commitSticky()
     }
 
-    /// Space keyUp: quick tap / commit-window release → sticky; late release → close.
+    /// Space keyUp: release within commit window → sticky; late release → close.
     func handleSpaceKeyUp() {
         cancelTimers()
         switch presentation {
-        case .armed:
-            // Released before the panel was scheduled to appear → sticky preview.
-            commitSticky()
         case .peekingCommit:
-            // Released within the second interval → keep.
             commitSticky()
         case .peekingUntilUp:
-            // Held through the commit window → peek until release.
             close()
         case .sticky, .none:
             break
@@ -105,20 +98,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         }
     }
 
-    // MARK: - Timers
-
-    private func revealAfterHoldThreshold() {
-        guard presentation == .armed else { return }
-        presentation = .peekingCommit
-        orderFrontIfNeeded(makeKey: false)
-
-        let commit = DispatchWorkItem { [weak self] in
-            guard let self, self.presentation == .peekingCommit else { return }
-            self.presentation = .peekingUntilUp
-        }
-        commitWorkItem = commit
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stickyCommitWindow, execute: commit)
-    }
+    // MARK: - Sticky
 
     private func commitSticky() {
         presentation = .sticky
@@ -137,8 +117,6 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     }
 
     private func cancelTimers() {
-        showWorkItem?.cancel()
-        showWorkItem = nil
         commitWorkItem?.cancel()
         commitWorkItem = nil
     }

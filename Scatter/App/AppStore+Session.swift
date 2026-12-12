@@ -28,7 +28,7 @@ extension AppStore {
         setCanvasSelection(id)
     }
 
-    /// Space preview: keyDown arms timers (no immediate show); keyUp commits sticky or dismisses.
+    /// Space preview: keyDown shows non-key peek immediately; keyUp commits sticky or dismisses.
     /// Sticky panel + Space keyDown closes. Beep when the selection is not previewable.
     func handleSpacePreviewKeyDown() {
         if QuickLookPreview.shared.isSticky {
