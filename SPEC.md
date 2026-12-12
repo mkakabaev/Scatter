@@ -64,7 +64,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Drop Open With eligibility (editor-ish files) | `Services/Open/EditorOpenableDetector.swift` |
 | Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
-| Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` (window mins + sidebar|splitter|canvas) |
+| Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` (window mins; sidebar, splitter, canvas) |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `AppStore.handleSpacePreviewKeyDown/Up` / `quickLookTarget` (`QuickLookTarget`: file path or `ItemURLWebloc`), `LauncherWindow` QL hooks |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
@@ -122,7 +122,7 @@ AppState.Settings
   launchAtLogin
 ```
 
-Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `WindowMetrics` (window mins + sidebar|splitter|canvas), and `SnapToGrid` — do not duplicate numbers here.
+Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `WindowMetrics` (window mins; sidebar, splitter, canvas), and `SnapToGrid` — do not duplicate numbers here.
 
 ### First-launch seed
 
