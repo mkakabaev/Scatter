@@ -26,7 +26,7 @@ enum ItemIconStore {
             try pngData.write(to: fileURL(for: itemID), options: [.atomic])
             return true
         } catch {
-            NSLog("\(AppIdentity.displayName) favicon save failed (\(itemID.uuidString)): \(error)")
+            Feedback.report("favicon save failed (\(itemID.uuidString))", error: error)
             return false
         }
     }

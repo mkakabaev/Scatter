@@ -97,7 +97,8 @@ final class StatePersister {
             try data.write(to: fileURL, options: [.atomic])
             return true
         } catch {
-            NSLog("\(AppIdentity.displayName) save failed: \(error)")
+            // Alert via `onSaveFailure` when `reportFailure`; quit flush is log-only.
+            Feedback.report("save failed", error: error)
             if reportFailure {
                 onSaveFailure?(error)
             }
@@ -115,14 +116,14 @@ final class StatePersister {
         guard let data = try? Data(contentsOf: fileURL) else {
             // Present but unreadable (permissions, I/O): move it aside so the seed does not replace it.
             let backup = Self.rotateStateBackups(writing: nil, beside: fileURL)
-            NSLog("\(AppIdentity.displayName): could not read state.json; rotated state.json.bak*")
+            Feedback.report("could not read state.json; rotated state.json.bak*")
             loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
             return (.empty, true)
         }
         guard let decoded = try? JSONDecoder().decode(AppState.self, from: data) else {
             // Preserve unreadable bytes before seeding so a bad decode does not destroy the layout.
             let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
-            NSLog("\(AppIdentity.displayName): could not decode state.json; rotated state.json.bak*")
+            Feedback.report("could not decode state.json; rotated state.json.bak*")
             loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
             return (.empty, true)
         }
@@ -131,7 +132,7 @@ final class StatePersister {
             // The next save drops what this build could not decode — keep the original bytes.
             let skipped = rawCount - decodedCount
             let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
-            NSLog("\(AppIdentity.displayName): skipped \(skipped) undecodable item(s); rotated state.json.bak*")
+            Feedback.report("skipped \(skipped) undecodable item(s); rotated state.json.bak*")
             loadProblem = LoadProblem(skippedItemCount: skipped, backupURL: backup)
         }
         return (decoded, false)
@@ -229,7 +230,7 @@ final class StatePersister {
             }
             return bak
         } catch {
-            NSLog("\(AppIdentity.displayName): state.json backup failed: \(error)")
+            Feedback.report("state.json backup failed", error: error)
             return nil
         }
     }

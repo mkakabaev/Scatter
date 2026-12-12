@@ -68,7 +68,7 @@ final class ItemURLWebloc: NSObject {
             try weblocURL.setResourceValues(hideExt)
             return (weblocURL, dir)
         } catch {
-            NSLog("\(AppIdentity.displayName) webloc temp write failed: \(error)")
+            Feedback.report("webloc temp write failed", error: error)
             try? FileManager.default.removeItem(at: dir)
             return nil
         }

@@ -73,6 +73,7 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | Canvas item drag (`NSDraggingSession`) | `ItemDragPasteboard`, `ItemURLWebloc`, `ItemDragSessionController`, `WindowBackgroundDragView`, `InternalItemDropTarget`, `CanvasView` |
 | Managed paste files / drag temps / Trash recycle | `Services/PastedImageStore.swift` |
 | Transient failure beep | `Feedback.somethingWentWrong` |
+| Unexpected failure log (+ optional beep) | `Feedback.report` |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the global hotkey. System: `QuickLookUI` for Space preview; `QuickLookThumbnailing` for image/video tile posters.
 
@@ -81,7 +82,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 - Path: `~/Library/Application Support/Scatter/state.json` (`AppIdentity.applicationSupportFolderName`). Dev and installed apps **share** this library — quit one before launching the other.
 - Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `LauncherItem.iconPNGData` is session memory only; write sidecar first, then update memory (`ItemIconStore`). Launch hydrate loads any existing sidecar (URL favicons and image/video posters). Media thumbs are generated on Finder ingest (`FileThumbnailEnricher` + `QLThumbnailGenerator`).
 - ⌘V bitmap pastes: `pasted-images/Pasted Image MMM d at HH.mm.png` beside `icons/` (`PastedImageStore`; e.g. `Pasted Image Dec 7 at 21.39.png`; no year/seconds; collision suffix if needed). Tile `displayName` is the file stem. Ingested as a normal **file** item; removing the item (or its collection) moves the managed file to the system Trash via `NSWorkspace.recycle` (not a permanent unlink). Option-drag clone copies the managed file.
-- Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore — except quit flush, which is NSLog-only (`reportFailure: false`) because the process is exiting.
+- Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore — except quit flush, which is `Feedback.report` only (`reportFailure: false`) because the process is exiting.
 - Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
 - One item that fails to decode is left out instead of failing the file. The original is backed up the same way and the launch alert gives the count (`AppState.Collection` decode, `StatePersister.LoadProblem`).
 - Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`).

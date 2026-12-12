@@ -35,7 +35,7 @@ enum LoginItemManager {
             }
             return true
         } catch {
-            NSLog("\(AppIdentity.displayName) login item error: \(error)")
+            Feedback.report("login item error", error: error, userCue: true)
             return false
         }
     }

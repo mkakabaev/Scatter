@@ -29,7 +29,8 @@ enum PastedImageStore {
             try data.write(to: url, options: [.atomic])
             return url
         } catch {
-            NSLog("\(AppIdentity.displayName) pasted-image save failed: \(error)")
+            // Call sites (e.g. paste) already beep on nil — log only here.
+            Feedback.report("pasted-image save failed", error: error)
             return nil
         }
     }
@@ -40,12 +41,12 @@ enum PastedImageStore {
         // `recycle` matches Finder Trash; `trashItem` alone was unreliable for some paths.
         NSWorkspace.shared.recycle([url]) { _, error in
             if let error {
-                NSLog("\(AppIdentity.displayName) pasted-image recycle failed: \(error)")
+                Feedback.report("pasted-image recycle failed", error: error)
                 do {
                     var resulting: NSURL?
                     try FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
                 } catch {
-                    NSLog("\(AppIdentity.displayName) pasted-image trashItem failed: \(error)")
+                    Feedback.report("pasted-image trashItem failed", error: error, userCue: true)
                 }
             }
         }
@@ -60,7 +61,7 @@ enum PastedImageStore {
             try FileManager.default.copyItem(at: url, to: dest)
             return dest
         } catch {
-            NSLog("\(AppIdentity.displayName) pasted-image duplicate failed: \(error)")
+            Feedback.report("pasted-image duplicate failed", error: error, userCue: true)
             return nil
         }
     }
@@ -86,7 +87,7 @@ enum PastedImageStore {
             }
             return dest
         } catch {
-            NSLog("\(AppIdentity.displayName) pasted-image drag temp link/copy failed: \(error)")
+            Feedback.report("pasted-image drag temp link/copy failed", error: error)
             try? FileManager.default.removeItem(at: dir)
             return nil
         }

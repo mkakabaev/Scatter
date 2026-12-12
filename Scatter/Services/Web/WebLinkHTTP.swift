@@ -83,7 +83,7 @@ enum WebLinkHTTP {
             guard !data.isEmpty, data.count <= manifestByteLimit else { return nil }
             return data
         } catch {
-            NSLog("Manifest obtain failed: \(error)")
+            Feedback.report("manifest obtain failed", error: error)
             return nil
         }
     }
