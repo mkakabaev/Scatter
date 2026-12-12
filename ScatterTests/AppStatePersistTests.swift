@@ -59,6 +59,59 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.labelSize, TileMetrics.minLabelSize)
     }
 
+    func testInvalidBackgroundColorFallsBackToDefault() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "backgroundColor": "not-a-color"
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.backgroundColor, AppState.Settings.default.backgroundColor)
+    }
+
+    func testLossyCollectionDecodeDropsUndecodableShells() throws {
+        let goodID = UUID()
+        let itemID = UUID()
+        let json = """
+        {
+          "collections": [
+            {
+              "id": "\(goodID.uuidString)",
+              "name": "Keep",
+              "sortIndex": 0,
+              "items": [
+                {
+                  "id": "\(itemID.uuidString)",
+                  "kind": "file",
+                  "displayName": "Doc",
+                  "position": { "x": 0, "y": 0 },
+                  "gridColumn": 0,
+                  "gridRow": 0
+                }
+              ]
+            },
+            {
+              "id": "not-a-uuid",
+              "name": "Bad shell",
+              "sortIndex": 1,
+              "items": []
+            }
+          ],
+          "settings": {}
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.collections.count, 1)
+        XCTAssertEqual(state.collections[0].id, goodID)
+        XCTAssertEqual(state.collections[0].items.count, 1)
+        XCTAssertEqual(state.collections[0].items[0].id, itemID)
+    }
+
     @MainActor
     func testStarterStateHasAppsCollectionWithFinderAndSafari() {
         let state = StatePersister.makeStarterState()

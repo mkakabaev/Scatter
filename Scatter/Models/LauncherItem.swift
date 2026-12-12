@@ -162,7 +162,8 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         gridRow = try c.decodeIfPresent(Int.self, forKey: .gridRow) ?? 0
         openWithBookmarkData = try c.decodeIfPresent(Data.self, forKey: .openWithBookmarkData)
         openWithBundleIdentifier = try c.decodeIfPresent(String.self, forKey: .openWithBundleIdentifier)
-        backgroundColor = try c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor)
+        // Invalid hex → clear tile background; do not fail the item (or the layout).
+        backgroundColor = try? c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor)
         applyTimeZone = try c.decodeIfPresent(Bool.self, forKey: .applyTimeZone) ?? false
         iconPNGData = nil
     }

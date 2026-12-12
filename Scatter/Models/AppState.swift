@@ -6,6 +6,38 @@ struct AppState: Codable, Equatable {
 
     static let empty = AppState(collections: [], settings: .default)
 
+    init(collections: [Collection], settings: Settings) {
+        self.collections = collections
+        self.settings = settings
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case collections, settings
+    }
+
+    /// A collection shell this build cannot decode is left out instead of failing the whole
+    /// layout (same idea as lossy items). Invalid / missing settings fall back to defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        collections = (try c.decodeIfPresent([LossyCollection].self, forKey: .collections) ?? [])
+            .compactMap(\.collection)
+        settings = (try? c.decodeIfPresent(Settings.self, forKey: .settings)) ?? .default
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(collections, forKey: .collections)
+        try c.encode(settings, forKey: .settings)
+    }
+
+    private struct LossyCollection: Decodable {
+        let collection: Collection?
+
+        init(from decoder: Decoder) throws {
+            collection = try? Collection(from: decoder)
+        }
+    }
+
     struct Collection: Codable, Identifiable, Equatable {
         var id: UUID
         var name: String
@@ -31,7 +63,7 @@ struct AppState: Codable, Equatable {
             id = try c.decode(UUID.self, forKey: .id)
             name = try c.decode(String.self, forKey: .name)
             sortIndex = try c.decode(Int.self, forKey: .sortIndex)
-            items = try c.decode([LossyItem].self, forKey: .items).compactMap(\.item)
+            items = (try c.decodeIfPresent([LossyItem].self, forKey: .items) ?? []).compactMap(\.item)
         }
 
         private struct LossyItem: Decodable {
@@ -90,31 +122,33 @@ extension AppState.Settings: Codable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        backgroundColor = try c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor)
+        // Invalid hex must not fail the whole `AppState` (would seed Finder/Safari).
+        backgroundColor = (try? c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor))
             ?? Self.default.backgroundColor
         iconSize = TileMetrics.clampedIconSize(
-            try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? Self.default.iconSize
+            (try? c.decodeIfPresent(Double.self, forKey: .iconSize)) ?? Self.default.iconSize
         )
         labelSize = TileMetrics.clampedLabelSize(
-            try c.decodeIfPresent(Double.self, forKey: .labelSize) ?? Self.default.labelSize
+            (try? c.decodeIfPresent(Double.self, forKey: .labelSize)) ?? Self.default.labelSize
         )
         titleLineLimit = TileMetrics.clampedTitleLineLimit(
-            try c.decodeIfPresent(Int.self, forKey: .titleLineLimit) ?? Self.default.titleLineLimit
+            (try? c.decodeIfPresent(Int.self, forKey: .titleLineLimit)) ?? Self.default.titleLineLimit
         )
-        gridSpacingHorizontal = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingHorizontal)
+        gridSpacingHorizontal = ((try? c.decodeIfPresent(Double.self, forKey: .gridSpacingHorizontal))
             ?? Self.default.gridSpacingHorizontal).rounded()
-        gridSpacingVertical = (try c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical)
+        gridSpacingVertical = ((try? c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical))
             ?? Self.default.gridSpacingVertical).rounded()
         emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(
-            try c.decodeIfPresent(Double.self, forKey: .emptyRowHeightFactor)
+            (try? c.decodeIfPresent(Double.self, forKey: .emptyRowHeightFactor))
                 ?? Self.default.emptyRowHeightFactor
         )
-        selectedCollectionID = try c.decodeIfPresent(UUID.self, forKey: .selectedCollectionID)
-        sidebarWidth = (try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? Self.default.sidebarWidth).rounded()
-        windowWidth = try c.decodeIfPresent(Double.self, forKey: .windowWidth) ?? Self.default.windowWidth
-        windowHeight = try c.decodeIfPresent(Double.self, forKey: .windowHeight) ?? Self.default.windowHeight
-        timeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
-        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
+        selectedCollectionID = try? c.decodeIfPresent(UUID.self, forKey: .selectedCollectionID)
+        sidebarWidth = ((try? c.decodeIfPresent(Double.self, forKey: .sidebarWidth))
+            ?? Self.default.sidebarWidth).rounded()
+        windowWidth = (try? c.decodeIfPresent(Double.self, forKey: .windowWidth)) ?? Self.default.windowWidth
+        windowHeight = (try? c.decodeIfPresent(Double.self, forKey: .windowHeight)) ?? Self.default.windowHeight
+        timeZoneIdentifier = try? c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
+        launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
