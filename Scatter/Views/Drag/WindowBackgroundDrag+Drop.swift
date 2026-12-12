@@ -1,0 +1,141 @@
+import AppKit
+
+extension WindowBackgroundDragNSView {
+    // MARK: - Dragging destination
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        clearAcceptCache()
+        return draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
+            return updateInternalDrag(sender, itemID: itemID)
+        }
+        let operation: NSDragOperation = canAcceptExternal(sender) ? .copy : []
+        setExternalDragActive(operation == .copy)
+        setInternalDragActive(false)
+        return operation
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        clearAcceptCache()
+        setExternalDragActive(false)
+        if internalDragActive {
+            setInternalDragActive(false)
+            itemDragHandling?.onInternalDragExited()
+        }
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        clearAcceptCache()
+        setExternalDragActive(false)
+        // Do not clear snap UI here — AppKit also sends `draggingEnded` to the source view
+        // when the session finishes, which would wipe the target before `performDragOperation`.
+        internalDragActive = false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        clearAcceptCache()
+        setExternalDragActive(false)
+        setInternalDragActive(false)
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+            guard itemDragHandling != nil else { return false }
+            let point = convert(sender.draggingLocation, from: nil)
+            guard let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) else {
+                return false
+            }
+            let isCopy = NSEvent.modifierFlags.contains(.option)
+            return itemDragHandling?.onInternalDragUpdated(itemID, point, isCopy) ?? false
+        }
+        return canAcceptExternal(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer {
+            clearAcceptCache()
+            setExternalDragActive(false)
+            setInternalDragActive(false)
+        }
+        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
+            guard let handling = itemDragHandling else { return false }
+            // Back canvas + pass-through overlay can both be asked; commit once.
+            guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
+            let point = convert(sender.draggingLocation, from: nil)
+            let isCopy = NSEvent.modifierFlags.contains(.option)
+            let ok = handling.onInternalDrop(itemID, point, isCopy)
+            handling.onInternalDragExited()
+            return ok
+        }
+        guard let onURLsDropped else { return false }
+        // The pass-through overlay and the canvas view behind it can both be registered.
+        // AppKit delivers the drop to one of them; ignore a second delivery of the same drag.
+        guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
+        let point = convert(sender.draggingLocation, from: nil)
+        let contents = PasteboardIngest.read(from: sender.draggingPasteboard)
+        guard !contents.isEmpty else { return false }
+        onURLsDropped(contents, point)
+        return true
+    }
+
+    func updateInternalDrag(_ sender: NSDraggingInfo, itemID: UUID) -> NSDragOperation {
+        guard let handling = itemDragHandling else {
+            setInternalDragActive(false)
+            return []
+        }
+        setExternalDragActive(false)
+        let point = convert(sender.draggingLocation, from: nil)
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        let accepted = handling.onInternalDragUpdated(itemID, point, isCopy)
+        setInternalDragActive(accepted)
+        guard accepted else { return [] }
+        return isCopy ? .copy : .move
+    }
+
+    func setExternalDragActive(_ active: Bool) {
+        guard externalDragActive != active else { return }
+        externalDragActive = active
+        onExternalDragChanged?(active)
+    }
+
+    func setInternalDragActive(_ active: Bool) {
+        internalDragActive = active
+    }
+
+    /// One Finder/browser drop must ingest once even if two registered canvas views are asked.
+    static var lastDropPasteboardChangeCount: Int?
+    static var lastDropUptime: TimeInterval = 0
+
+    static func claimDrop(changeCount: Int) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastDropPasteboardChangeCount == changeCount, now - lastDropUptime < 0.4 {
+            return false
+        }
+        lastDropPasteboardChangeCount = changeCount
+        lastDropUptime = now
+        return true
+    }
+
+    func canAcceptExternal(_ sender: NSDraggingInfo) -> Bool {
+        guard onURLsDropped != nil else { return false }
+        // Internal item drags must not fall through to Finder ingest.
+        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+            return false
+        }
+        let changeCount = sender.draggingPasteboard.changeCount
+        if acceptCacheChangeCount == changeCount {
+            return acceptCacheResult
+        }
+        acceptCacheChangeCount = changeCount
+        acceptCacheResult = !PasteboardIngest.read(from: sender.draggingPasteboard).isEmpty
+        return acceptCacheResult
+    }
+
+    func clearAcceptCache() {
+        acceptCacheChangeCount = nil
+        acceptCacheResult = false
+    }
+}

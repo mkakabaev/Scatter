@@ -233,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let raw = sender.representedObject as? String,
               let id = UUID(uuidString: raw),
               let item = store.findItem(id) else { return }
-        ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: true, store: store)
+        LauncherOpen.open(item, store: store, policy: .alwaysKeep)
     }
 
     @objc private func showWindow() {

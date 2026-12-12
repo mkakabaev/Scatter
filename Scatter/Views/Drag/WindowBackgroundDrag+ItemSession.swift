@@ -1,0 +1,141 @@
+import AppKit
+
+extension WindowBackgroundDragNSView {
+    // MARK: - NSDraggingSource
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
+        if context == .withinApplication {
+            return [.move, .copy]
+        }
+        // Outside: never `.move`. Apps / unresolved → Trash-only; others also `.copy`.
+        return activeItemDragAllowsExternalCopy ? [.copy, .delete] : [.delete]
+    }
+
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        let hideSource = !NSEvent.modifierFlags.contains(.option)
+        itemDragHandling?.onHideSourceChanged(hideSource)
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        endedAt screenPoint: NSPoint,
+        operation: NSDragOperation
+    ) {
+        let deletedID = (operation == .delete) ? activeItemDragID : nil
+        activeItemDragID = nil
+        activeItemDragAllowsExternalCopy = false
+        if let cleanup = activeDragEndCleanup {
+            activeDragEndCleanup = nil
+            pendingDragTempCleanups.append(cleanup)
+            schedulePendingDragTempSafetyCleanup()
+        }
+        if let deletedID {
+            itemDragHandling?.onExternalDelete(deletedID)
+        }
+        itemDragHandling?.onSessionEnded()
+    }
+
+    /// Drop temps from prior sessions before creating new ones.
+    func flushPendingDragTempCleanups() {
+        pendingDragTempSafetyWorkItem?.cancel()
+        pendingDragTempSafetyWorkItem = nil
+        let pending = pendingDragTempCleanups
+        pendingDragTempCleanups = []
+        pending.forEach { $0() }
+    }
+
+    /// Quit path: also fold in the in-flight session cleanup (drag may not have ended).
+    func flushDragTempsForTerminate() {
+        if let cleanup = activeDragEndCleanup {
+            activeDragEndCleanup = nil
+            pendingDragTempCleanups.append(cleanup)
+        }
+        flushPendingDragTempCleanups()
+    }
+
+    /// Walk every launcher window’s canvas drop view and delete deferred paste/webloc temps.
+    static func flushAllDragTempsForTerminate() {
+        for window in NSApp.windows {
+            canvasDropTarget(in: window.contentView)?.flushDragTempsForTerminate()
+        }
+    }
+
+    func schedulePendingDragTempSafetyCleanup() {
+        pendingDragTempSafetyWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.flushPendingDragTempCleanups()
+        }
+        pendingDragTempSafetyWorkItem = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.dragTempSafetyCleanupDelay,
+            execute: work
+        )
+    }
+
+    func trackItemPointer(
+        event: NSEvent,
+        itemID: UUID,
+        handling: WindowBackgroundDragView.ItemDragHandling
+    ) {
+        guard let window else { return }
+        let start = event.locationInWindow
+        var beganSession = false
+
+        window.trackEvents(
+            matching: [.leftMouseDragged, .leftMouseUp],
+            timeout: NSEvent.foreverDuration,
+            mode: .eventTracking
+        ) { tracked, stop in
+            guard let tracked else { return }
+            if tracked.type == .leftMouseUp {
+                if !beganSession {
+                    DispatchQueue.main.async { handling.onItemClick(itemID) }
+                }
+                stop.pointee = true
+                return
+            }
+            if beganSession { return }
+            let dx = tracked.locationInWindow.x - start.x
+            let dy = tracked.locationInWindow.y - start.y
+            guard hypot(dx, dy) >= self.dragThreshold else { return }
+            // Select mode: click toggles only — keep tracking until mouseUp.
+            if handling.isSelectingItems() { return }
+            beganSession = true
+            self.beginItemDraggingSession(itemID: itemID, event: event, handling: handling)
+            stop.pointee = true
+        }
+    }
+
+    func beginItemDraggingSession(
+        itemID: UUID,
+        event: NSEvent,
+        handling: WindowBackgroundDragView.ItemDragHandling
+    ) {
+        guard let frame = itemFrames.first(where: { $0.id == itemID })?.frame else { return }
+        let mouse = convert(event.locationInWindow, from: nil)
+        let grabOffset = CGSize(width: mouse.x - frame.minX, height: mouse.y - frame.minY)
+        let hideSource = !NSEvent.modifierFlags.contains(.option)
+        handling.onSessionBegan(itemID, hideSource, grabOffset)
+
+        flushPendingDragTempCleanups()
+        let writer = handling.makeDragWriter(itemID)
+        activeItemDragID = itemID
+        activeItemDragAllowsExternalCopy = writer.allowsExternalCopy
+        activeDragEndCleanup = writer.cleanupAfterDrag
+
+        let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
+        draggingItem.draggingFrame = frame
+        let image = handling.dragImage(itemID)
+        draggingItem.imageComponentsProvider = {
+            guard let image else { return [] }
+            let component = NSDraggingImageComponent(key: .icon)
+            component.contents = image
+            component.frame = CGRect(origin: .zero, size: frame.size)
+            return [component]
+        }
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
+    }
+}

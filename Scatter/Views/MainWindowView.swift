@@ -53,7 +53,7 @@ struct MainWindowView: View {
                             sidebarWidthOverride = nil
                         }
                     )
-                    .frame(width: CGFloat(SidebarLayout.splitterThickness))
+                    .frame(width: CGFloat(SidebarMetrics.splitterThickness))
                     .frame(maxHeight: .infinity)
 
                     CanvasView()
@@ -219,7 +219,7 @@ struct MainWindowView: View {
 
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {
         let stored = sidebarWidthOverride ?? store.state.settings.sidebarWidth
-        return CGFloat(SidebarLayout.clamped(stored, containerWidth: Double(containerWidth)))
+        return CGFloat(SidebarMetrics.clampedWidth(stored, containerWidth: Double(containerWidth)))
     }
 
     /// Same gates as ⌘↑ / ⌘↓: launcher is key, not searching, and no alert / palette / text field owns the window.
@@ -357,10 +357,10 @@ struct MainWindowView: View {
                 return nil
             }
             if event.modifierFlags.contains(.command) {
-                let keepOpen = event.modifierFlags.contains(.option)
-                ItemOpener.reveal(item, keepWindowOpen: keepOpen, store: store)
+                LauncherOpen.reveal(item, store: store, policy: .respectOption)
             } else {
-                ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
+                // Plain Return always dismisses (Option does not keep the window).
+                LauncherOpen.open(item, store: store, policy: .alwaysDismiss)
             }
             return nil
         case .space: // Quick Look (arm on down; keyUp commits or dismisses)
@@ -419,9 +419,9 @@ struct MainWindowView: View {
                let hit = store.searchResults.first(where: { $0.item.id == id }) {
                 let keepOpen = event.modifierFlags.contains(.option)
                 if event.modifierFlags.contains(.command) {
-                    ItemOpener.reveal(hit.item, keepWindowOpen: keepOpen, store: store)
+                    LauncherOpen.reveal(hit.item, store: store, policy: .respectOption)
                 } else {
-                    ItemOpener.open(hit.item, settings: store.state.settings, keepWindowOpen: keepOpen, store: store)
+                    LauncherOpen.open(hit.item, store: store, policy: .respectOption)
                 }
                 if !keepOpen { store.clearSearch() }
                 return nil
@@ -547,7 +547,7 @@ private struct SidebarSplitter: NSViewRepresentable {
 }
 
 private final class SidebarSplitterView: NSView {
-    var currentWidth: CGFloat = SidebarLayout.defaultWidth
+    var currentWidth: CGFloat = SidebarMetrics.defaultWidth
     var containerWidth: CGFloat = 900
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
@@ -575,7 +575,7 @@ private final class SidebarSplitterView: NSView {
             mode: .eventTracking
         ) { event, stop in
             guard let event else { return }
-            let next = SidebarLayout.clamped(
+            let next = SidebarMetrics.clampedWidth(
                 Double(startWidth + (event.locationInWindow.x - startX)),
                 containerWidth: Double(self.containerWidth)
             )

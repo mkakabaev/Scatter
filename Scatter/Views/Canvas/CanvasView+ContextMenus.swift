@@ -85,12 +85,12 @@ extension CanvasView {
     private func normalAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
         var items: [WindowBackgroundDragView.MenuItem] = [
             .init(title: openTitle(for: item)) { _ in
-                ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: false, store: store)
+                LauncherOpen.open(item, store: store, policy: .alwaysDismiss)
             },
         ]
         if item.kind != .url {
             items.append(.init(title: "Reveal in Finder") { _ in
-                ItemOpener.reveal(item, keepWindowOpen: false, store: store)
+                LauncherOpen.reveal(item, store: store, policy: .alwaysDismiss)
             })
         }
         items.append(.init(title: "Quick Look") { _ in
@@ -231,12 +231,6 @@ extension CanvasView {
                 bookmark: MinimalBookmark.data(for: appURL)
             )
         }
-        ItemOpener.open(
-            item,
-            withApplicationAt: appURL,
-            settings: store.state.settings,
-            keepWindowOpen: false,
-            store: store
-        )
+        LauncherOpen.open(item, store: store, policy: .alwaysDismiss, applicationURL: appURL)
     }
 }

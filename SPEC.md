@@ -40,9 +40,9 @@ Do not treat as end-user documentation.
 ```txt
 AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
   └─ AppStore (@MainActor ObservableObject) — single source of truth
-       ├─ StatePersister
-       ├─ Web/ (favicon + title enrichment)
-       ├─ ItemOpener / resolvers / ingest / layout helpers
+       ├─ Services/Persistence (state.json + icon/paste sidecars)
+       ├─ Services/Web (favicon + title enrichment)
+       ├─ Services/Open (LauncherOpen facade → ItemOpener / resolvers)
        └─ SwiftUI: MainWindowView, SettingsView, AboutView
 ```
 
@@ -52,26 +52,27 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 |---------|------------|
 | Identity / Application Support folder / private drag UTI | `App/AppIdentity.swift` |
 | Windows, status item, visibility | `App/AppDelegate.swift` |
-| State mutations | `App/AppStore*.swift` |
-| Persistence / seed / backups | `Services/StatePersister.swift` |
+| State mutations + transient UI session | `App/AppStore*.swift` |
+| Persistence / seed / backups / sidecars | `Services/Persistence/*` (`StatePersister`, `ItemIconStore`, `PastedImageStore`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
-| Open / reveal / TZ / launch diagnostics | `Services/ItemOpener.swift` |
-| Open With resolve | `Services/OpenWithResolver.swift` |
-| Drop Open With eligibility (editor-ish files) | `Services/EditorOpenableDetector.swift` |
-| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/PastedImageStore.swift` |
+| Open / reveal window policy | `Services/Open/LauncherOpen.swift` |
+| Open / reveal / TZ / launch diagnostics | `Services/Open/ItemOpener.swift` |
+| Open With resolve | `Services/Open/OpenWithResolver.swift` |
+| Drop Open With eligibility (editor-ish files) | `Services/Open/EditorOpenableDetector.swift` |
+| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow fit | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
-| Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarLayout.swift` |
+| Tile / sidebar metrics | `Services/TileMetrics.swift`, `Services/SidebarMetrics.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `AppStore.handleSpacePreviewKeyDown/Up` / `quickLookTarget` (`QuickLookTarget`: file path or `ItemURLWebloc`), `LauncherWindow` QL hooks |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
-| Web favicons | `Services/Web/*`, `Services/ItemIconStore.swift` |
+| Web favicons | `Services/Web/*`, `Services/Persistence/ItemIconStore.swift` |
 | Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` |
 | Settings UI | `Views/SettingsView.swift` |
 | About UI | `Views/AboutView.swift` (AppKit window via `AppDelegate`, same path as Settings) |
 | Item / collection Rename dialog | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
-| Canvas item drag (`NSDraggingSession`) | `ItemDragPasteboard`, `ItemURLWebloc`, `ItemDragSessionController`, `WindowBackgroundDragView`, `InternalItemDropTarget`, `CanvasView` |
-| Managed paste files / drag temps / Trash recycle | `Services/PastedImageStore.swift` |
+| Window / canvas / sidebar drag (`NSDraggingSession`) | `Services/Drag/*`, `Views/Drag/*` (`WindowBackgroundDragView` + menus/drop/item-session/window-move; also sidebar chrome), `CanvasView` |
+| Managed paste files / drag temps / Trash recycle | `Services/Persistence/PastedImageStore.swift` |
 | Transient failure beep | `Feedback.somethingWentWrong` |
 | Unexpected failure log (+ optional beep) | `Feedback.report` |
 
@@ -118,7 +119,7 @@ AppState.Settings
   launchAtLogin
 ```
 
-Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `SnapToGrid`, and `SidebarLayout` — do not duplicate numbers here.
+Defaults and clamps live in `AppState.Settings.default`, `TileMetrics`, `SnapToGrid`, and `SidebarMetrics` — do not duplicate numbers here.
 
 ### First-launch seed
 

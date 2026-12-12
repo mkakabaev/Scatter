@@ -253,7 +253,7 @@ extension AppStore {
     /// Keep / bring up the main window and show a launch-error alert.
     /// Callers that began an external launch must `endExternalLaunch` themselves (this does not nest-clear).
     func reportOpenFailure(itemName: String, message: String, recoveryCommand: String? = nil) {
-        openFailure = OpenFailure(itemName: itemName, message: message, recoveryCommand: recoveryCommand)
+        openFailure = .init(itemName: itemName, message: message, recoveryCommand: recoveryCommand)
         showMainWindow()
     }
 

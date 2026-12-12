@@ -1,0 +1,150 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Empty-area hit target: click runs `onClick`; drag past a small threshold moves the window.
+/// Uses AppKit so `performDrag(with:)` receives the original mouse-down event.
+/// Finder / browser drops are handled here too — SwiftUI `.onDrop` on an `NSViewRepresentable`
+/// often shows the green-plus cursor but never completes `NSItemProvider` loads for regular files.
+/// Canvas item reposition uses `NSDraggingSession` (tiles are display-only; this view owns the pointer).
+struct WindowBackgroundDragView: NSViewRepresentable {
+    struct MenuItem {
+        var title: String
+        var isSeparator: Bool = false
+        /// Evaluated when the menu opens; `nil` means always enabled. Ignored for separators/submenus.
+        var isEnabled: ((CGPoint) -> Bool)? = nil
+        /// Canvas/local point where the context menu was opened (flipped view coords).
+        var action: (CGPoint) -> Void = { _ in }
+        /// When non-nil, this entry is a submenu titled `title`.
+        var children: [MenuItem]? = nil
+        /// App icon (or other) shown on the row via `NSMenuItem.image`.
+        var image: NSImage? = nil
+        /// When true, title uses the bold menu font (`attributedTitle`).
+        var isBold: Bool = false
+        /// When true, row shows a system checkbox (`NSMenuItem.state = .on`).
+        var isOn: Bool = false
+
+        static func separator() -> MenuItem {
+            MenuItem(title: "", isSeparator: true)
+        }
+
+        static func submenu(title: String, children: [MenuItem]) -> MenuItem {
+            MenuItem(title: title, children: children)
+        }
+
+        init(
+            title: String,
+            image: NSImage? = nil,
+            isBold: Bool = false,
+            isOn: Bool = false,
+            isEnabled: ((CGPoint) -> Bool)? = nil,
+            action: @escaping (CGPoint) -> Void
+        ) {
+            self.title = title
+            self.isSeparator = false
+            self.isEnabled = isEnabled
+            self.action = action
+            self.children = nil
+            self.image = image
+            self.isBold = isBold
+            self.isOn = isOn
+        }
+
+        private init(title: String, isSeparator: Bool) {
+            self.title = title
+            self.isSeparator = isSeparator
+            self.isEnabled = nil
+            self.action = { _ in }
+            self.children = nil
+            self.image = nil
+            self.isBold = false
+            self.isOn = false
+        }
+
+        private init(title: String, children: [MenuItem]) {
+            self.title = title
+            self.isSeparator = false
+            self.isEnabled = nil
+            self.action = { _ in }
+            self.children = children
+            self.image = nil
+            self.isBold = false
+            self.isOn = false
+        }
+    }
+
+    struct ItemFrame {
+        var id: UUID
+        var frame: CGRect
+    }
+
+    /// Canvas tile pointer + internal drop (nil on sidebar chrome / pass-through overlay).
+    struct ItemDragHandling {
+        var isSelectingItems: () -> Bool
+        /// Short click (no drag). Select-mode toggles; otherwise open / modifiers.
+        var onItemClick: (UUID) -> Void
+        var dragImage: (UUID) -> NSImage?
+        /// Private id + optional public file/URL types for outside-app drops.
+        var makeDragWriter: (UUID) -> ItemDragPasteboard.DragWriter
+        var onSessionBegan: (UUID, Bool /* hideSource */, CGSize /* grabOffset */) -> Void
+        var onHideSourceChanged: (Bool) -> Void
+        var onSessionEnded: () -> Void
+        /// Dock Trash (outside session ended with `.delete`) — remove tile only.
+        var onExternalDelete: (UUID) -> Void
+        /// Internal drag over canvas. `cursorInView` is flipped view coords; return whether the
+        /// lattice accepts (shows snap UI). `isCopy` reflects Option at this update.
+        var onInternalDragUpdated: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+        var onInternalDragExited: () -> Void
+        /// Commit internal drop on canvas. Return false to reject (slide-back).
+        var onInternalDrop: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+    }
+
+    var onClick: () -> Void
+    /// Right-click menu for empty canvas / sidebar padding (AppKit — reliable over NSView).
+    var contextMenuItems: [MenuItem] = []
+    /// Called when the empty-area context menu is about to appear.
+    var onContextMenuOpen: (() -> Void)? = nil
+    /// Pasteboard ingest result and drop point in flipped view coordinates.
+    var onURLsDropped: ((PasteboardContents, CGPoint) -> Void)? = nil
+    /// True while an accepted Finder/browser drag is inside this view. Fired only on transitions.
+    var onExternalDragChanged: ((Bool) -> Void)? = nil
+    /// When true, ordinary clicks pass through (`hitTest` returns nil). Drag routing still
+    /// uses registered pasteboard types and z-order, so this view can sit above tiles.
+    var passesMouseEventsThrough: Bool = false
+    /// Canvas item frames in this view’s flipped coordinates (for item context-menu hit-testing).
+    var itemFrames: [ItemFrame] = []
+    /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
+    /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).
+    var itemContextMenuItems: ((UUID) -> [MenuItem])? = nil
+    /// Regions of this view covered by controls drawn above the tiles (palette, selection bar),
+    /// in the same flipped coordinates as `itemFrames`. A right-click inside one is not an item hit.
+    var itemContextMenuBlockedRects: [CGRect] = []
+    var itemDragHandling: ItemDragHandling? = nil
+
+    func makeNSView(context: Context) -> WindowBackgroundDragNSView {
+        let view = WindowBackgroundDragNSView()
+        apply(to: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: WindowBackgroundDragNSView, context: Context) {
+        apply(to: nsView)
+    }
+
+    private func apply(to view: WindowBackgroundDragNSView) {
+        view.onClick = onClick
+        view.contextMenuItems = contextMenuItems
+        view.onContextMenuOpen = onContextMenuOpen
+        view.onURLsDropped = onURLsDropped
+        view.onExternalDragChanged = onExternalDragChanged
+        view.passesMouseEventsThrough = passesMouseEventsThrough
+        // Canvas is the only surface that ingests Finder/URL drops; sidebar chrome does not.
+        view.isCanvasDropTarget = onURLsDropped != nil
+        view.itemFrames = itemFrames
+        view.itemContextMenuItems = itemContextMenuItems
+        view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
+        view.itemDragHandling = itemDragHandling
+        view.updateItemContextMenuMonitoring()
+        view.registerDraggedTypes()
+    }
+}

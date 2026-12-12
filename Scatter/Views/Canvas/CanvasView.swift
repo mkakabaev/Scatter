@@ -381,9 +381,8 @@ struct CanvasView: View {
     private func handleClick(_ item: LauncherItem) {
         store.setCanvasSelection(item.id)
         let flags = NSEvent.modifierFlags
-        let keepOpen = flags.contains(.option)
         if flags.contains(.command) {
-            ItemOpener.reveal(item, keepWindowOpen: keepOpen, store: store)
+            LauncherOpen.reveal(item, store: store, policy: .respectOption)
             return
         }
         // Shift-click enters multi-select (same seed as item Select…); ⌘ still reveals above.
@@ -391,7 +390,7 @@ struct CanvasView: View {
             store.enterItemSelection(seeding: [item.id])
             return
         }
-        ItemOpener.open(item, settings: store.state.settings, keepWindowOpen: keepOpen, store: store)
+        LauncherOpen.open(item, store: store, policy: .respectOption)
     }
 
     private var selectionActionBar: some View {

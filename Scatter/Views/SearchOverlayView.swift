@@ -98,9 +98,9 @@ struct SearchOverlayView: View {
         let flags = NSEvent.modifierFlags
         let keepOpen = flags.contains(.option)
         if flags.contains(.command) {
-            ItemOpener.reveal(hit.item, keepWindowOpen: keepOpen, store: store)
+            LauncherOpen.reveal(hit.item, store: store, policy: .respectOption)
         } else {
-            ItemOpener.open(hit.item, settings: store.state.settings, keepWindowOpen: keepOpen, store: store)
+            LauncherOpen.open(hit.item, store: store, policy: .respectOption)
         }
         if !keepOpen {
             store.clearSearch()

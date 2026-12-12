@@ -15,7 +15,7 @@ enum LauncherItemFactory {
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return nil }
 
         let kind: LauncherItem.Kind
-        if url.pathExtension.lowercased() == "app" || (isDir.boolValue && url.path.hasSuffix(".app")) {
+        if isDir.boolValue && url.pathExtension.lowercased() == "app" {
             kind = .app
         } else if isDir.boolValue {
             kind = .folder

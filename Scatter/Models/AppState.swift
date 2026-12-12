@@ -86,7 +86,7 @@ struct AppState: Codable, Equatable {
         /// Empty-row pitch as a fraction of a full occupied row; see `SnapToGrid` for clamps.
         var emptyRowHeightFactor: Double
         var selectedCollectionID: UUID?
-        /// Collection panel width. Restored on launch; see `SidebarLayout` for clamps.
+        /// Collection panel width. Restored on launch; see `SidebarMetrics` for clamps.
         var sidebarWidth: Double
         var windowWidth: Double
         var windowHeight: Double
@@ -103,7 +103,7 @@ struct AppState: Codable, Equatable {
             gridSpacingVertical: 2,
             emptyRowHeightFactor: SnapToGrid.defaultEmptyRowHeightFactor,
             selectedCollectionID: nil,
-            sidebarWidth: SidebarLayout.defaultWidth,
+            sidebarWidth: SidebarMetrics.defaultWidth,
             windowWidth: 730,
             windowHeight: 470,
             timeZoneIdentifier: nil,

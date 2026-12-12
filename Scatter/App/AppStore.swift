@@ -27,8 +27,17 @@ final class AppStore: ObservableObject {
     @Published var backgroundPickerItemID: UUID?
     /// True while `ItemBackgroundPicker`’s system eyedropper is on screen (key / tap gating).
     @Published var isSamplingItemBackground = false
+    
+    struct OpenFailure: Equatable {
+        var itemName: String
+        var message: String
+        /// Terminal command the user can run to clear blocking xattrs. Not executed by this app.
+        var recoveryCommand: String? = nil
+    }
+    
     /// Transient launch failure shown as an alert on the main window. Not persisted.
     @Published var openFailure: OpenFailure?
+    
     /// Transient ingest failure (e.g. workspace-handler app missing on drop). Not persisted.
     @Published var ingestFailureMessage: String?
     /// True while an external app launch is in flight. Suppresses main-panel raise on `applicationDidBecomeActive`.
@@ -53,15 +62,10 @@ final class AppStore: ObservableObject {
     @Published var itemDragHoverCollectionID: UUID?
 
     private let persister: StatePersister
-    let webLinkEnricher = WebLinkEnricher()
-    let fileThumbnailEnricher = FileThumbnailEnricher()
 
-    struct OpenFailure: Equatable {
-        var itemName: String
-        var message: String
-        /// Terminal command the user can run to clear blocking xattrs. Not executed by this app.
-        var recoveryCommand: String? = nil
-    }
+    let webLinkEnricher = WebLinkEnricher()
+    
+    let fileThumbnailEnricher = FileThumbnailEnricher()
 
     static let layoutAnimation: Animation = .spring(response: 0.32, dampingFraction: 0.86)
 
@@ -102,14 +106,14 @@ final class AppStore: ObservableObject {
 
     /// Canvas size implied by persisted window + sidebar (for placement without a live GeometryReader).
     func canvasSizeFromWindowSettings() -> CGSize {
-        let sidebar = SidebarLayout.clamped(
+        let sidebar = SidebarMetrics.clampedWidth(
             state.settings.sidebarWidth,
             containerWidth: state.settings.windowWidth
         )
         return CGSize(
             width: max(
-                SidebarLayout.minimumCanvasWidth,
-                state.settings.windowWidth - sidebar - SidebarLayout.splitterThickness
+                SidebarMetrics.minimumCanvasWidth,
+                state.settings.windowWidth - sidebar - SidebarMetrics.splitterThickness
             ),
             height: state.settings.windowHeight
         )
