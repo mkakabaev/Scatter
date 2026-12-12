@@ -84,9 +84,13 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         /// Short click (no drag). Select-mode toggles; otherwise open / modifiers.
         var onItemClick: (UUID) -> Void
         var dragImage: (UUID) -> NSImage?
+        /// Private id + optional public file/URL types for outside-app drops.
+        var makeDragWriter: (UUID) -> ItemDragPasteboard.DragWriter
         var onSessionBegan: (UUID, Bool /* hideSource */, CGSize /* grabOffset */) -> Void
         var onHideSourceChanged: (Bool) -> Void
         var onSessionEnded: () -> Void
+        /// Dock Trash (outside session ended with `.delete`) — remove tile only.
+        var onExternalDelete: (UUID) -> Void
         /// Internal drag over canvas. `cursorInView` is flipped view coords; return whether the
         /// lattice accepts (shows snap UI). `isCopy` reflects Option at this update.
         var onInternalDragUpdated: (UUID, CGPoint, Bool /* isCopy */) -> Bool
@@ -181,6 +185,18 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     private var externalDragActive = false
     /// True while an accepted internal item drag is over this canvas (snap UI).
     private var internalDragActive = false
+    /// Active canvas item drag (for outside mask + Trash). Cleared in `draggingSession:endedAt:`.
+    private var activeItemDragID: UUID?
+    /// Whether the active item drag published `fileURL` / `public.url` (apps: false).
+    private var activeItemDragAllowsExternalCopy = false
+    /// Temp webloc / pasted-image link for the in-flight session.
+    private var activeDragEndCleanup: (() -> Void)?
+    /// Temps from finished sessions — kept until the next drag (or safety delay) so Finder
+    /// “Keep Both” / slow copies still find the source (`-43` if we delete too soon).
+    private var pendingDragTempCleanups: [() -> Void] = []
+    private var pendingDragTempSafetyWorkItem: DispatchWorkItem?
+    /// Last-resort orphan cleanup if the user never starts another drag.
+    private static let dragTempSafetyCleanupDelay: TimeInterval = 5 * 60
 
     override var isFlipped: Bool { true }
 
@@ -562,8 +578,11 @@ extension WindowBackgroundDragNSView {
         _ session: NSDraggingSession,
         sourceOperationMaskFor context: NSDraggingContext
     ) -> NSDragOperation {
-        // v1: in-app only. Outside Scatter → no public types and empty mask → slide-back.
-        context == .withinApplication ? [.move, .copy] : []
+        if context == .withinApplication {
+            return [.move, .copy]
+        }
+        // Outside: never `.move`. Apps / unresolved → Trash-only; others also `.copy`.
+        return activeItemDragAllowsExternalCopy ? [.copy, .delete] : [.delete]
     }
 
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
@@ -576,7 +595,39 @@ extension WindowBackgroundDragNSView {
         endedAt screenPoint: NSPoint,
         operation: NSDragOperation
     ) {
+        let deletedID = (operation == .delete) ? activeItemDragID : nil
+        activeItemDragID = nil
+        activeItemDragAllowsExternalCopy = false
+        if let cleanup = activeDragEndCleanup {
+            activeDragEndCleanup = nil
+            pendingDragTempCleanups.append(cleanup)
+            schedulePendingDragTempSafetyCleanup()
+        }
+        if let deletedID {
+            itemDragHandling?.onExternalDelete(deletedID)
+        }
         itemDragHandling?.onSessionEnded()
+    }
+
+    /// Drop temps from prior sessions before creating new ones.
+    private func flushPendingDragTempCleanups() {
+        pendingDragTempSafetyWorkItem?.cancel()
+        pendingDragTempSafetyWorkItem = nil
+        let pending = pendingDragTempCleanups
+        pendingDragTempCleanups = []
+        pending.forEach { $0() }
+    }
+
+    private func schedulePendingDragTempSafetyCleanup() {
+        pendingDragTempSafetyWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.flushPendingDragTempCleanups()
+        }
+        pendingDragTempSafetyWorkItem = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.dragTempSafetyCleanupDelay,
+            execute: work
+        )
     }
 
     // MARK: - Pointer: item drag session or window drag
@@ -639,8 +690,13 @@ extension WindowBackgroundDragNSView {
         let hideSource = !NSEvent.modifierFlags.contains(.option)
         handling.onSessionBegan(itemID, hideSource, grabOffset)
 
-        let pbItem = ItemDragPasteboard.makePasteboardItem(itemID: itemID)
-        let draggingItem = NSDraggingItem(pasteboardWriter: pbItem)
+        flushPendingDragTempCleanups()
+        let writer = handling.makeDragWriter(itemID)
+        activeItemDragID = itemID
+        activeItemDragAllowsExternalCopy = writer.allowsExternalCopy
+        activeDragEndCleanup = writer.cleanupAfterDrag
+
+        let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
         draggingItem.draggingFrame = frame
         let image = handling.dragImage(itemID)
         draggingItem.imageComponentsProvider = {

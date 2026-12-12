@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.png` — owned by Scatter.
@@ -11,13 +12,13 @@ enum PastedImageStore {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    /// True when `url` is a file under `pasted-images/` (standardized path prefix).
+    /// True when `url` is a file under `pasted-images/` (symlink-resolved path prefix).
     static func isManaged(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
-        let filePath = url.standardizedFileURL.path
-        let dirPath = directory.standardizedFileURL.path
+        let filePath = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let dirPath = directory.resolvingSymlinksInPath().standardizedFileURL.path
         guard !dirPath.isEmpty else { return false }
-        return filePath.hasPrefix(dirPath + "/")
+        return filePath == dirPath || filePath.hasPrefix(dirPath + "/")
     }
 
     /// Write PNG bytes; returns the new file URL or nil on failure.
@@ -33,10 +34,21 @@ enum PastedImageStore {
         }
     }
 
-    /// Delete the file when it lives under `pasted-images/`.
+    /// Move a `pasted-images/` file to the system Trash (not a permanent delete).
     static func removeIfManaged(_ url: URL) {
-        guard isManaged(url) else { return }
-        try? FileManager.default.removeItem(at: url)
+        guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return }
+        // `recycle` matches Finder Trash; `trashItem` alone was unreliable for some paths.
+        NSWorkspace.shared.recycle([url]) { _, error in
+            if let error {
+                NSLog("\(AppIdentity.displayName) pasted-image recycle failed: \(error)")
+                do {
+                    var resulting: NSURL?
+                    try FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
+                } catch {
+                    NSLog("\(AppIdentity.displayName) pasted-image trashItem failed: \(error)")
+                }
+            }
+        }
     }
 
     /// Option-drag clone: copy a managed paste file under a new name. Nil if not managed or copy fails.
@@ -51,6 +63,40 @@ enum PastedImageStore {
             NSLog("\(AppIdentity.displayName) pasted-image duplicate failed: \(error)")
             return nil
         }
+    }
+
+    /// Folder name prefix under `temporaryDirectory` for external-drag hard links / copies.
+    private static let dragTempFolderPrefix = "scatter-paste-"
+
+    /// Temp name for external drag under `FileManager.temporaryDirectory` /
+    /// `scatter-paste-<uuid>/<filename>.png`. Prefers a **hard link** (same inode, no data
+    /// duplicate); falls back to a full copy if `linkItem` fails (cross-volume, etc.).
+    /// Never put the live Application Support path on the pasteboard.
+    static func makeDragTempCopy(of url: URL) -> URL? {
+        guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(dragTempFolderPrefix)\(UUID().uuidString)", isDirectory: true)
+        let dest = dir.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.linkItem(at: url, to: dest)
+            } catch {
+                try FileManager.default.copyItem(at: url, to: dest)
+            }
+            return dest
+        } catch {
+            NSLog("\(AppIdentity.displayName) pasted-image drag temp link/copy failed: \(error)")
+            try? FileManager.default.removeItem(at: dir)
+            return nil
+        }
+    }
+
+    /// Removes the unique temp folder that contains `tempFileURL` (from `makeDragTempCopy`).
+    static func cleanupDragTempCopy(_ tempFileURL: URL) {
+        let dir = tempFileURL.deletingLastPathComponent()
+        guard dir.lastPathComponent.hasPrefix(dragTempFolderPrefix) else { return }
+        try? FileManager.default.removeItem(at: dir)
     }
 
     private static func uniquePNGURL() -> URL {

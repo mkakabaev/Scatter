@@ -287,6 +287,9 @@ struct CanvasView: View {
                     titleLineLimit: titleLineLimit
                 )
             },
+            makeDragWriter: { itemID in
+                ItemDragPasteboard.makeDragWriter(itemID: itemID, item: store.findItem(itemID))
+            },
             onSessionBegan: { itemID, hideSource, grabOffset in
                 itemDragSession.begin(itemID: itemID, hideSource: hideSource, grabOffset: grabOffset)
             },
@@ -297,6 +300,9 @@ struct CanvasView: View {
                 dropTargetFrame = nil
                 store.clearItemDragHover()
                 itemDragSession.end()
+            },
+            onExternalDelete: { itemID in
+                store.removeItem(itemID)
             },
             onInternalDragUpdated: { itemID, cursorInView, _ in
                 updateInternalCanvasDrag(itemID: itemID, cursorInView: cursorInView)

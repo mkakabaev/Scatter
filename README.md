@@ -27,6 +27,16 @@ Type to search across every collection. Drag tiles to rearrange; **⌥-drag** le
   <img src="docs/screenshot_2.webp" alt="Scatter type-to-search" width="800">
 </p>
 
+### Drag out
+
+Tiles can leave Scatter — drop them on Finder, other apps, or the Dock Trash.
+
+- **Files and folders** — copy into Finder folders / Open and Save panels (same idea as dragging from Finder)
+- **URLs** — create a `.webloc` named after the tile, with the favicon when Scatter has one
+- **Pasted images** — drag out as a normal image file; removing the tile (menu or Dock Trash) sends Scatter’s owned copy to the system Trash
+- **Apps** — stay launch-only inside Scatter (no dragging the `.app` bundle out); Dock Trash still removes the tile
+- **Dock Trash** — removes the tile from the collection (does not trash other people’s files on disk)
+
 ### Collections
 
 Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). Drag a tile onto another collection to move it; **⌥-drag** copies it there instead.
@@ -37,6 +47,7 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 - **⌥-click** — open and keep the window open
 - **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
 - **⇧-click** — enter select mode for that item (when the collection has more than one)
+- **Space** — Quick Look peek for apps, files, and folders (hold or release to stick; Space again closes when sticky)
 
 ## Special options
 
