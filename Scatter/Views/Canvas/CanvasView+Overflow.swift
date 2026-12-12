@@ -10,25 +10,25 @@ extension CanvasView {
         // `.position` keeps hit targets button-sized (no full-canvas frame intercept).
         ZStack {
             if overflow.right {
-                overflowChevronButton(systemName: "chevron.right")
-                    .position(x: canvasSize.width - 17, y: canvasSize.height / 2)
+                overflowChevronButton(systemName: "chevron.right", size: CGSize(width: 32, height: 28))
+                    .position(x: canvasSize.width - 22, y: canvasSize.height / 2)
             }
             if overflow.bottom {
-                overflowChevronButton(systemName: "chevron.down")
-                    .position(x: canvasSize.width / 2, y: canvasSize.height - bottomPad - 14)
+                overflowChevronButton(systemName: "chevron.down", size: CGSize(width: 36, height: 32))
+                    .position(x: canvasSize.width / 2, y: canvasSize.height - bottomPad - 16)
             }
         }
         .frame(width: canvasSize.width, height: canvasSize.height)
     }
 
-    private func overflowChevronButton(systemName: String) -> some View {
+    private func overflowChevronButton(systemName: String, size: CGSize) -> some View {
         Button {
             expandWindowToFitContent()
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 22, height: 28)
+                .frame(width: size.width, height: size.height)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.black.opacity(0.45))
