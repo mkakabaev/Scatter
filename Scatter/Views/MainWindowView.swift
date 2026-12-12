@@ -241,6 +241,15 @@ struct MainWindowView: View {
             return handleKeyUp(event)
         }
 
+        // Sticky QL makes the panel key — Space must still close via AppStore (SPEC), not QL alone.
+        if event.type == .keyDown,
+           Self.isPlainSpace(event),
+           !event.isARepeat,
+           QuickLookPreview.shared.isSticky {
+            store.handleSpacePreviewKeyDown()
+            return nil
+        }
+
         guard store.isMainWindowVisible else { return event }
         // Local monitors see app-wide keyDowns — only handle keys when the launcher is key
         // (Settings / other windows must keep typing, Escape, ⌘V, etc.).
@@ -515,19 +524,6 @@ struct MainWindowView: View {
                 return a.gridRow < b.gridRow
             }
     }
-}
-
-/// Carbon/HIToolbox virtual key codes used by `handleKey` / `handleSearchKey`.
-private enum KeyCode: UInt16 {
-    case `return` = 36
-    case space = 49
-    case delete = 51
-    case escape = 53
-    case keypadEnter = 76
-    case leftArrow = 123
-    case rightArrow = 124
-    case downArrow = 125
-    case upArrow = 126
 }
 
 /// Hairline between the collection panel and the canvas. Hit target is wider than the line.

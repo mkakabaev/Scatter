@@ -1,6 +1,19 @@
 import SwiftUI
 import AppKit
 
+/// Carbon/HIToolbox virtual key codes used by launcher key handling and Quick Look.
+enum KeyCode: UInt16 {
+    case `return` = 36
+    case space = 49
+    case delete = 51
+    case escape = 53
+    case keypadEnter = 76
+    case leftArrow = 123
+    case rightArrow = 124
+    case downArrow = 125
+    case upArrow = 126
+}
+
 /// Installs a single local key monitor while the view is alive.
 struct KeyMonitor: NSViewRepresentable {
     var handler: (NSEvent) -> NSEvent?

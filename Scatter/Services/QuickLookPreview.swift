@@ -207,7 +207,12 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     // MARK: - QLPreviewPanelDelegate
 
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        if event.keyCode == 49, ignoreSpaceInPanel {
+        guard event.keyCode == KeyCode.space.rawValue else { return false }
+        // Peek arm / deferred makeKey: swallow so QL does not fight the press.
+        if ignoreSpaceInPanel { return true }
+        // Sticky close is owned by `AppStore.handleSpacePreviewKeyDown` (local key monitor).
+        // Consume here so QL does not also toggle/dismiss on the same Space.
+        if presentation == .sticky, event.type == .keyDown {
             return true
         }
         return false
