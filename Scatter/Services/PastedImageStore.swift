@@ -69,28 +69,44 @@ enum PastedImageStore {
     /// Folder name prefix under `temporaryDirectory` for external-drag hard links / copies.
     private static let dragTempFolderPrefix = "scatter-paste-"
 
-    /// Temp name for external drag under `FileManager.temporaryDirectory` /
-    /// `scatter-paste-<uuid>/<filename>.png`. Prefers a **hard link** (same inode, no data
-    /// duplicate); falls back to a full copy if `linkItem` fails (cross-volume, etc.).
-    /// Never put the live Application Support path on the pasteboard.
+    /// At or above this size, external drag prefers a hard link (cheap for large pastes).
+    /// Smaller files are always copied so a pasteboard consumer cannot write through to
+    /// Application Support. Link failures (cross-volume, etc.) still fall back to copy.
+    static let dragTempHardLinkMinByteCount: Int64 = 1_048_576
+
+    /// Temp file for external drag under `FileManager.temporaryDirectory` /
+    /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → hard link then
+    /// copy fallback. Never put the live Application Support path on the pasteboard.
     static func makeDragTempCopy(of url: URL) -> URL? {
         guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return nil }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(dragTempFolderPrefix)\(UUID().uuidString)", isDirectory: true)
         let dest = dir.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        let preferHardLink = (fileByteCount(of: url) ?? 0) >= dragTempHardLinkMinByteCount
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            do {
-                try FileManager.default.linkItem(at: url, to: dest)
-            } catch {
-                try FileManager.default.copyItem(at: url, to: dest)
+            if preferHardLink {
+                do {
+                    try FileManager.default.linkItem(at: url, to: dest)
+                    return dest
+                } catch {
+                    // Same as before: cross-volume / FS limits → full copy.
+                }
             }
+            try FileManager.default.copyItem(at: url, to: dest)
             return dest
         } catch {
             Feedback.report("pasted-image drag temp link/copy failed", error: error)
             try? FileManager.default.removeItem(at: dir)
             return nil
         }
+    }
+
+    /// `nil` when size cannot be read (treat as small → copy).
+    private static func fileByteCount(of url: URL) -> Int64? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize else { return nil }
+        return Int64(size)
     }
 
     /// Removes the unique temp folder that contains `tempFileURL` (from `makeDragTempCopy`).
