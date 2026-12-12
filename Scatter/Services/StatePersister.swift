@@ -182,10 +182,9 @@ final class StatePersister {
         return changed
     }
 
-    /// Apply compressed empty rows from stored `gridRow`/`gridColumn`, collapsing
-    /// consecutive empty rows to a single spacer. Never re-infer grid from absolute Y on
-    /// launch — compressed positions map to the wrong uniform row and erase intentional
-    /// single empty-row gaps across restarts.
+    /// Apply compressed empty-row pitch from stored `gridRow`/`gridColumn`. Never re-infer
+    /// grid from absolute Y on launch — compressed positions map to the wrong uniform row
+    /// and would erase intentional empty-row gaps across restarts.
     /// - Returns: updated state when anything changed; `nil` if unchanged.
     private static func refreshedPositionsOnLaunch(_ state: AppState) -> AppState? {
         var copy = state

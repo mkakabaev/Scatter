@@ -53,37 +53,9 @@ enum SnapToGrid {
 
     // MARK: - Apply grid → absolute positions (empty rows use settings factor)
 
-    /// Renumber `gridRow` so consecutive empty indices become a single empty row.
-    /// Leading empties pack away (first occupied → 0). At most one empty between occupied rows.
-    private static func collapseConsecutiveEmptyRows(items: inout [LauncherItem]) {
-        let occupied = Set(items.map(\.gridRow)).sorted()
-        guard !occupied.isEmpty else { return }
-
-        var mapping: [Int: Int] = [:]
-        var nextNew = 0
-        var prevOld: Int?
-        for old in occupied {
-            if let prev = prevOld, old - prev > 1 {
-                nextNew += 1 // keep one spacer
-            }
-            mapping[old] = nextNew
-            nextNew += 1
-            prevOld = old
-        }
-
-        guard mapping.contains(where: { $0.key != $0.value }) else { return }
-
-        for i in items.indices {
-            if let mapped = mapping[items[i].gridRow] {
-                items[i].gridRow = mapped
-            }
-        }
-    }
-
     /// Rewrite every item’s `position` from its `gridColumn`/`gridRow`.
-    /// Collapses consecutive empty rows to one, then empty indices use `emptyRowHeightFactor` pitch.
+    /// Empty indices use `emptyRowHeightFactor` pitch; consecutive empties are preserved.
     static func applyCompressedPositions(items: inout [LauncherItem], settings: AppState.Settings) {
-        collapseConsecutiveEmptyRows(items: &items)
         let occupiedRows = Set(items.map(\.gridRow))
         for i in items.indices {
             items[i].position = .init(
@@ -110,16 +82,13 @@ enum SnapToGrid {
         applyCompressedPositions(items: &items, settings: settings)
     }
 
-    /// Whether Insert Row would create a visible spacer before `row`.
-    /// False at the top occupied row (leading empties pack away) or when `row - 1` is already empty.
-    static func canInsertEmptyRow(before row: Int, items: [LauncherItem]) -> Bool {
-        let target = max(0, row)
-        guard target > 0 else { return false }
-        return items.contains { $0.gridRow == target - 1 }
+    /// Whether Insert Row can open a new empty index before `row`.
+    /// Consecutive (and leading) empty rows are allowed.
+    static func canInsertEmptyRow(before _: Int, items: [LauncherItem]) -> Bool {
+        !items.isEmpty
     }
 
     /// Open an empty grid row at `row` by shifting every item on/below that row down by one.
-    /// Compression still keeps at most one empty between occupied rows.
     static func insertEmptyRow(
         before row: Int,
         items: inout [LauncherItem],
