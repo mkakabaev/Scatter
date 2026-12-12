@@ -38,4 +38,20 @@ enum ItemIconStore {
             try? fm.removeItem(at: fileURL(for: id))
         }
     }
+
+    /// Delete `icons/<uuid>.png` files whose item id is not in `itemIDs` (skipped-decode / crash leftovers).
+    static func pruneOrphans(keeping itemIDs: Set<UUID>) {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for url in files {
+            guard url.pathExtension.lowercased() == "png" else { continue }
+            let stem = url.deletingPathExtension().lastPathComponent
+            guard let id = UUID(uuidString: stem), !itemIDs.contains(id) else { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
 }

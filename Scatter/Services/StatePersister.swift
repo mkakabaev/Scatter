@@ -63,7 +63,23 @@ final class StatePersister {
             _ = persistImmediately(state)
         }
 
+        Self.pruneOrphanSidecars(for: state)
         return state
+    }
+
+    /// Drop icon PNGs and managed pastes that no longer belong to any item (lossy decode leftovers).
+    private static func pruneOrphanSidecars(for state: AppState) {
+        let liveIDs = Set(state.collections.flatMap { $0.items.map(\.id) })
+        ItemIconStore.pruneOrphans(keeping: liveIDs)
+
+        var keptPastePaths = Set<String>()
+        for collection in state.collections {
+            for item in collection.items {
+                guard let url = ItemURLResolver.resolve(item), PastedImageStore.isManaged(url) else { continue }
+                keptPastePaths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path)
+            }
+        }
+        PastedImageStore.pruneOrphans(keepingPaths: keptPastePaths)
     }
 
     /// Debounce ~200ms. `stateProvider` is read at fire time so the write matches current memory

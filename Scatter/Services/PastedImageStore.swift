@@ -35,6 +35,21 @@ enum PastedImageStore {
         }
     }
 
+    /// Recycle `pasted-images/` files not referenced by any live item (bootstrap orphan cleanup).
+    static func pruneOrphans(keepingPaths: Set<String>) {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for url in files where url.isFileURL {
+            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+            guard !keepingPaths.contains(path) else { continue }
+            removeIfManaged(url)
+        }
+    }
+
     /// Move a `pasted-images/` file to the system Trash (not a permanent delete).
     static func removeIfManaged(_ url: URL) {
         guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return }
