@@ -159,7 +159,7 @@ final class StatePersister {
     }
 
     /// Items present in the JSON, whether or not this build can decode them.
-    private static func rawItemCount(in data: Data) -> Int? {
+    static func rawItemCount(in data: Data) -> Int? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let collections = root["collections"] as? [[String: Any]] else { return nil }
         return collections.reduce(0) { $0 + (($1["items"] as? [Any])?.count ?? 0) }
@@ -229,7 +229,7 @@ final class StatePersister {
     /// `.bak.2` (newest → oldest). `data == nil` means the bytes could not be read, so the file
     /// itself is moved into the newest slot.
     /// - Returns: the newest backup, or `nil` when it could not be written.
-    private static func rotateStateBackups(writing data: Data?, beside fileURL: URL) -> URL? {
+    static func rotateStateBackups(writing data: Data?, beside fileURL: URL) -> URL? {
         let dir = fileURL.deletingLastPathComponent()
         let bak = dir.appendingPathComponent("state.json.bak")
         let bak1 = dir.appendingPathComponent("state.json.bak.1")

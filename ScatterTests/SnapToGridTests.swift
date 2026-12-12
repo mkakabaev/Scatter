@@ -62,6 +62,80 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertLessThan(items[0].position.y, items[1].position.y)
     }
 
+    func testClampedEmptyRowHeightFactorBoundsAndRounding() {
+        XCTAssertEqual(SnapToGrid.clampedEmptyRowHeightFactor(0.04), 0.1)
+        XCTAssertEqual(SnapToGrid.clampedEmptyRowHeightFactor(1.7), 1.0)
+        XCTAssertEqual(SnapToGrid.clampedEmptyRowHeightFactor(0.55), 0.6)
+        XCTAssertEqual(SnapToGrid.clampedEmptyRowHeightFactor(0.5), 0.5)
+    }
+
+    func testPositionForGridUsesEmptyRowPitch() {
+        var prefs = settings
+        prefs.emptyRowHeightFactor = 0.5
+        let occupied: Set<Int> = [0, 2]
+        let row0 = SnapToGrid.positionForGrid(row: 0, column: 0, occupiedRows: occupied, settings: prefs)
+        let row1 = SnapToGrid.positionForGrid(row: 1, column: 0, occupiedRows: occupied, settings: prefs)
+        let row2 = SnapToGrid.positionForGrid(row: 2, column: 0, occupiedRows: occupied, settings: prefs)
+
+        let tileH = TileMetrics.tileHeight(
+            iconSize: prefs.iconSize,
+            labelSize: prefs.labelSize,
+            titleLineLimit: prefs.titleLineLimit
+        )
+        let fullH = tileH + prefs.gridSpacingVertical
+        let emptyH = fullH * 0.5
+
+        XCTAssertEqual(row0.y, SnapToGrid.origin.y)
+        XCTAssertEqual(row1.y, SnapToGrid.origin.y + fullH, accuracy: 0.001)
+        XCTAssertEqual(row2.y, SnapToGrid.origin.y + fullH + emptyH, accuracy: 0.001)
+    }
+
+    func testPlaceReplacingUnknownIDReturnsUnchanged() {
+        let a = item(column: 0, row: 0, name: "A")
+        let proposed = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 1,
+            occupiedRows: [0],
+            settings: settings
+        )
+        let placed = SnapToGrid.placeReplacing(
+            itemID: UUID(),
+            proposed: proposed,
+            items: [a],
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(placed, [a])
+    }
+
+    func testInsertAndDeleteEmptyRowShiftsGrid() {
+        var items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 0, row: 1, name: "B"),
+        ]
+        SnapToGrid.insertEmptyRow(before: 1, items: &items, settings: settings)
+        let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
+        XCTAssertEqual(byName["A"]?.gridRow, 0)
+        XCTAssertEqual(byName["B"]?.gridRow, 2)
+        XCTAssertTrue(SnapToGrid.canDeleteEmptyRow(1, items: items))
+
+        SnapToGrid.deleteEmptyRow(1, items: &items, settings: settings)
+        let after = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
+        XCTAssertEqual(after["A"]?.gridRow, 0)
+        XCTAssertEqual(after["B"]?.gridRow, 1)
+    }
+
+    func testNextFreePlacementSkipsOccupiedOrigin() {
+        let a = item(column: 0, row: 0, name: "A")
+        let placement = SnapToGrid.nextFreePlacement(
+            items: [a],
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(placement.cell.column, 1)
+        XCTAssertEqual(placement.cell.row, 0)
+    }
+
     private func item(column: Int, row: Int, name: String) -> LauncherItem {
         let point = SnapToGrid.positionForGrid(
             row: row,

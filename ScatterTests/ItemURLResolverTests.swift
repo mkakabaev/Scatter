@@ -1,0 +1,91 @@
+import XCTest
+@testable import Scatter_Dev
+
+final class ItemURLResolverTests: XCTestCase {
+    private var tempDir: URL!
+
+    override func setUpWithError() throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-url-resolver-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: tempDir)
+        tempDir = nil
+    }
+
+    func testHTTPURLStringResolvesWithoutBookmark() {
+        let item = LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/path",
+            displayName: "Example",
+            position: .init(.zero)
+        )
+        XCTAssertEqual(ItemURLResolver.resolve(item)?.absoluteString, "https://example.com/path")
+    }
+
+    func testBookmarkPreferredOverExistingURLString() throws {
+        let bookmarked = tempDir.appendingPathComponent("bookmarked.txt")
+        let other = tempDir.appendingPathComponent("other.txt")
+        try "bookmark".write(to: bookmarked, atomically: true, encoding: .utf8)
+        try "other".write(to: other, atomically: true, encoding: .utf8)
+        let bookmark = try XCTUnwrap(MinimalBookmark.data(for: bookmarked))
+
+        let item = LauncherItem(
+            kind: .file,
+            bookmarkData: bookmark,
+            urlString: other.path,
+            displayName: "Doc",
+            position: .init(.zero)
+        )
+        let resolved = try XCTUnwrap(ItemURLResolver.resolve(item))
+        XCTAssertEqual(
+            resolved.resolvingSymlinksInPath().standardizedFileURL.path,
+            bookmarked.resolvingSymlinksInPath().standardizedFileURL.path
+        )
+    }
+
+    func testMissingPathWithNoBookmarkReturnsNil() {
+        let missing = tempDir.appendingPathComponent("missing-\(UUID().uuidString).txt")
+        let item = LauncherItem(
+            kind: .file,
+            urlString: missing.path,
+            displayName: "gone",
+            position: .init(.zero)
+        )
+        XCTAssertNil(ItemURLResolver.resolve(item))
+    }
+
+    func testURLStringPathFallbackWhenNoBookmark() throws {
+        let file = tempDir.appendingPathComponent("plain.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        let item = LauncherItem(
+            kind: .file,
+            urlString: file.path,
+            displayName: "plain.txt",
+            position: .init(.zero)
+        )
+        XCTAssertEqual(ItemURLResolver.resolve(item)?.path, file.path)
+    }
+
+    func testIsCodeWorkspaceFromURLStringPath() {
+        let item = LauncherItem(
+            kind: .file,
+            urlString: "/tmp/Project.code-workspace",
+            displayName: "Project",
+            position: .init(.zero)
+        )
+        XCTAssertTrue(ItemURLResolver.isCodeWorkspace(item))
+    }
+
+    func testIsCodeWorkspaceFalseForOrdinaryFile() {
+        let item = LauncherItem(
+            kind: .file,
+            urlString: "/tmp/notes.txt",
+            displayName: "notes.txt",
+            position: .init(.zero)
+        )
+        XCTAssertFalse(ItemURLResolver.isCodeWorkspace(item))
+    }
+}

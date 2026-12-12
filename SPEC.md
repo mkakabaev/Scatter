@@ -205,7 +205,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 xcodegen generate
 xcodebuild -scheme Scatter -configuration Debug -derivedDataPath build build
 open "build/Build/Products/Debug/Scatter Dev.app"
-scripts/test.sh   # ScatterTests (SnapToGrid, PasteboardIngest, AppState decode / starter seed)
+scripts/test.sh   # ScatterTests (SnapToGrid, PasteboardIngest, AppState decode, ItemURLResolver, EditorOpenableDetector, StatePersister backup logic)
 ```
 
 Daily build (release identity `com.kakabaev.scatter`): `scripts/build.sh` → `build/stable/.../Install/Scatter.app`. Install to `~/bin` and relaunch: `scripts/install.sh` (runs build, then copy + restart).
