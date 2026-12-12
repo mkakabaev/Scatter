@@ -130,9 +130,11 @@ extension WindowBackgroundDragNSView {
         let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
         draggingItem.draggingFrame = frame
         let image = handling.dragImage(itemID)
+        // Custom key (not `.icon`): Finder’s `updateDraggingItemsForDrag` replaces
+        // the standard icon component with the file’s Finder glyph on Desktop hover.
         draggingItem.imageComponentsProvider = {
             guard let image else { return [] }
-            let component = NSDraggingImageComponent(key: .icon)
+            let component = NSDraggingImageComponent(key: Self.itemDragImageComponentKey)
             component.contents = image
             component.frame = CGRect(origin: .zero, size: frame.size)
             return [component]

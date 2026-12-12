@@ -49,6 +49,8 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     var pendingDragTempSafetyWorkItem: DispatchWorkItem?
     /// Last-resort orphan cleanup if the user never starts another drag.
     static let dragTempSafetyCleanupDelay: TimeInterval = 5 * 60
+    /// Non-standard key so Finder does not replace the tile snapshot with a file glyph.
+    static let itemDragImageComponentKey = NSDraggingItem.ImageComponentKey("scatter.itemDragPreview")
 
     override var isFlipped: Bool { true }
 
