@@ -81,7 +81,8 @@ extension CanvasView {
     }
 
     /// Expand the main window so every visible tile fits (clamped to the display).
-    private func expandWindowToFitContent() {
+    /// Also used after a canvas drop that shifted items past the edge (same as the chevron).
+    func expandWindowToFitContent() {
         guard let window = launcherWindow() else { return }
         let bounds = SnapToGrid.contentBounds(items: store.visibleItems, settings: store.state.settings)
         guard bounds != .null else { return }

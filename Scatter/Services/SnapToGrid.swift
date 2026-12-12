@@ -102,12 +102,19 @@ enum SnapToGrid {
         applyCompressedPositions(items: &items, settings: settings)
     }
 
+    /// Whether Insert Column would shift anything: at least one item on/right of `column` (any row).
+    static func canInsertEmptyColumn(before column: Int, items: [LauncherItem]) -> Bool {
+        let target = max(0, column)
+        return items.contains { $0.gridColumn >= target }
+    }
+
     /// Open an empty grid column at `column` by shifting every item on/right of that column right by one.
     static func insertEmptyColumn(
         before column: Int,
         items: inout [LauncherItem],
         settings: AppState.Settings
     ) {
+        guard canInsertEmptyColumn(before: column, items: items) else { return }
         let target = max(0, column)
         for i in items.indices where items[i].gridColumn >= target {
             items[i].gridColumn += 1
@@ -157,8 +164,8 @@ enum SnapToGrid {
         applyCompressedPositions(items: &items, settings: settings)
     }
 
-    /// Map a canvas click/point to the nearest grid cell (compressed empty-row strips).
-    /// Unlike drag targeting, `point` is the probe itself (not a tile top-left).
+    /// Map a canvas click/point to the pale cell under the pointer (Layout delete row/column).
+    /// Same edges as `dragGridLines` / `cell(for:)`; `point` is the probe itself (not a tile top-left).
     static func hitTestCell(
         at point: CGPoint,
         items: [LauncherItem],
@@ -167,24 +174,31 @@ enum SnapToGrid {
     ) -> Cell {
         let occupiedRows = Set(items.map(\.gridRow))
         let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+        let contentColumn = items.map(\.gridColumn).max() ?? 0
+        let contentRow = items.map(\.gridRow).max() ?? 0
+        // Span of placed items may exceed the on-canvas lattice (shift-past-edge).
+        let hitBounds = Cell(
+            column: max(bounds.column, contentColumn),
+            row: max(bounds.row, contentRow)
+        )
         let size = cellSize(settings: settings)
         guard size.width > 0 else { return Cell(column: 0, row: 0) }
-        let column = Int(round((point.x - origin.x) / size.width))
 
-        var bestRow = 0
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        var y = origin.y
-        for row in 0...max(0, bounds.row) {
+        let shiftX = CGFloat(settings.gridSpacingHorizontal) / 2
+        let shiftY = CGFloat(settings.gridSpacingVertical) / 2
+        let column = Int(floor((point.x - (origin.x - shiftX)) / size.width))
+
+        var bestRow = max(0, hitBounds.row)
+        var y = origin.y - shiftY
+        for row in 0...max(0, hitBounds.row) {
             let h = rowHeight(row: row, occupiedRows: occupiedRows, settings: settings)
-            let center = y + h / 2
-            let dist = abs(point.y - center)
-            if dist < bestDist {
-                bestDist = dist
+            if point.y < y + h {
                 bestRow = row
+                break
             }
             y += h
         }
-        return clamp(Cell(column: max(0, column), row: bestRow), to: bounds)
+        return clamp(Cell(column: max(0, column), row: bestRow), to: hitBounds)
     }
 
     /// Resolve an item’s grid cell from stored coordinates.
@@ -231,13 +245,17 @@ enum SnapToGrid {
         guard cellW > 0, rowH > 0 else { return .null }
 
         // Same shift as `dragGridLines`: tiles stay at the geometric top-left, and the
-        // pale cell is drawn around them.
-        let cell = CGRect(
+        // pale cell is drawn around them. Clip to the canvas so an overhanging rightmost
+        // column’s dashed target sits in the visible strip.
+        var cell = CGRect(
             x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2,
             y: top.y - CGFloat(settings.gridSpacingVertical) / 2,
             width: cellW,
             height: rowH
         )
+        if cell.maxX > canvasSize.width, canvasSize.width > cell.minX {
+            cell.size.width = canvasSize.width - cell.minX
+        }
         let iconSize = CGFloat(settings.iconSize)
         let labelSize = CGFloat(settings.labelSize)
         let maxSize = CGSize(
@@ -339,7 +357,7 @@ enum SnapToGrid {
         }
         resolveDuplicateAssignments(bounds: bounds, assignments: &assignments)
         if assignments.values.contains(target) {
-            insertOpeningOneCell(at: target, bounds: bounds, assignments: &assignments)
+            insertOpeningOneCell(at: target, assignments: &assignments)
         }
 
         // Do NOT mark landing row occupied for preview geometry — an empty half-height
@@ -378,9 +396,10 @@ enum SnapToGrid {
         }
     }
 
+    /// Text-insert on `target.row`: shift occupants at/after `target` right to the first gap.
+    /// No wrap — columns may run past the canvas (window fit expands afterward).
     private static func insertOpeningOneCell(
         at target: Cell,
-        bounds: Cell,
         assignments: inout [UUID: Cell]
     ) {
         let occupied = Set(
@@ -389,78 +408,20 @@ enum SnapToGrid {
                 .map(\.column)
         )
 
-        var gap: Int?
-        for col in target.column...bounds.column {
-            if !occupied.contains(col) {
-                gap = col
-                break
-            }
-        }
-
-        if let gap {
-            let toShift = assignments
-                .filter {
-                    $0.value.row == target.row
-                        && $0.value.column >= target.column
-                        && $0.value.column < gap
-                }
-                .sorted { $0.value.column < $1.value.column }
-            for entry in toShift.reversed() {
-                assignments[entry.key] = Cell(column: entry.value.column + 1, row: target.row)
-            }
-            return
+        var gap = target.column
+        while occupied.contains(gap) {
+            gap += 1
         }
 
         let toShift = assignments
-            .filter { $0.value.row == target.row && $0.value.column >= target.column }
+            .filter {
+                $0.value.row == target.row
+                    && $0.value.column >= target.column
+                    && $0.value.column < gap
+            }
             .sorted { $0.value.column < $1.value.column }
-
-        var overflow: [UUID] = []
         for entry in toShift.reversed() {
-            let newColumn = entry.value.column + 1
-            if newColumn > bounds.column {
-                overflow.insert(entry.key, at: 0)
-                assignments.removeValue(forKey: entry.key)
-            } else {
-                assignments[entry.key] = Cell(column: newColumn, row: target.row)
-            }
-        }
-
-        if !overflow.isEmpty {
-            wrapInsert(overflow, ontoRow: target.row + 1, bounds: bounds, assignments: &assignments)
-        }
-    }
-
-    private static func wrapInsert(
-        _ overflow: [UUID],
-        ontoRow row: Int,
-        bounds: Cell,
-        assignments: inout [UUID: Cell]
-    ) {
-        guard !overflow.isEmpty else { return }
-
-        let columnsPerRow = bounds.column + 1
-        var remaining = overflow
-
-        let fitCount = min(remaining.count, columnsPerRow)
-        let head = Array(remaining.prefix(fitCount))
-        remaining = Array(remaining.suffix(from: fitCount))
-
-        for column in 0..<head.count {
-            let cell = Cell(column: column, row: row)
-            if assignments.values.contains(cell) {
-                insertOpeningOneCell(at: cell, bounds: bounds, assignments: &assignments)
-            }
-        }
-
-        for (index, id) in head.enumerated() {
-            assignments[id] = Cell(column: index, row: row)
-        }
-
-        if !remaining.isEmpty {
-            // Allow one extra row past the canvas bounds so overflow can land; column width stays clamped.
-            let nextBounds = Cell(column: bounds.column, row: max(bounds.row, row + 1))
-            wrapInsert(remaining, ontoRow: row + 1, bounds: nextBounds, assignments: &assignments)
+            assignments[entry.key] = Cell(column: entry.value.column + 1, row: target.row)
         }
     }
 
@@ -512,8 +473,18 @@ enum SnapToGrid {
         // Slide the pale lattice by half that gutter. Cell sizes and item positions stay put.
         let shiftX = -CGFloat(settings.gridSpacingHorizontal) / 2
         let shiftY = -CGFloat(settings.gridSpacingVertical) / 2
+        var shiftedColumns = columnEdges.map { $0 + shiftX }
+        // Columns don't compress; pin the lattice’s right edge to the canvas so the
+        // last pale cell’s visible strip matches the window (may overhang logically).
+        if let last = shiftedColumns.last {
+            if last < limitX {
+                shiftedColumns.append(limitX)
+            } else if last > limitX {
+                shiftedColumns[shiftedColumns.count - 1] = limitX
+            }
+        }
         return DragGridLines(
-            columnEdges: columnEdges.map { $0 + shiftX },
+            columnEdges: shiftedColumns,
             rowEdges: rowEdges.map { $0 + shiftY }
         )
     }
@@ -541,9 +512,10 @@ enum SnapToGrid {
         }
         let usableWidth = max(size.width, canvasSize.width - origin.x)
         let usableHeight = max(emptyH, canvasSize.height - origin.y)
-        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
         let tileH = TileMetrics.tileHeight(iconSize: settings.iconSize, labelSize: settings.labelSize, titleLineLimit: settings.titleLineLimit)
-        let maxColumn = max(0, Int(floor((usableWidth - tileW) / size.width)))
+        // Any column whose left edge is still left of the canvas right — the tile may
+        // overhang (overflow chevron / fit). Keeps the rightmost pale strip droppable.
+        let maxColumn = max(0, Int(floor((usableWidth - 1) / size.width)))
         let maxRow = max(0, Int(floor((usableHeight - tileH) / emptyH)))
         return Cell(column: maxColumn, row: maxRow)
     }

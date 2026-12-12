@@ -110,12 +110,12 @@ struct CanvasView: View {
                 .allowsHitTesting(false)
                 .zIndex(2_000)
 
-                if showsDragGrid {
-                    dragGridOverlay
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                        .allowsHitTesting(false)
-                        .zIndex(400)
-                }
+                dragGridOverlay
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                    .opacity(showsDragGrid ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.15), value: showsDragGrid)
+                    .allowsHitTesting(false)
+                    .zIndex(400)
 
                 if let dropTargetFrame, dropTargetFrame != .null {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -391,6 +391,8 @@ struct CanvasView: View {
             store.finalizeItemPlacement(itemID, at: proposed, canvasSize: canvasSize)
         }
         publishDropTarget(nil)
+        // Insert may shift tiles past the canvas; grow like the overflow chevron.
+        expandWindowToFitContent()
         return true
     }
 

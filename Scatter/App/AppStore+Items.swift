@@ -278,19 +278,21 @@ extension AppStore {
 
     /// Insert an empty grid column before `itemID`, shifting that item and everything to its right.
     func insertEmptyColumn(beforeItem itemID: UUID) {
+        guard let item = findItem(itemID) else { return }
+        insertEmptyColumn(before: item.gridColumn)
+    }
+
+    /// Insert an empty grid column before `column` in the selected collection.
+    func insertEmptyColumn(before column: Int) {
+        guard let collectionID = selectedCollection?.id else { return }
         withAnimation(Self.layoutAnimation) {
             mutate {
-                for ci in $0.collections.indices {
-                    guard let item = $0.collections[ci].items.first(where: { $0.id == itemID }) else {
-                        continue
-                    }
-                    SnapToGrid.insertEmptyColumn(
-                        before: item.gridColumn,
-                        items: &$0.collections[ci].items,
-                        settings: $0.settings
-                    )
-                    return
-                }
+                guard let ci = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
+                SnapToGrid.insertEmptyColumn(
+                    before: column,
+                    items: &$0.collections[ci].items,
+                    settings: $0.settings
+                )
             }
         }
     }

@@ -33,6 +33,27 @@ extension CanvasView {
                     }
                 ),
                 .init(
+                    title: "Insert Column to the Left",
+                    isEnabled: { point in
+                        let cell = SnapToGrid.hitTestCell(
+                            at: point,
+                            items: items,
+                            settings: settings,
+                            canvasSize: size
+                        )
+                        return SnapToGrid.canInsertEmptyColumn(before: cell.column, items: items)
+                    },
+                    action: { point in
+                        let cell = SnapToGrid.hitTestCell(
+                            at: point,
+                            items: store.visibleItems,
+                            settings: store.state.settings,
+                            canvasSize: canvasSize
+                        )
+                        store.insertEmptyColumn(before: cell.column)
+                    }
+                ),
+                .init(
                     title: "Delete Column",
                     isEnabled: { point in
                         let cell = SnapToGrid.hitTestCell(
@@ -136,9 +157,13 @@ extension CanvasView {
                 isEnabled: { _ in SnapToGrid.canInsertEmptyRow(before: item.gridRow, items: visible) },
                 action: { _ in store.insertEmptyRow(beforeItem: item.id) }
             ),
-            .init(title: "Insert Column to the Left") { _ in
-                store.insertEmptyColumn(beforeItem: item.id)
-            },
+            .init(
+                title: "Insert Column to the Left",
+                isEnabled: { _ in
+                    SnapToGrid.canInsertEmptyColumn(before: item.gridColumn, items: visible)
+                },
+                action: { _ in store.insertEmptyColumn(beforeItem: item.id) }
+            ),
         ]))
         let selectedID = store.selectedCollection?.id
         items.append(.submenu(title: "Move to Collection", children: store.sortedCollections.map { collection in
