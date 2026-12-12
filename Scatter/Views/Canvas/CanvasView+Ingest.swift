@@ -19,15 +19,23 @@ extension CanvasView {
 
     func commitPendingDrop(openWithWorkspaceApp: Bool) {
         guard let pending = pendingDrop else { return }
-        if openWithWorkspaceApp, CodeWorkspaceAppLocator.application == nil {
-            pendingDrop = nil
-            store.reportIngestFailure(
-                "That application could not be found. Install it or choose Default."
-            )
-            return
+        // Resolve once before any insert — SPEC: missing handler mid-confirm → alert, no items added.
+        let workspaceApp: CodeWorkspaceAppLocator.App?
+        if openWithWorkspaceApp {
+            guard let app = CodeWorkspaceAppLocator.application else {
+                pendingDrop = nil
+                store.reportIngestFailure(
+                    "That application could not be found. Install it or choose Default."
+                )
+                return
+            }
+            workspaceApp = app
+        } else {
+            workspaceApp = nil
         }
         addInPasteboardOrder(
             pending.items,
+            openWithWorkspaceApp: workspaceApp,
             openWithWorkspaceAppIDs: openWithWorkspaceApp ? pending.openChoiceIDs : []
         )
         pendingDrop = nil
@@ -36,15 +44,18 @@ extension CanvasView {
     /// Add a batch so it reads on the grid in the order it was dropped or pasted.
     /// Items that share one drop point each take that cell and push the previous arrival right,
     /// so they go in last-to-first. Items that already have their own free cell are unaffected.
-    private func addInPasteboardOrder(_ items: [LauncherItem], openWithWorkspaceAppIDs: Set<UUID> = []) {
+    /// `openWithWorkspaceApp` is the handler resolved for the whole batch (nil = Default / unset).
+    private func addInPasteboardOrder(
+        _ items: [LauncherItem],
+        openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil,
+        openWithWorkspaceAppIDs: Set<UUID> = []
+    ) {
         for item in items.reversed() {
             if item.kind == .url {
                 store.addWebLink(item)
             } else {
-                store.addItemFromFinder(
-                    item,
-                    openWithWorkspaceApp: openWithWorkspaceAppIDs.contains(item.id)
-                )
+                let editor = openWithWorkspaceAppIDs.contains(item.id) ? openWithWorkspaceApp : nil
+                store.addItemFromFinder(item, openWithWorkspaceApp: editor)
             }
         }
     }

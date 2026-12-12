@@ -116,7 +116,7 @@ extension AppStore {
 
     /// Add a web link, then fill favicon / page title once the HTML fetch completes.
     func addWebLink(_ item: LauncherItem) {
-        addItemFromFinder(item, openWithWorkspaceApp: false)
+        addItemFromFinder(item)
         guard item.kind == .url, let pageURL = ItemURLResolver.resolve(item) else { return }
         webLinkEnricher.enrich(
             item: item,
@@ -153,10 +153,11 @@ extension AppStore {
         }
     }
 
-    func addItemFromFinder(_ item: LauncherItem, openWithWorkspaceApp: Bool) {
+    /// Adds a Finder-origin item. Pass `openWithWorkspaceApp` when Open With was chosen for this
+    /// tile — resolve the handler once for the whole batch (see `CanvasView.commitPendingDrop`).
+    func addItemFromFinder(_ item: LauncherItem, openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil) {
         var prepared = item
-        if openWithWorkspaceApp {
-            guard let editor = CodeWorkspaceAppLocator.application else { return }
+        if let editor = openWithWorkspaceApp {
             prepared.openWithBundleIdentifier = editor.bundleIdentifier
             prepared.openWithBookmarkData = MinimalBookmark.data(for: editor.url)
         }
