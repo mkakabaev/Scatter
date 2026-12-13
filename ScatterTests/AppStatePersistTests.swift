@@ -89,6 +89,34 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.backgroundColor, AppState.Settings.default.backgroundColor)
     }
 
+    func testMissingSidebarColorFallsBackToDefault() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "backgroundColor": "#F21E1E1E"
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.sidebarColor, AppState.Settings.default.sidebarColor)
+    }
+
+    func testInvalidSidebarColorFallsBackToDefault() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "sidebarColor": "not-a-color"
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.sidebarColor, AppState.Settings.default.sidebarColor)
+    }
+
     func testLossyCollectionDecodeDropsUndecodableShells() throws {
         let goodID = UUID()
         let itemID = UUID()

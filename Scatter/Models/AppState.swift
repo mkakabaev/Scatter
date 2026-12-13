@@ -77,6 +77,8 @@ struct AppState: Codable, Equatable {
 
     struct Settings: Equatable {
         var backgroundColor: ColorHex
+        /// Sidebar chrome fill (independent of window `backgroundColor`).
+        var sidebarColor: ColorHex
         var iconSize: Double
         var labelSize: Double
         /// Title lines reserved per tile; see `TileMetrics` for clamps.
@@ -96,6 +98,7 @@ struct AppState: Codable, Equatable {
 
         static let `default` = Settings(
             backgroundColor: ColorHex(rawValue: "#F21E1E1E")!,
+            sidebarColor: ColorHex(rawValue: "#59000000")!, // was Color.black.opacity(0.35)
             iconSize: 64,
             labelSize: 12,
             titleLineLimit: 2,
@@ -114,7 +117,7 @@ struct AppState: Codable, Equatable {
 
 extension AppState.Settings: Codable {
     enum CodingKeys: String, CodingKey {
-        case backgroundColor, iconSize, labelSize, titleLineLimit
+        case backgroundColor, sidebarColor, iconSize, labelSize, titleLineLimit
         case gridSpacingHorizontal, gridSpacingVertical, emptyRowHeightFactor
         case selectedCollectionID, sidebarWidth, windowWidth, windowHeight
         case timeZoneIdentifier, launchAtLogin
@@ -125,6 +128,8 @@ extension AppState.Settings: Codable {
         // Invalid hex must not fail the whole `AppState` (would seed Finder/Safari).
         backgroundColor = (try? c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor))
             ?? Self.default.backgroundColor
+        sidebarColor = (try? c.decodeIfPresent(ColorHex.self, forKey: .sidebarColor))
+            ?? Self.default.sidebarColor
         iconSize = TileMetrics.clampedIconSize(
             (try? c.decodeIfPresent(Double.self, forKey: .iconSize)) ?? Self.default.iconSize
         )
@@ -158,6 +163,7 @@ extension AppState.Settings: Codable {
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(backgroundColor, forKey: .backgroundColor)
+        try c.encode(sidebarColor, forKey: .sidebarColor)
         try c.encode(iconSize, forKey: .iconSize)
         try c.encode(labelSize, forKey: .labelSize)
         try c.encode(titleLineLimit, forKey: .titleLineLimit)

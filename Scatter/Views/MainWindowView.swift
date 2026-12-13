@@ -45,6 +45,8 @@ struct MainWindowView: View {
                     .frame(width: width)
 
                     SidebarSplitter(
+                        fillColor: store.state.settings.sidebarColor,
+                        canvasIsLight: store.state.settings.backgroundColor.isLightBackground,
                         width: width,
                         containerWidth: geo.size.width,
                         onChange: { sidebarWidthOverride = $0 },
@@ -67,7 +69,11 @@ struct MainWindowView: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(
+                        store.state.settings.backgroundColor.isLightBackground
+                            ? Color.black.opacity(0.85)
+                            : Color.white.opacity(0.85)
+                    )
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -526,9 +532,12 @@ struct MainWindowView: View {
     }
 }
 
-/// Hairline between the collection panel and the canvas. Hit target is wider than the line.
+/// Drag hit target between the collection panel and the canvas.
 /// Tracking uses AppKit so live width updates do not cancel the drag.
+/// Fill matches sidebar chrome (`sidebarColor`); 1pt hairline on the canvas edge follows canvas light/dark.
 private struct SidebarSplitter: NSViewRepresentable {
+    var fillColor: ColorHex
+    var canvasIsLight: Bool
     var width: CGFloat
     var containerWidth: CGFloat
     var onChange: (Double) -> Void
@@ -539,14 +548,19 @@ private struct SidebarSplitter: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SidebarSplitterView, context: Context) {
+        view.fillColor = fillColor.nsColor
+        view.canvasIsLight = canvasIsLight
         view.currentWidth = width
         view.containerWidth = containerWidth
         view.onChange = onChange
         view.onEnd = onEnd
+        view.needsDisplay = true
     }
 }
 
 private final class SidebarSplitterView: NSView {
+    var fillColor: NSColor = AppState.Settings.default.sidebarColor.nsColor
+    var canvasIsLight = false
     var currentWidth: CGFloat = WindowMetrics.defaultSidebarWidth
     var containerWidth: CGFloat = 900
     var onChange: ((Double) -> Void)?
@@ -559,9 +573,10 @@ private final class SidebarSplitterView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.black.withAlphaComponent(0.35).setFill()
+        fillColor.setFill()
         bounds.fill()
-        NSColor.white.withAlphaComponent(0.12).setFill()
+        let hairline = (canvasIsLight ? NSColor.black : NSColor.white).withAlphaComponent(0.12)
+        hairline.setFill()
         NSRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
     }
 

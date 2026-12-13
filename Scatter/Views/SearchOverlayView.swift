@@ -9,7 +9,7 @@ struct SearchOverlayView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(colorScheme == .dark ? 0.45 : 0.22)
+            Color.clear
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { store.clearSearch() }
@@ -118,7 +118,7 @@ private struct SearchResultRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            LauncherItemIconView(item: hit.item, size: iconSize, showsShadow: false)
+            LauncherItemIconView(item: hit.item, size: iconSize)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(iconPlate)

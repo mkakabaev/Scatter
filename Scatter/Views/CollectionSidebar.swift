@@ -55,23 +55,35 @@ struct CollectionSidebar: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.35))
+        .background(store.state.settings.sidebarColor.color)
         .contextMenu {
             Button("New Collection…") { onRequestNew() }
         }
     }
 
+    /// Sidebar fill over window background — what labels actually sit on.
+    private var effectiveSidebarIsLight: Bool {
+        store.state.settings.sidebarColor
+            .compositing(over: store.state.settings.backgroundColor)
+            .isLightBackground
+    }
+
+    private var rowPrimaryColor: Color {
+        effectiveSidebarIsLight ? .black : .white
+    }
+
     private func collectionRow(_ collection: AppState.Collection) -> some View {
         let isSelected = store.selectedCollection?.id == collection.id
         let isDropTarget = store.itemDragHoverCollectionID == collection.id
+        let primary = rowPrimaryColor
         return HStack {
             Text(collection.name)
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(primary.opacity(0.9))
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text("\(collection.items.count)")
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(primary.opacity(0.35))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -132,7 +144,7 @@ struct CollectionSidebar: View {
 
     private func rowBackground(isSelected: Bool, isDropTarget: Bool) -> Color {
         if isDropTarget { return Color.accentColor.opacity(0.28) }
-        if isSelected { return Color.white.opacity(0.12) }
+        if isSelected { return rowPrimaryColor.opacity(0.12) }
         return .clear
     }
 

@@ -139,7 +139,8 @@ struct CanvasView: View {
                         iconSize: iconSize,
                         labelSize: labelSize,
                         titleLineLimit: titleLineLimit,
-                        isSelected: itemIsSelected(item)
+                        isSelected: itemIsSelected(item),
+                        canvasBackground: store.state.settings.backgroundColor
                     )
                     .frame(width: tileWidth, height: tileHeight, alignment: .top)
                     .offset(x: origin.x, y: origin.y)
@@ -284,7 +285,8 @@ struct CanvasView: View {
                     item: item,
                     iconSize: iconSize,
                     labelSize: labelSize,
-                    titleLineLimit: titleLineLimit
+                    titleLineLimit: titleLineLimit,
+                    canvasBackground: store.state.settings.backgroundColor
                 )
             },
             makeDragWriter: { itemID in

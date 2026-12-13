@@ -26,6 +26,11 @@ struct ColorHex: Hashable, Codable, Equatable {
         nsColor.isLightBackground
     }
 
+    /// Source-over blend in sRGB (e.g. translucent sidebar chrome over the window fill).
+    func compositing(over base: ColorHex) -> ColorHex {
+        ColorHex(nsColor.compositing(over: base.nsColor)) ?? self
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let string = try container.decode(String.self)
@@ -91,5 +96,24 @@ private extension NSColor {
             + 0.7152 * linear(rgb.greenComponent)
             + 0.0722 * linear(rgb.blueComponent)
         return luminance > 0.185
+    }
+
+    /// Porter-Duff source-over; result RGB is unpremultiplied.
+    func compositing(over background: NSColor) -> NSColor {
+        guard let src = usingColorSpace(.sRGB),
+              let dst = background.usingColorSpace(.sRGB) else { return self }
+        let sa = src.alphaComponent
+        let da = dst.alphaComponent
+        let outA = sa + da * (1 - sa)
+        guard outA > 0 else { return NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0) }
+        func channel(_ s: CGFloat, _ d: CGFloat) -> CGFloat {
+            (s * sa + d * da * (1 - sa)) / outA
+        }
+        return NSColor(
+            srgbRed: channel(src.redComponent, dst.redComponent),
+            green: channel(src.greenComponent, dst.greenComponent),
+            blue: channel(src.blueComponent, dst.blueComponent),
+            alpha: outA
+        )
     }
 }

@@ -8,7 +8,8 @@ enum ItemDragImage {
         item: LauncherItem,
         iconSize: CGFloat,
         labelSize: CGFloat,
-        titleLineLimit: Int
+        titleLineLimit: Int,
+        canvasBackground: ColorHex
     ) -> NSImage? {
         let width = TileMetrics.tileWidth(iconSize: iconSize)
         let height = TileMetrics.tileHeight(
@@ -21,7 +22,8 @@ enum ItemDragImage {
             iconSize: iconSize,
             labelSize: labelSize,
             titleLineLimit: titleLineLimit,
-            isSelected: false
+            isSelected: false,
+            canvasBackground: canvasBackground
         )
         .frame(width: width, height: height, alignment: .top)
         let renderer = ImageRenderer(content: view)

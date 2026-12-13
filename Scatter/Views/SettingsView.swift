@@ -5,120 +5,154 @@ import KeyboardShortcuts
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
 
+    static let contentWidth: CGFloat = 480
+    /// Soft cap for the AppKit window; also clamped to the visible screen in `presentAuxiliaryWindow`.
+    static let maxContentHeight: CGFloat = 720
+
     var body: some View {
-        Form {
-            Section("General") {
-                Toggle(
-                    "Launch at login",
-                    isOn: Binding(
-                        get: { store.state.settings.launchAtLogin },
-                        set: { enabled in
-                            let previous = store.state.settings.launchAtLogin
-                            store.updateSettings { $0.launchAtLogin = enabled }
-                            if !LoginItemManager.setEnabled(enabled) {
-                                store.updateSettings { $0.launchAtLogin = previous }
+        ScrollView {
+            Form {
+                Section("General") {
+                    Toggle(
+                        "Launch at login",
+                        isOn: Binding(
+                            get: { store.state.settings.launchAtLogin },
+                            set: { enabled in
+                                let previous = store.state.settings.launchAtLogin
+                                store.updateSettings { $0.launchAtLogin = enabled }
+                                if !LoginItemManager.setEnabled(enabled) {
+                                    store.updateSettings { $0.launchAtLogin = previous }
+                                }
                             }
-                        }
+                        )
                     )
-                )
-                .onAppear {
-                    // Preference mirrors system status; never register/unregister here (toggle only).
-                    syncLaunchAtLoginFromSystem()
-                }
-                if LoginItemManager.requiresApproval {
-                    Text("Waiting for approval in System Settings → General → Login Items & Extensions.")
+                    .onAppear {
+                        // Preference mirrors system status; never register/unregister here (toggle only).
+                        syncLaunchAtLoginFromSystem()
+                    }
+                    if LoginItemManager.requiresApproval {
+                        Text("Waiting for approval in System Settings → General → Login Items & Extensions.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Picker(
+                        "Time zone",
+                        selection: Binding(
+                            get: { timeZoneSelection },
+                            set: { identifier in
+                                store.updateSettings {
+                                    $0.timeZoneIdentifier = identifier.isEmpty ? nil : identifier
+                                }
+                            }
+                        )
+                    ) {
+                        Text("System (\(TimeZone.current.identifier))").tag("")
+                        ForEach(Self.timeZoneIDs, id: \.self) { identifier in
+                            Text(timeZoneTitle(identifier)).tag(identifier)
+                        }
+                    }
+                    Text("System follows this Mac. A chosen zone is injected into the app environment (including XPC helpers) only for items with Time Zone checked in the context menu, when a new instance starts.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Picker(
-                    "Time zone",
-                    selection: Binding(
-                        get: { timeZoneSelection },
-                        set: { identifier in
-                            store.updateSettings {
-                                $0.timeZoneIdentifier = identifier.isEmpty ? nil : identifier
-                            }
-                        }
-                    )
-                ) {
-                    Text("System (\(TimeZone.current.identifier))").tag("")
-                    ForEach(Self.timeZoneIDs, id: \.self) { identifier in
-                        Text(timeZoneTitle(identifier)).tag(identifier)
-                    }
-                }
-                Text("System follows this Mac. A chosen zone is injected into the app environment (including XPC helpers) only for items with Time Zone checked in the context menu, when a new instance starts.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
 
-            Section("Hotkey") {
-                KeyboardShortcuts.Recorder("Toggle \(AppIdentity.displayName)", name: .toggleApp)
-            }
+                Section("Hotkey") {
+                    KeyboardShortcuts.Recorder("Toggle \(AppIdentity.displayName)", name: .toggleApp)
+                }
 
-            Section("Appearance") {
-                ColorPicker(
-                    "Background",
-                    selection: Binding(
-                        get: { store.state.settings.backgroundColor.color },
-                        set: { newColor in
-                            guard let color = ColorHex(NSColor(newColor)) else { return }
-                            store.updateSettings { $0.backgroundColor = color }
-                        }
-                    ),
-                    supportsOpacity: true
-                )
-                appearanceSlider(
-                    title: "Icon size",
-                    value: store.state.settings.iconSize,
-                    range: TileMetrics.minIconSize...TileMetrics.maxIconSize
-                ) { value in
-                    store.updateSettings { $0.iconSize = value.rounded() }
-                }
-                appearanceSlider(
-                    title: "Title size",
-                    value: store.state.settings.labelSize,
-                    range: TileMetrics.minLabelSize...TileMetrics.maxLabelSize
-                ) { value in
-                    store.updateSettings { $0.labelSize = value.rounded() }
-                }
-                appearanceSlider(
-                    title: "Title lines",
-                    value: Double(store.state.settings.titleLineLimit),
-                    range: Double(TileMetrics.minTitleLineLimit)...Double(TileMetrics.maxTitleLineLimit)
-                ) { value in
-                    store.updateSettings {
-                        $0.titleLineLimit = TileMetrics.clampedTitleLineLimit(Int(value.rounded()))
+                Section("Appearance") {
+                    appearanceColorPicker("Background", keyPath: \.backgroundColor)
+                    appearanceColorPicker("Sidebar", keyPath: \.sidebarColor)
+                    appearanceSlider(
+                        title: "Icon size",
+                        value: store.state.settings.iconSize,
+                        range: TileMetrics.minIconSize...TileMetrics.maxIconSize
+                    ) { value in
+                        store.updateSettings { $0.iconSize = value.rounded() }
                     }
-                }
-                appearanceSlider(
-                    title: "Column spacing",
-                    value: store.state.settings.gridSpacingHorizontal,
-                    range: 0...48
-                ) { value in
-                    store.updateSettings { $0.gridSpacingHorizontal = value.rounded() }
-                }
-                appearanceSlider(
-                    title: "Row spacing",
-                    value: store.state.settings.gridSpacingVertical,
-                    range: 0...48
-                ) { value in
-                    store.updateSettings { $0.gridSpacingVertical = value.rounded() }
-                }
-                appearanceSlider(
-                    title: "Empty row height",
-                    value: store.state.settings.emptyRowHeightFactor,
-                    range: SnapToGrid.minEmptyRowHeightFactor...SnapToGrid.maxEmptyRowHeightFactor,
-                    valueLabel: { String(format: "%.1f", $0) }
-                ) { value in
-                    store.updateSettings {
-                        $0.emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(value)
+                    appearanceSlider(
+                        title: "Title size",
+                        value: store.state.settings.labelSize,
+                        range: TileMetrics.minLabelSize...TileMetrics.maxLabelSize
+                    ) { value in
+                        store.updateSettings { $0.labelSize = value.rounded() }
+                    }
+                    appearanceSlider(
+                        title: "Title lines",
+                        value: Double(store.state.settings.titleLineLimit),
+                        range: Double(TileMetrics.minTitleLineLimit)...Double(TileMetrics.maxTitleLineLimit)
+                    ) { value in
+                        store.updateSettings {
+                            $0.titleLineLimit = TileMetrics.clampedTitleLineLimit(Int(value.rounded()))
+                        }
+                    }
+                    appearanceSlider(
+                        title: "Column spacing",
+                        value: store.state.settings.gridSpacingHorizontal,
+                        range: 0...48
+                    ) { value in
+                        store.updateSettings { $0.gridSpacingHorizontal = value.rounded() }
+                    }
+                    appearanceSlider(
+                        title: "Row spacing",
+                        value: store.state.settings.gridSpacingVertical,
+                        range: 0...48
+                    ) { value in
+                        store.updateSettings { $0.gridSpacingVertical = value.rounded() }
+                    }
+                    appearanceSlider(
+                        title: "Empty row height",
+                        value: store.state.settings.emptyRowHeightFactor,
+                        range: SnapToGrid.minEmptyRowHeightFactor...SnapToGrid.maxEmptyRowHeightFactor,
+                        valueLabel: { String(format: "%.1f", $0) }
+                    ) { value in
+                        store.updateSettings {
+                            $0.emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(value)
+                        }
                     }
                 }
             }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
-        .frame(width: 480, height: 620)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: Self.contentWidth)
         .padding()
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: Self.maxContentHeight)
+    }
+
+    private var defaultSettings: AppState.Settings { .default }
+
+    /// Same label column / vertical centering as `appearanceSlider` (Form `ColorPicker` rows are taller and top-align the caption).
+    private func appearanceColorPicker(
+        _ title: String,
+        keyPath: WritableKeyPath<AppState.Settings, ColorHex>
+    ) -> some View {
+        let current = store.state.settings[keyPath: keyPath]
+        let defaultColor = defaultSettings[keyPath: keyPath]
+        return HStack {
+            Text(title)
+                .frame(width: 140, alignment: .leading)
+            Spacer(minLength: 0)
+            ColorPicker(
+                title,
+                selection: Binding(
+                    get: { store.state.settings[keyPath: keyPath].color },
+                    set: { newColor in
+                        guard let color = ColorHex(NSColor(newColor)) else { return }
+                        store.updateSettings { $0[keyPath: keyPath] = color }
+                    }
+                ),
+                supportsOpacity: true
+            )
+            .labelsHidden()
+        }
+        .contextMenu {
+            Button("Reset to Default") {
+                store.updateSettings { $0[keyPath: keyPath] = defaultColor }
+            }
+            .disabled(current == defaultColor)
+        }
     }
 
     /// Fixed label column so every slider track shares the same width.

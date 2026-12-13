@@ -116,7 +116,8 @@ LauncherItem
   iconPNGData?                    // memory only; disk via icons/<id>.png (hydrated at launch)
 
 AppState.Settings
-  backgroundColor, iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
+  backgroundColor, sidebarColor   // window fill + sidebar chrome; ColorHex w/ opacity
+  iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
   emptyRowHeightFactor            // empty-row pitch vs full row; see SnapToGrid
   selectedCollectionID?, sidebarWidth, windowWidth/Height
   timeZoneIdentifier?             // IANA; nil = system
@@ -133,11 +134,11 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 
 ### Window / chrome
 
-- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow`); do not raise the main panel while either is visible. Stay `.accessory` always (`LSUIElement`) — no Dock icon, no App menu ownership. No `orderFrontStandardAboutPanel`.
+- Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow` → SwiftUI `fittingSize`); Settings is content-height with `SettingsView.maxContentHeight` / screen clamp (scrolls if taller). Do not raise the main panel while either is visible. Stay `.accessory` always (`LSUIElement`) — no Dock icon, no App menu ownership. No `orderFrontStandardAboutPanel`.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`); the same expand runs after a canvas drop that leaves tiles past the edge. Empty canvas drag moves the window; empty right-click → Add… / Layout: Insert Column to the Left · Delete Row · Delete Column (cell under pointer via `hitTestCell`). Item Layout: Insert Row Above · Insert Column to the Left. Insert column only when an item sits on/right of that column (`canInsertEmptyColumn`); delete only a fully empty row/column that would shift (`canDeleteEmptyRow` / `canDeleteEmptyColumn`).
-- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once. Deleting the **open** collection clears the same transients as a collection switch (`clearCollectionSwitchTransients`).
-- Appearance prefs in Settings (background with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Visual target: dark sidebar + icon tiles, not a settings dashboard.
+- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once. Deleting the **open** collection clears the same transients as a collection switch (`clearCollectionSwitchTransients`). Row label/selection contrast uses `sidebarColor.compositing(over: backgroundColor).isLightBackground`.
+- Appearance prefs in Settings (window + sidebar colors with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Color wells reset via context menu to `AppState.Settings.default`. Visual target: dark sidebar + icon tiles, not a settings dashboard. Tile title contrast: item swatch composited over canvas `backgroundColor` (nil swatch → canvas alone), then `isLightBackground`.
 
 Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
 

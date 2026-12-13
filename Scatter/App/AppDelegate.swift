@@ -343,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow = window
         }
         guard let window = settingsWindow else { return }
-        presentAuxiliaryWindow(window)
+        presentAuxiliaryWindow(window, maxContentHeight: SettingsView.maxContentHeight)
     }
 
     private func showAboutWindow() {
@@ -368,11 +368,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Settings / About: activating window above the launcher. Stay `.accessory` (no Dock icon).
-    private func presentAuxiliaryWindow(_ window: NSWindow) {
+    /// Sizes to SwiftUI `fittingSize`, capped by `maxContentHeight` and the visible screen.
+    private func presentAuxiliaryWindow(_ window: NSWindow, maxContentHeight: CGFloat? = nil) {
         window.layoutIfNeeded()
         if let content = window.contentViewController?.view {
-            let fitting = content.fittingSize
+            var fitting = content.fittingSize
             if fitting.width > 0, fitting.height > 0 {
+                var heightCap = maxContentHeight ?? .greatestFiniteMagnitude
+                if let screen = screenUnderMouse() {
+                    heightCap = min(heightCap, screen.visibleFrame.height - 40)
+                }
+                fitting.height = min(fitting.height, heightCap)
                 window.setContentSize(fitting)
             }
         }

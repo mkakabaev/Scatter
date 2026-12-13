@@ -6,6 +6,8 @@ struct LauncherItemView: View {
     let labelSize: CGFloat
     let titleLineLimit: Int
     let isSelected: Bool
+    /// Window / canvas fill under the tile (titles composite item swatch over this).
+    let canvasBackground: ColorHex
 
     private var titleHeight: CGFloat {
         TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
@@ -22,11 +24,6 @@ struct LauncherItemView: View {
             Text(item.displayName)
                 .font(.system(size: labelSize))
                 .foregroundStyle(titleOnLight ? Color.black.opacity(0.88) : Color.white.opacity(0.92))
-                .shadow(
-                    color: .black.opacity(titleOnLight ? 0.2 : 0.45),
-                    radius: titleOnLight ? 1 : 2,
-                    y: titleOnLight ? 0.5 : 1
-                )
                 .lineLimit(titleLineLimit)
                 .truncationMode(.tail)
                 .multilineTextAlignment(.center)
@@ -70,9 +67,12 @@ struct LauncherItemView: View {
         item.backgroundColor?.color
     }
 
-    /// Light tile fill uses a black title and a softer shadow. Missing or dark fill stays white with the stronger shadow.
+    /// Light effective fill (item swatch over canvas) → black title; else white (Finder folder-window contrast, no shadow).
     private var titleOnLight: Bool {
-        item.backgroundColor?.isLightBackground ?? false
+        if let swatch = item.backgroundColor {
+            return swatch.compositing(over: canvasBackground).isLightBackground
+        }
+        return canvasBackground.isLightBackground
     }
 
     private var tileFill: Color {
