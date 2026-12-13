@@ -220,6 +220,7 @@ extension AppStore {
         clearItemDragHover()
         exitItemSelection()
         backgroundPickerItemID = nil
+        ItemColorPanel.dismiss()
         openFailure = nil
         ingestFailureMessage = nil
         saveFailureMessage = nil
@@ -243,13 +244,11 @@ extension AppStore {
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.
     /// Search session active → close overlay only (never hide the window).
-    /// Colors panel is a separate key window (`isLauncherKeyWindow` is false) so it keeps Escape.
+    /// Colors first (it may stay key while the launcher still receives cancel via the well’s
+    /// responder chain); then the background palette; never hide under a still-open Colors window.
     func handleMainWindowCancel() {
         if isPresentingBlockingUI { return }
-        if backgroundPickerItemID != nil {
-            backgroundPickerItemID = nil
-            return
-        }
+        if dismissItemColorPanelAndPalette() { return }
         if isSelectingItems {
             exitItemSelection()
             return
@@ -260,6 +259,22 @@ extension AppStore {
         }
         if suppressHideFromCancel { return }
         hideMainWindow()
+    }
+
+    /// Closes the shared Colors window and the tile palette. Returns true if either was up.
+    /// Suppresses a follow-up `cancelOperation` on the same Escape so the launcher stays visible.
+    @discardableResult
+    func dismissItemColorPanelAndPalette() -> Bool {
+        let panelUp = NSColorPanel.shared.isVisible
+        let paletteUp = backgroundPickerItemID != nil
+        guard panelUp || paletteUp else { return false }
+        ItemColorPanel.dismiss()
+        backgroundPickerItemID = nil
+        suppressHideFromCancel = true
+        DispatchQueue.main.async { [weak self] in
+            self?.suppressHideFromCancel = false
+        }
+        return true
     }
 
     /// Keep / bring up the main window and show a launch-error alert.

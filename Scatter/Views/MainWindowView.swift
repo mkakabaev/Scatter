@@ -256,6 +256,14 @@ struct MainWindowView: View {
         }
 
         guard store.isMainWindowVisible else { return event }
+        // Colors can be key while the well still forwards cancel to the launcher.
+        // Swallow Escape here so we close the picker and never hide the window.
+        if event.type == .keyDown,
+           event.keyCode == KeyCode.escape.rawValue,
+           NSColorPanel.shared.isVisible {
+            store.handleMainWindowCancel()
+            return nil
+        }
         // Local monitors see app-wide keyDowns — only handle keys when the launcher is key
         // (Settings / other windows must keep typing, Escape, ⌘V, etc.).
         guard Self.isLauncherKeyWindow() else { return event }

@@ -15,16 +15,22 @@ struct ItemBackgroundPicker: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                 Spacer(minLength: 0)
-                ItemBackgroundColorWell(
-                    color: selectedColor?.nsColor ?? .clear,
-                    onChange: { color in
-                        guard let color = ColorHex(color) else { return }
-                        onChange(color)
-                    }
+                ColorPicker(
+                    "Choose color",
+                    selection: Binding(
+                        get: { selectedColor?.color ?? .clear },
+                        set: { newColor in
+                            guard let color = ColorHex(NSColor(newColor)) else { return }
+                            onChange(color)
+                        }
+                    ),
+                    supportsOpacity: true
                 )
-                .frame(width: 44, height: 24)
+                .labelsHidden()
                 .help("Choose color")
-                .accessibilityLabel("Choose color")
+                .simultaneousGesture(TapGesture().onEnded {
+                    ItemColorPanel.prepareActivation()
+                })
             }
 
             LazyVGrid(columns: columns, spacing: 8) {
@@ -87,53 +93,69 @@ struct ItemBackgroundPicker: View {
     }
 }
 
-/// Classic color well. `.minimal` / `.expanded` are the compact popover with “Show Colors”;
-/// `.default` opens the shared Colors window (eyedropper lives there).
-private struct ItemBackgroundColorWell: NSViewRepresentable {
-    var color: NSColor
-    var onChange: (NSColor) -> Void
-
-    func makeNSView(context: Context) -> NSColorWell {
-        let well = ActivatingColorWell(style: .default)
-        well.color = color
-        well.target = context.coordinator
-        well.action = #selector(Coordinator.colorChanged(_:))
-        context.coordinator.onChange = onChange
-        return well
+/// Lets SwiftUI `ColorPicker` (same well as Settings) open Colors from the nonactivating launcher:
+/// key a 1×1 activating host first, then `ColorPicker` owns the shared panel.
+@MainActor
+enum ItemColorPanel {
+    static var isPresenting: Bool {
+        NSColorPanel.shared.isVisible || host?.isVisible == true
     }
 
-    func updateNSView(_ well: NSColorWell, context: Context) {
-        context.coordinator.onChange = onChange
-        if ColorHex(well.color)?.rawValue != ColorHex(color)?.rawValue {
-            well.color = color
-        }
-    }
-
-    static func dismantleNSView(_ well: NSColorWell, coordinator: Coordinator) {
-        if well.isActive {
-            well.deactivate()
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    final class Coordinator: NSObject {
-        var onChange: ((NSColor) -> Void)?
-
-        @objc func colorChanged(_ sender: NSColorWell) {
-            onChange?(sender.color)
-        }
-    }
-}
-
-/// The launcher is a nonactivating panel; the Colors window needs the app active to take key.
-private final class ActivatingColorWell: NSColorWell {
-    override func activate(_ exclusive: Bool) {
-        NSApp.activate(ignoringOtherApps: true)
+    static func prepareActivation() {
         NSColorPanel.shared.showsAlpha = true
-        super.activate(exclusive)
-        NSColorPanel.shared.makeKeyAndOrderFront(nil)
+        NSColorPanel.shared.hidesOnDeactivate = false
+        let host = activatingHost()
+        if let launcher = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }) {
+            host.level = max(launcher.level + 1, host.level)
+            host.setFrameOrigin(launcher.frame.origin)
+        }
+        host.collectionBehavior.insert(.moveToActiveSpace)
+        host.makeKeyAndOrderFront(nil)
+        host.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        if let launcher = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }) {
+            host.order(.below, relativeTo: launcher.windowNumber)
+        }
+    }
+
+    static func dismiss() {
+        if NSColorPanel.shared.isVisible {
+            NSColorPanel.shared.close()
+        }
+        host?.orderOut(nil)
+    }
+
+    private static var host: NSWindow?
+    private static var closeObserver: NSObjectProtocol?
+
+    private static func activatingHost() -> NSWindow {
+        if let host { return host }
+        let window = HostWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.collectionBehavior = [.transient, .ignoresCycle, .moveToActiveSpace]
+        host = window
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: NSColorPanel.shared,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                Self.host?.orderOut(nil)
+            }
+        }
+        return window
+    }
+
+    private final class HostWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
     }
 }

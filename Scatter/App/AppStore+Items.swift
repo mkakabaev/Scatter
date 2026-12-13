@@ -78,7 +78,7 @@ extension AppStore {
             mutate {
                 guard let dest = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
                 let prefs = $0.settings
-                var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
+                let occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
                 let canvas = canvasSizeFromWindowSettings()
                 let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: prefs)
                 var placed = clone

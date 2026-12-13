@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !store.isLaunchingExternalApp else { return }
         guard !QuickLookPreview.shared.isSessionActive else { return }
         if isSettingsVisible || isAboutVisible { return }
+        if ItemColorPanel.isPresenting { return }
         guard store.isMainWindowVisible, let window = mainWindow, window.isVisible else { return }
         bringMainWindowToFront()
     }
@@ -146,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Key + topmost without `NSApp.activate`, so the previous app keeps the menu bar.
     /// `moveToActiveSpace` on the panel migrates it to the current desktop Space when ordered front.
     /// No-op while Quick Look, Settings, or About is up — never bury those under the panel.
+    /// Colors is not gated here: skipping `bringMainWindowToFront` while Colors is visible
+    /// bricks show after Escape hid the launcher and left the picker up.
     private func bringMainWindowToFront() {
         // Never order the launcher over an open Quick Look panel (activate race → flash).
         guard !QuickLookPreview.shared.isSessionActive else { return }

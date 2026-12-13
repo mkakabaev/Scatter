@@ -13,6 +13,10 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
+    DEVELOPMENT_TEAM: SCLWX5B849
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
 packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
@@ -32,7 +36,6 @@ targets:
         GENERATE_INFOPLIST_FILE: false
         CODE_SIGN_ENTITLEMENTS: Scatter/Resources/Scatter.entitlements
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: SCLWX5B849
         CODE_SIGN_IDENTITY: Apple Development
         PROVISIONING_PROFILE_SPECIFIER: ""
         ENABLE_HARDENED_RUNTIME: YES
@@ -40,7 +43,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
         MARKETING_VERSION: "1.0.3"
-        CURRENT_PROJECT_VERSION: "18"
+        CURRENT_PROJECT_VERSION: "23"
       configs:
         Install:
           PRODUCT_BUNDLE_IDENTIFIER: com.kakabaev.scatter
@@ -64,7 +67,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.kakabaev.scatter.tests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: SCLWX5B849
         CODE_SIGN_IDENTITY: Apple Development
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         # Debug PRODUCT_NAME is "Scatter Dev" (Install is "Scatter").
