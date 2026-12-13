@@ -69,7 +69,7 @@ private extension NSColor {
             b = Double(value & 0x0000FF) / 255
         }
         // Must match `hexString` / luminance, which convert via `.sRGB`.
-        // `calibratedRed:` is a different space and breaks eyedropper round-trips.
+        // `calibratedRed:` is a different space and breaks color-picker round-trips.
         self.init(srgbRed: r, green: g, blue: b, alpha: a)
     }
 

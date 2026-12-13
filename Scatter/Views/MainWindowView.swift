@@ -233,7 +233,6 @@ struct MainWindowView: View {
         guard store.isMainWindowVisible else { return false }
         guard Self.isLauncherKeyWindow() else { return false }
         guard event.window is LauncherWindow else { return false }
-        if store.isSamplingItemBackground { return false }
         if store.isPresentingBlockingUI { return false }
         if store.isSearching { return false }
         if Self.isEditingText() { return false }
@@ -260,11 +259,6 @@ struct MainWindowView: View {
         // Local monitors see app-wide keyDowns — only handle keys when the launcher is key
         // (Settings / other windows must keep typing, Escape, ⌘V, etc.).
         guard Self.isLauncherKeyWindow() else { return event }
-
-        // The system eyedropper must receive Escape (cancel) and the sample click.
-        if store.isSamplingItemBackground {
-            return event
-        }
 
         // Blocking alerts / Finder-drop Open With choice / item or collection Rename — do not paste, search, or Escape-hide under them.
         if store.isPresentingBlockingUI {

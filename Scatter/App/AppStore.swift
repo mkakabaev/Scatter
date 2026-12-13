@@ -25,8 +25,6 @@ final class AppStore: ObservableObject {
     @Published var pasteRequestID: Int = 0
     /// Item whose background palette is open. Transient; not persisted.
     @Published var backgroundPickerItemID: UUID?
-    /// True while `ItemBackgroundPicker`’s system eyedropper is on screen (key / tap gating).
-    @Published var isSamplingItemBackground = false
     
     struct OpenFailure: Equatable {
         var itemName: String

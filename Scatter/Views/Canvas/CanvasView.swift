@@ -155,9 +155,7 @@ struct CanvasView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            if !store.isSamplingItemBackground {
-                                store.backgroundPickerItemID = nil
-                            }
+                            store.backgroundPickerItemID = nil
                         }
                         .zIndex(1_500)
                 }
@@ -166,9 +164,10 @@ struct CanvasView: View {
                    let target = orderedItems.first(where: { $0.id == pickerID }) {
                     ItemBackgroundPicker(
                         selectedColor: target.backgroundColor,
-                        isSampling: $store.isSamplingItemBackground,
-                        onSelect: { color in
+                        onChange: { color in
                             store.setItemBackground(target.id, color: color)
+                        },
+                        onPickPreset: {
                             store.backgroundPickerItemID = nil
                         }
                     )

@@ -242,10 +242,9 @@ extension AppStore {
     }
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.
-    /// Eyedropper sampling is a no-op here so the system loupe can own Escape.
     /// Search session active → close overlay only (never hide the window).
+    /// Colors panel is a separate key window (`isLauncherKeyWindow` is false) so it keeps Escape.
     func handleMainWindowCancel() {
-        if isSamplingItemBackground { return }
         if isPresentingBlockingUI { return }
         if backgroundPickerItemID != nil {
             backgroundPickerItemID = nil

@@ -3,10 +3,8 @@ import SwiftUI
 
 struct ItemBackgroundPicker: View {
     let selectedColor: ColorHex?
-    @Binding var isSampling: Bool
-    var onSelect: (ColorHex?) -> Void
-
-    @State private var colorSampler: NSColorSampler?
+    var onChange: (ColorHex?) -> Void
+    var onPickPreset: () -> Void
 
     private let columns = Array(repeating: GridItem(.fixed(28), spacing: 8), count: 5)
 
@@ -17,7 +15,16 @@ struct ItemBackgroundPicker: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                 Spacer(minLength: 0)
-                screenSampleButton
+                ItemBackgroundColorWell(
+                    color: selectedColor?.nsColor ?? .clear,
+                    onChange: { color in
+                        guard let color = ColorHex(color) else { return }
+                        onChange(color)
+                    }
+                )
+                .frame(width: 44, height: 24)
+                .help("Choose color")
+                .accessibilityLabel("Choose color")
             }
 
             LazyVGrid(columns: columns, spacing: 8) {
@@ -38,68 +45,16 @@ struct ItemBackgroundPicker: View {
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
-        .onDisappear {
-            colorSampler = nil
-            isSampling = false
-        }
     }
 
     static let width: CGFloat = 196
     static let height: CGFloat = 128
 
-    private var customColor: Color? {
-        guard let selectedColor, LauncherItem.BackgroundSwatch(color: selectedColor) == nil else { return nil }
-        return selectedColor.color
-    }
-
-    private var screenSampleButton: some View {
-        Button(action: pickFromScreen) {
-            ZStack(alignment: .bottomTrailing) {
-                Image(systemName: "eyedropper")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-                    .overlay(
-                        Circle().stroke(Color.white.opacity(customColor == nil ? 0.35 : 0.95), lineWidth: customColor == nil ? 1 : 1.5)
-                    )
-                if let customColor {
-                    Circle()
-                        .fill(customColor)
-                        .frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(Color.black.opacity(0.45), lineWidth: 0.5))
-                        .offset(x: 2, y: 2)
-                }
-            }
-            .frame(width: 26, height: 26)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isSampling)
-        .help("Pick from screen")
-        .accessibilityLabel("Pick from screen")
-    }
-
-    /// System loupe. No Screen Recording permission. Escape cancels and leaves the palette open.
-    private func pickFromScreen() {
-        guard !isSampling else { return }
-        let sampler = NSColorSampler()
-        colorSampler = sampler
-        isSampling = true
-        sampler.show { color in
-            Task { @MainActor in
-                colorSampler = nil
-                isSampling = false
-                guard let color, let color = ColorHex(color) else { return }
-                onSelect(color)
-            }
-        }
-    }
-
     private func swatchButton(color: ColorHex?, name: String) -> some View {
         let on = isOn(color)
         return Button {
-            onSelect(color)
+            onChange(color)
+            onPickPreset()
         } label: {
             ZStack {
                 if let color {
@@ -129,5 +84,56 @@ struct ItemBackgroundPicker: View {
 
     private func isOn(_ color: ColorHex?) -> Bool {
         color == selectedColor
+    }
+}
+
+/// Classic color well. `.minimal` / `.expanded` are the compact popover with “Show Colors”;
+/// `.default` opens the shared Colors window (eyedropper lives there).
+private struct ItemBackgroundColorWell: NSViewRepresentable {
+    var color: NSColor
+    var onChange: (NSColor) -> Void
+
+    func makeNSView(context: Context) -> NSColorWell {
+        let well = ActivatingColorWell(style: .default)
+        well.color = color
+        well.target = context.coordinator
+        well.action = #selector(Coordinator.colorChanged(_:))
+        context.coordinator.onChange = onChange
+        return well
+    }
+
+    func updateNSView(_ well: NSColorWell, context: Context) {
+        context.coordinator.onChange = onChange
+        if ColorHex(well.color)?.rawValue != ColorHex(color)?.rawValue {
+            well.color = color
+        }
+    }
+
+    static func dismantleNSView(_ well: NSColorWell, coordinator: Coordinator) {
+        if well.isActive {
+            well.deactivate()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    final class Coordinator: NSObject {
+        var onChange: ((NSColor) -> Void)?
+
+        @objc func colorChanged(_ sender: NSColorWell) {
+            onChange?(sender.color)
+        }
+    }
+}
+
+/// The launcher is a nonactivating panel; the Colors window needs the app active to take key.
+private final class ActivatingColorWell: NSColorWell {
+    override func activate(_ exclusive: Bool) {
+        NSApp.activate(ignoringOtherApps: true)
+        NSColorPanel.shared.showsAlpha = true
+        super.activate(exclusive)
+        NSColorPanel.shared.makeKeyAndOrderFront(nil)
     }
 }
