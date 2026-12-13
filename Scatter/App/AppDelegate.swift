@@ -145,9 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Key + topmost without `NSApp.activate`, so the previous app keeps the menu bar.
     /// `moveToActiveSpace` on the panel migrates it to the current desktop Space when ordered front.
+    /// No-op while Quick Look, Settings, or About is up — never bury those under the panel.
     private func bringMainWindowToFront() {
         // Never order the launcher over an open Quick Look panel (activate race → flash).
         guard !QuickLookPreview.shared.isSessionActive else { return }
+        // Same contract as `raiseMainWindowIfVisible` — covers QL `onSessionEnd` and any other caller.
+        if isSettingsVisible || isAboutVisible { return }
         guard let window = mainWindow else { return }
         window.collectionBehavior.insert(.moveToActiveSpace)
         window.makeKeyAndOrderFront(nil)

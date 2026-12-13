@@ -23,12 +23,17 @@ extension AppStore {
     }
 
     /// Clone for Option-drag copy — managed paste files and icon sidecars are duplicated here (commit time).
-    private func makeItemClone(of original: LauncherItem) -> LauncherItem {
+    /// Returns `nil` when the item owns a `pasted-images/` file and that file could not be copied
+    /// (never share one managed path across two tiles — Remove/Trash would recycle both).
+    private func makeItemClone(of original: LauncherItem) -> LauncherItem? {
         var clone = original
         clone.id = UUID()
         // Managed paste files are owned by one item — copy so Remove on either side stays independent.
-        if let sourceURL = ItemURLResolver.resolve(original),
-           let copied = PastedImageStore.duplicateIfManaged(sourceURL) {
+        if let sourceURL = ItemURLResolver.resolve(original), PastedImageStore.isManaged(sourceURL) {
+            guard let copied = PastedImageStore.duplicateIfManaged(sourceURL) else {
+                // `duplicateIfManaged` already beeps + logs.
+                return nil
+            }
             clone.bookmarkData = MinimalBookmark.data(for: copied)
             clone.urlString = copied.absoluteString
         }
@@ -45,7 +50,7 @@ extension AppStore {
     /// Option-drag copy onto the same collection: insert a clone and place it at `point`.
     func copyItem(_ itemID: UUID, toPoint point: CGPoint, canvasSize: CGSize) {
         guard let original = findItem(itemID) else { return }
-        let clone = makeItemClone(of: original)
+        guard let clone = makeItemClone(of: original) else { return }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 for ci in $0.collections.indices {
@@ -68,7 +73,7 @@ extension AppStore {
     func copyItem(_ itemID: UUID, toCollection collectionID: UUID) {
         guard let original = findItem(itemID) else { return }
         guard state.collections.contains(where: { $0.id == collectionID }) else { return }
-        let clone = makeItemClone(of: original)
+        guard let clone = makeItemClone(of: original) else { return }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 guard let dest = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
