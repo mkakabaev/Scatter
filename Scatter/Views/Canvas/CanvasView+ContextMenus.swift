@@ -142,11 +142,16 @@ extension CanvasView {
         items.append(.init(title: "Background…") { _ in
             store.openBackgroundPicker(for: [item.id])
         })
-        items.append(.init(
-            title: timeZoneMenuTitle,
-            isOn: item.applyTimeZone,
-            action: { _ in store.setApplyTimeZone(for: item.id, enabled: !item.applyTimeZone) }
-        ))
+        var moreChildren: [WindowBackgroundDragView.MenuItem] = [
+            .init(
+                title: timeZoneMenuTitle,
+                isOn: item.applyTimeZone,
+                action: { _ in store.setApplyTimeZone(for: item.id, enabled: !item.applyTimeZone) }
+            ),
+        ]
+        if !moreChildren.isEmpty {
+            items.append(.submenu(title: "More", children: moreChildren))
+        }
         items.append(.separator())
         let visible = store.visibleItems
         items.append(.submenu(title: "Layout", children: [
