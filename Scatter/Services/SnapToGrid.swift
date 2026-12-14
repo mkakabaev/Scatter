@@ -58,13 +58,11 @@ enum SnapToGrid {
     static func applyCompressedPositions(items: inout [LauncherItem], settings: AppState.Settings) {
         let occupiedRows = Set(items.map(\.gridRow))
         for i in items.indices {
-            items[i].position = .init(
-                positionForGrid(
-                    row: items[i].gridRow,
-                    column: items[i].gridColumn,
-                    occupiedRows: occupiedRows,
-                    settings: settings
-                )
+            items[i].position = positionForGrid(
+                row: items[i].gridRow,
+                column: items[i].gridColumn,
+                occupiedRows: occupiedRows,
+                settings: settings
             )
         }
     }

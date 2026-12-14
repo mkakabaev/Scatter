@@ -38,7 +38,7 @@ final class OpenWithResolverTests: XCTestCase {
             kind: .file,
             urlString: "/tmp/notes.txt",
             displayName: "notes.txt",
-            position: .init(.zero),
+            position: .zero,
             openWithBundleIdentifier: "com.example.missing-open-with-\(UUID().uuidString)"
         )
         XCTAssertTrue(item.hasOpenWith)
@@ -55,7 +55,7 @@ final class OpenWithResolverTests: XCTestCase {
             kind: .file,
             urlString: "/tmp/notes.txt",
             displayName: "notes.txt",
-            position: .init(.zero),
+            position: .zero,
             openWithBookmarkData: bookmark
         )
         let resolved = try XCTUnwrap(OpenWithResolver.resolve(for: item))

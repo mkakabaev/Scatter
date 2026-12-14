@@ -42,65 +42,13 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         }
     }
 
-    /// Named tile-background swatches. 
-    enum BackgroundSwatch: String, CaseIterable, Identifiable {
-        case red, orange, gold, green, teal, blue, purple, pink, slate
-
-        var id: String { rawValue }
-
-        var name: String {
-            switch self {
-            case .red: return "Red"
-            case .orange: return "Orange"
-            case .gold: return "Gold"
-            case .green: return "Green"
-            case .teal: return "Teal"
-            case .blue: return "Blue"
-            case .purple: return "Purple"
-            case .pink: return "Pink"
-            case .slate: return "Slate"
-            }
-        }
-
-        /// Dark enough that the white item title stays readable on the tile.
-        var color: ColorHex {
-            switch self {
-            case .red: return ColorHex(rawValue: "#9E2B2B")!
-            case .orange: return ColorHex(rawValue: "#A85B12")!
-            case .gold: return ColorHex(rawValue: "#7A5E12")!
-            case .green: return ColorHex(rawValue: "#1E7A45")!
-            case .teal: return ColorHex(rawValue: "#0E6E74")!
-            case .blue: return ColorHex(rawValue: "#2458A6")!
-            case .purple: return ColorHex(rawValue: "#5C3D8A")!
-            case .pink: return ColorHex(rawValue: "#9A3D66")!
-            case .slate: return ColorHex(rawValue: "#4A5160")!
-            }
-        }
-
-        init?(color: ColorHex) {
-            guard let match = Self.allCases.first(where: { $0.color == color }) else { return nil }
-            self = match
-        }
-    }
-
-    struct CodablePoint: Codable, Equatable {
-        var x: Double
-        var y: Double
-
-        var cgPoint: CGPoint { CGPoint(x: x, y: y) }
-
-        init(_ point: CGPoint) {
-            x = point.x
-            y = point.y
-        }
-    }
-
     var id: UUID
     var kind: Kind
     var bookmarkData: Data?
     var urlString: String?
     var displayName: String
-    var position: CodablePoint
+    /// Derived top-left from `gridColumn`/`gridRow` + empty-row compression. Memory only.
+    var position: CGPoint
     /// Stable grid coordinates. Absolute `position` is derived from these + empty-row compression.
     var gridColumn: Int
     var gridRow: Int
@@ -119,7 +67,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         bookmarkData: Data? = nil,
         urlString: String? = nil,
         displayName: String,
-        position: CodablePoint,
+        position: CGPoint,
         gridColumn: Int = 0,
         gridRow: Int = 0,
         openWithBookmarkData: Data? = nil,
@@ -144,7 +92,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, bookmarkData, urlString, displayName, position
+        case id, kind, bookmarkData, urlString, displayName
         case gridColumn, gridRow
         case openWithBookmarkData, openWithBundleIdentifier
         case backgroundColor, applyTimeZone
@@ -157,7 +105,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         bookmarkData = try c.decodeIfPresent(Data.self, forKey: .bookmarkData)
         urlString = try c.decodeIfPresent(String.self, forKey: .urlString)
         displayName = try c.decode(String.self, forKey: .displayName)
-        position = try c.decode(CodablePoint.self, forKey: .position)
+        position = .zero
         gridColumn = try c.decodeIfPresent(Int.self, forKey: .gridColumn) ?? 0
         gridRow = try c.decodeIfPresent(Int.self, forKey: .gridRow) ?? 0
         openWithBookmarkData = try c.decodeIfPresent(Data.self, forKey: .openWithBookmarkData)
@@ -175,7 +123,6 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         try c.encodeIfPresent(bookmarkData, forKey: .bookmarkData)
         try c.encodeIfPresent(urlString, forKey: .urlString)
         try c.encode(displayName, forKey: .displayName)
-        try c.encode(position, forKey: .position)
         try c.encode(gridColumn, forKey: .gridColumn)
         try c.encode(gridRow, forKey: .gridRow)
         try c.encodeIfPresent(openWithBookmarkData, forKey: .openWithBookmarkData)

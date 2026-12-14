@@ -169,7 +169,7 @@ extension AppStore {
         // Place with collision-aware insert into current collection.
         let canvas = canvasSizeFromWindowSettings()
         guard let collection = selectedCollection else { return }
-        let proposed = prepared.position.cgPoint
+        let proposed = prepared.position
         // Provisional grid from the drop point so empty-row geometry matches the visual target
         // before `placeReplacing` commits (defaults of 0,0 skew half-height strips).
         let provisional = SnapToGrid.hitTestCell(

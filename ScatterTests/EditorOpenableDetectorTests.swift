@@ -6,18 +6,18 @@ final class EditorOpenableDetectorTests: XCTestCase {
         let item = LauncherItem(
             kind: .folder,
             displayName: "Src",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertTrue(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item))
     }
 
     func testAppAndURLNeverOffer() {
-        let app = LauncherItem(kind: .app, displayName: "Finder", position: .init(.zero))
+        let app = LauncherItem(kind: .app, displayName: "Finder", position: .zero)
         let url = LauncherItem(
             kind: .url,
             urlString: "https://example.com",
             displayName: "Example",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertFalse(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: app))
         XCTAssertFalse(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: url))
@@ -27,7 +27,7 @@ final class EditorOpenableDetectorTests: XCTestCase {
         let item = LauncherItem(
             kind: .file,
             displayName: "AppState.swift",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertTrue(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item))
     }
@@ -36,7 +36,7 @@ final class EditorOpenableDetectorTests: XCTestCase {
         let item = LauncherItem(
             kind: .file,
             displayName: "photo.png",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertFalse(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item))
     }
@@ -45,7 +45,7 @@ final class EditorOpenableDetectorTests: XCTestCase {
         let item = LauncherItem(
             kind: .file,
             displayName: "Dockerfile",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertTrue(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item))
     }
@@ -62,7 +62,7 @@ final class EditorOpenableDetectorTests: XCTestCase {
             kind: .file,
             urlString: file.path,
             displayName: "notes.md",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertTrue(EditorOpenableDetector.shouldOfferWorkspaceOpenWith(for: item))
     }

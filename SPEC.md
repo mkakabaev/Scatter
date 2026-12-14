@@ -109,8 +109,8 @@ AppState.Collection
 LauncherItem
   id, kind(app|file|folder|url)
   bookmarkData?, urlString?, displayName
-  position: CodablePoint          // derived top-left; collection-local
-  gridColumn, gridRow             // source of truth; position from applyCompressedPositions
+  gridColumn, gridRow             // source of truth; absolute CGPoint position is memory-only (applyCompressedPositions)
+
   openWithBookmarkData?, openWithBundleIdentifier?
   backgroundColor?                // ColorHex?; nil = clear
   applyTimeZone                   // default false; encoded only when true
@@ -139,7 +139,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`); the same expand runs after a canvas drop that leaves tiles past the edge. Empty canvas drag moves the window; empty right-click → Add… / Layout: Insert Column to the Left · Delete Row · Delete Column (cell under pointer via `hitTestCell`). Item Layout: Insert Row Above · Insert Column to the Left. Insert column only when an item sits on/right of that column (`canInsertEmptyColumn`); delete only a fully empty row/column that would shift (`canDeleteEmptyRow` / `canDeleteEmptyColumn`).
 - Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once. Deleting the **open** collection clears the same transients as a collection switch (`clearCollectionSwitchTransients`). Row label/selection contrast uses `sidebarColor.compositing(over: backgroundColor).isLightBackground`.
-- Appearance prefs in Settings (window + sidebar colors with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Color wells reset via context menu to `AppState.Settings.default`. Visual target: dark sidebar + icon tiles, not a settings dashboard. Tile title contrast: item swatch composited over canvas `backgroundColor` (nil swatch → canvas alone), then `isLightBackground`. Item **Background…**: preset swatches plus the same SwiftUI `ColorPicker` well as Settings (one shared `NSColorPanel`). Tile tap calls `ItemColorPanel.prepareActivation` (1×1 activating host only — do not move the Colors frame; Settings and the tile well share it).
+- Appearance prefs in Settings (window + sidebar colors with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Color wells reset via context menu to `AppState.Settings.default`. Visual target: dark sidebar + icon tiles, not a settings dashboard. Tile title contrast: item swatch composited over canvas `backgroundColor` (nil swatch → canvas alone), then `isLightBackground`. Item **Background…**: preset swatches plus the same SwiftUI `ColorPicker` well as Settings (one shared `NSColorPanel`). Palette chrome follows canvas `isLightBackground`. Tile tap calls `ItemColorPanel.prepareActivation` (1×1 activating host only — do not move the Colors frame; Settings and the tile well share it).
 
 Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
 

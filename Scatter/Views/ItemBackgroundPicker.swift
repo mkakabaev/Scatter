@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ItemBackgroundPicker: View {
     let selectedColor: ColorHex?
+    /// Matches canvas `backgroundColor.isLightBackground` (same as gear / drag grid).
+    var canvasIsLight: Bool
     var onChange: (ColorHex?) -> Void
     var onPickPreset: () -> Void
 
@@ -13,7 +15,7 @@ struct ItemBackgroundPicker: View {
             HStack(spacing: 8) {
                 Text("Background")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(labelColor)
                 Spacer(minLength: 0)
                 ColorPicker(
                     "Choose color",
@@ -35,7 +37,7 @@ struct ItemBackgroundPicker: View {
 
             LazyVGrid(columns: columns, spacing: 8) {
                 swatchButton(color: nil, name: "None")
-                ForEach(LauncherItem.BackgroundSwatch.allCases) { swatch in
+                ForEach(BackgroundSwatch.allCases) { swatch in
                     swatchButton(color: swatch.color, name: swatch.name)
                 }
             }
@@ -44,17 +46,78 @@ struct ItemBackgroundPicker: View {
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: NSColor(calibratedWhite: 0.22, alpha: 0.98)))
+                .fill(panelFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                .stroke(borderColor, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
+        .shadow(color: shadowColor, radius: 16, y: 6)
+    }
+
+    private var labelColor: Color {
+        canvasIsLight ? Color.black.opacity(0.85) : Color.white.opacity(0.9)
+    }
+
+    private var panelFill: Color {
+        canvasIsLight
+            ? Color(white: 0.94, opacity: 0.98)
+            : Color(white: 0.22, opacity: 0.98)
+    }
+
+    private var borderColor: Color {
+        canvasIsLight ? Color.black.opacity(0.12) : Color.white.opacity(0.14)
+    }
+
+    private var shadowColor: Color {
+        .black.opacity(canvasIsLight ? 0.22 : 0.4)
+    }
+
+    private var chromeStroke: Color {
+        canvasIsLight ? Color.black.opacity(0.55) : Color.white.opacity(0.75)
+    }
+
+    private var selectionStroke: Color {
+        canvasIsLight ? Color.black.opacity(0.85) : Color.white
     }
 
     static let width: CGFloat = 196
     static let height: CGFloat = 128
+
+    /// Named presets dark enough that the white item title stays readable on the tile.
+    private enum BackgroundSwatch: String, CaseIterable, Identifiable {
+        case red, orange, gold, green, teal, blue, purple, pink, slate
+
+        var id: String { rawValue }
+
+        var name: String {
+            switch self {
+            case .red: return "Red"
+            case .orange: return "Orange"
+            case .gold: return "Gold"
+            case .green: return "Green"
+            case .teal: return "Teal"
+            case .blue: return "Blue"
+            case .purple: return "Purple"
+            case .pink: return "Pink"
+            case .slate: return "Slate"
+            }
+        }
+
+        var color: ColorHex {
+            switch self {
+            case .red: return ColorHex(rawValue: "#9E2B2B")!
+            case .orange: return ColorHex(rawValue: "#A85B12")!
+            case .gold: return ColorHex(rawValue: "#7A5E12")!
+            case .green: return ColorHex(rawValue: "#1E7A45")!
+            case .teal: return ColorHex(rawValue: "#0E6E74")!
+            case .blue: return ColorHex(rawValue: "#2458A6")!
+            case .purple: return ColorHex(rawValue: "#5C3D8A")!
+            case .pink: return ColorHex(rawValue: "#9A3D66")!
+            case .slate: return ColorHex(rawValue: "#4A5160")!
+            }
+        }
+    }
 
     private func swatchButton(color: ColorHex?, name: String) -> some View {
         let on = isOn(color)
@@ -68,17 +131,18 @@ struct ItemBackgroundPicker: View {
                         .fill(color.color)
                 } else {
                     Circle()
-                        .stroke(Color.white.opacity(0.75), lineWidth: 1.5)
-                    Image(systemName: "circle.slash")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .stroke(chromeStroke, lineWidth: 1.5)
+                    Capsule()
+                        .fill(chromeStroke)
+                        .frame(width: 18, height: 1.5)
+                        .rotationEffect(.degrees(-45))
                 }
             }
             .frame(width: 22, height: 22)
             .padding(3)
             .overlay(
                 Circle()
-                    .stroke(on ? Color.white : Color.clear, lineWidth: 2)
+                    .stroke(on ? selectionStroke : Color.clear, lineWidth: 2)
             )
             .frame(width: 28, height: 28)
             .contentShape(Circle())

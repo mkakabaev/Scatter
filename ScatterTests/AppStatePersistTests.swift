@@ -18,7 +18,6 @@ final class AppStatePersistTests: XCTestCase {
                   "id": "\(goodID.uuidString)",
                   "kind": "file",
                   "displayName": "Good",
-                  "position": { "x": 0, "y": 0 },
                   "gridColumn": 0,
                   "gridRow": 0
                 },
@@ -26,7 +25,6 @@ final class AppStatePersistTests: XCTestCase {
                   "id": "\(badID.uuidString)",
                   "kind": "not-a-real-kind",
                   "displayName": "Bad",
-                  "position": { "x": 0, "y": 0 },
                   "gridColumn": 1,
                   "gridRow": 0
                 }
@@ -132,7 +130,6 @@ final class AppStatePersistTests: XCTestCase {
                   "id": "\(itemID.uuidString)",
                   "kind": "file",
                   "displayName": "Doc",
-                  "position": { "x": 0, "y": 0 },
                   "gridColumn": 0,
                   "gridRow": 0
                 }

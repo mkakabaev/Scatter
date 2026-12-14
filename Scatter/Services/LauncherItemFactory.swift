@@ -7,7 +7,7 @@ enum LauncherItemFactory {
                 kind: .url,
                 urlString: url.absoluteString,
                 displayName: WebDisplayName.of(title: title, url: url),
-                position: .init(position)
+                position: position
             )
         }
 
@@ -44,7 +44,7 @@ enum LauncherItemFactory {
             bookmarkData: bookmark,
             urlString: url.absoluteString,
             displayName: name,
-            position: .init(position)
+            position: position
         )
     }
 }

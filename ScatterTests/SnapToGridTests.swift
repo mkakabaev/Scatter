@@ -284,7 +284,7 @@ final class SnapToGridTests: XCTestCase {
         return LauncherItem(
             kind: .file,
             displayName: name,
-            position: .init(point),
+            position: point,
             gridColumn: column,
             gridRow: row
         )

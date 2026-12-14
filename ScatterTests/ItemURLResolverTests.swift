@@ -20,7 +20,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .url,
             urlString: "https://example.com/path",
             displayName: "Example",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertEqual(ItemURLResolver.resolve(item)?.absoluteString, "https://example.com/path")
     }
@@ -37,7 +37,7 @@ final class ItemURLResolverTests: XCTestCase {
             bookmarkData: bookmark,
             urlString: other.path,
             displayName: "Doc",
-            position: .init(.zero)
+            position: .zero
         )
         let resolved = try XCTUnwrap(ItemURLResolver.resolve(item))
         XCTAssertEqual(
@@ -59,7 +59,7 @@ final class ItemURLResolverTests: XCTestCase {
             bookmarkData: bookmark,
             urlString: fallback.path,
             displayName: "Doc",
-            position: .init(.zero)
+            position: .zero
         )
         let resolved = try XCTUnwrap(ItemURLResolver.resolve(item))
         XCTAssertEqual(
@@ -81,7 +81,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .file,
             bookmarkData: bookmark,
             displayName: "Doc",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertNil(ItemURLResolver.resolve(item))
     }
@@ -92,7 +92,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .file,
             urlString: missing.path,
             displayName: "gone",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertNil(ItemURLResolver.resolve(item))
     }
@@ -104,7 +104,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .file,
             urlString: file.path,
             displayName: "plain.txt",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertEqual(ItemURLResolver.resolve(item)?.path, file.path)
     }
@@ -114,7 +114,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .file,
             urlString: "/tmp/Project.code-workspace",
             displayName: "Project",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertTrue(ItemURLResolver.isCodeWorkspace(item))
     }
@@ -124,7 +124,7 @@ final class ItemURLResolverTests: XCTestCase {
             kind: .file,
             urlString: "/tmp/notes.txt",
             displayName: "notes.txt",
-            position: .init(.zero)
+            position: .zero
         )
         XCTAssertFalse(ItemURLResolver.isCodeWorkspace(item))
     }

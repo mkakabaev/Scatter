@@ -25,10 +25,8 @@ final class StatePersisterLogicTests: XCTestCase {
               "name": "A",
               "sortIndex": 0,
               "items": [
-                { "id": "\(UUID().uuidString)", "kind": "file", "displayName": "Good",
-                  "position": { "x": 0, "y": 0 } },
-                { "id": "\(UUID().uuidString)", "kind": "not-a-real-kind", "displayName": "Bad",
-                  "position": { "x": 0, "y": 0 } }
+                { "id": "\(UUID().uuidString)", "kind": "file", "displayName": "Good" },
+                { "id": "\(UUID().uuidString)", "kind": "not-a-real-kind", "displayName": "Bad" }
               ]
             }
           ],

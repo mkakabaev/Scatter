@@ -73,7 +73,7 @@ struct CanvasView: View {
                     },
                     onExternalDragChanged: { noteExternalDrag($0) },
                     itemFrames: orderedItems.map {
-                        let origin = $0.position.cgPoint
+                        let origin = $0.position
                         return .init(
                             id: $0.id,
                             frame: CGRect(
@@ -131,7 +131,7 @@ struct CanvasView: View {
                 }
 
                 ForEach(orderedItems) { item in
-                    let origin = item.position.cgPoint
+                    let origin = item.position
                     let hideSource = itemDragSession.draggingItemID == item.id
                         && itemDragSession.hidesSource
                     LauncherItemView(
@@ -164,6 +164,7 @@ struct CanvasView: View {
                    let target = orderedItems.first(where: { $0.id == pickerID }) {
                     ItemBackgroundPicker(
                         selectedColor: target.backgroundColor,
+                        canvasIsLight: store.state.settings.backgroundColor.isLightBackground,
                         onChange: { color in
                             store.setItemBackground(target.id, color: color)
                         },
@@ -535,7 +536,7 @@ struct CanvasView: View {
         let margin: CGFloat = 8
         let width = ItemBackgroundPicker.width
         let height = ItemBackgroundPicker.height
-        let origin = item.position.cgPoint
+        let origin = item.position
         var x = origin.x
         var y = origin.y + tileHeight + 6
         let maxX = max(margin, canvasSize.width - width - margin)

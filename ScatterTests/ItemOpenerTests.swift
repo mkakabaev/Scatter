@@ -25,7 +25,7 @@ final class ItemOpenerTests: XCTestCase {
         let item = LauncherItem(
             kind: .app,
             displayName: "App",
-            position: .init(.zero),
+            position: .zero,
             applyTimeZone: true
         )
         let configuration = ItemOpener.openConfiguration(item: item, settings: settings)
@@ -44,7 +44,7 @@ final class ItemOpenerTests: XCTestCase {
         let item = LauncherItem(
             kind: .app,
             displayName: "App",
-            position: .init(.zero),
+            position: .zero,
             applyTimeZone: false
         )
         let configuration = ItemOpener.openConfiguration(item: item, settings: settings)
@@ -58,7 +58,7 @@ final class ItemOpenerTests: XCTestCase {
         let item = LauncherItem(
             kind: .app,
             displayName: "App",
-            position: .init(.zero),
+            position: .zero,
             applyTimeZone: true
         )
         let configuration = ItemOpener.openConfiguration(item: item, settings: settings)
