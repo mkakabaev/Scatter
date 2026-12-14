@@ -148,12 +148,19 @@ extension AppStore {
 
     /// Async favicon/title path: only rename if the user has not already changed the label.
     private func setItemDisplayName(_ itemID: UUID, to name: String, onlyIfCurrentEquals expected: String) {
-        mutate {
-            for ci in $0.collections.indices {
-                guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else { continue }
-                guard $0.collections[ci].items[ii].displayName == expected else { return }
-                $0.collections[ci].items[ii].displayName = name
-                return
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                for ci in $0.collections.indices {
+                    guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else { continue }
+                    guard $0.collections[ci].items[ii].displayName == expected else { return }
+                    $0.collections[ci].items[ii].displayName = name
+                    // Title line count can change occupied row pitch.
+                    SnapToGrid.applyCompressedPositions(
+                        items: &$0.collections[ci].items,
+                        settings: $0.settings
+                    )
+                    return
+                }
             }
         }
     }
@@ -214,11 +221,18 @@ extension AppStore {
     func renameItem(_ itemID: UUID, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        mutate {
-            for ci in $0.collections.indices {
-                if let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) {
-                    $0.collections[ci].items[ii].displayName = trimmed
-                    return
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                for ci in $0.collections.indices {
+                    if let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) {
+                        $0.collections[ci].items[ii].displayName = trimmed
+                        // Title line count can change occupied row pitch.
+                        SnapToGrid.applyCompressedPositions(
+                            items: &$0.collections[ci].items,
+                            settings: $0.settings
+                        )
+                        return
+                    }
                 }
             }
         }

@@ -37,8 +37,15 @@ struct CanvasView: View {
     private var labelSize: CGFloat { store.state.settings.labelSize }
     private var titleLineLimit: Int { store.state.settings.titleLineLimit }
     var tileWidth: CGFloat { TileMetrics.tileWidth(iconSize: iconSize) }
+    /// Max-reserved tile height (all title lines) — drop centering / fallback only.
     var tileHeight: CGFloat {
         TileMetrics.tileHeight(iconSize: iconSize, labelSize: labelSize, titleLineLimit: titleLineLimit)
+    }
+
+    func paintedHeight(for item: LauncherItem) -> CGFloat {
+        item.paintedHeight > 0
+            ? item.paintedHeight
+            : SnapToGrid.paintedTileHeight(for: item, settings: store.state.settings)
     }
 
     /// Matches the canvas top padding (traffic-light clearance).
@@ -77,7 +84,7 @@ struct CanvasView: View {
                                 x: origin.x,
                                 y: origin.y,
                                 width: tileWidth,
-                                height: tileHeight
+                                height: paintedHeight(for: $0)
                             )
                         )
                     },
@@ -139,7 +146,7 @@ struct CanvasView: View {
                         isSelected: itemIsSelected(item),
                         canvasBackground: store.state.settings.backgroundColor
                     )
-                    .frame(width: tileWidth, height: tileHeight, alignment: .top)
+                    .frame(width: tileWidth, height: paintedHeight(for: item), alignment: .top)
                     .offset(x: origin.x, y: origin.y)
                     .opacity(hideSource ? 0 : 1)
                     .animation(hideSource ? nil : AppStore.layoutAnimation, value: item.position)
@@ -481,7 +488,7 @@ struct CanvasView: View {
         let origin = item.position
         // Center horizontally under the tile; clamp so shadow stays on-canvas.
         var x = origin.x + (tileWidth - width) / 2
-        var y = origin.y + tileHeight + 6
+        var y = origin.y + paintedHeight(for: item) + 6
         let maxX = max(margin, canvasSize.width - width - margin)
         let maxY = max(margin, canvasSize.height - height - margin)
         if y > maxY {

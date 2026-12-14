@@ -10,13 +10,19 @@ struct LauncherItemView: View {
     /// Window / canvas fill under the tile (titles composite item swatch over this).
     let canvasBackground: HexColor
 
-    private var titleHeight: CGFloat {
+    private var reservedTitleHeight: CGFloat {
         TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
     }
     private var titleWidth: CGFloat { iconSize + TileMetrics.titleSideInset * 2 }
 
     /// SwiftUI’s rendered title height. Seeded with an AppKit estimate so the first frame is already shrunk.
     @State private var measuredTitleHeight: CGFloat?
+
+    private var usedTitleHeight: CGFloat {
+        let textHeight = measuredTitleHeight ?? estimatedTitleHeight
+        guard textHeight > 0 else { return reservedTitleHeight }
+        return min(textHeight, reservedTitleHeight)
+    }
 
     var body: some View {
         VStack(spacing: TileMetrics.iconTitleSpacing) {
@@ -34,7 +40,8 @@ struct LauncherItemView: View {
                         Color.clear.preference(key: TitleBlockHeightKey.self, value: proxy.size.height)
                     }
                 )
-                .frame(width: titleWidth, height: titleHeight, alignment: .top)
+                // Hug used lines (capped at settings limit) so the tile fits painted / row pitch.
+                .frame(width: titleWidth, height: usedTitleHeight, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, TileMetrics.horizontalPadding)
@@ -59,9 +66,8 @@ struct LauncherItemView: View {
 
     /// Painted tile height. Tracks the measured title and stops at the reserved slot, so unused lines stay unpainted.
     private var huggedFillHeight: CGFloat? {
-        let textHeight = measuredTitleHeight ?? estimatedTitleHeight
-        guard textHeight > 0 else { return nil }
-        return iconSize + min(textHeight, titleHeight) + TileMetrics.verticalChrome
+        guard usedTitleHeight > 0 else { return nil }
+        return iconSize + usedTitleHeight + TileMetrics.verticalChrome
     }
 
     private var tileColor: Color? {

@@ -4,7 +4,7 @@ Yet another launch pad for macOS.
 
 I open a lot of folders-as-projects in Cursor and didn’t want to spend time making `.code-workspace` files for each one. Drop the folder once, open it in Cursor forever — that’s why this exists.
 
-It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, and Quit.
+It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, About, and Quit.
 
 Inspired by [Overflow 3](https://stuntsoftware.com/overflow/) from Stunt Software.
 
@@ -55,11 +55,11 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 
 ### Open With (and your editor)
 
-When a default app for `.code-workspace` files is installed (VS Code, Cursor, or another Code OSS fork), dropping a file or folder asks whether to open it with the system default or with that app. `.code-workspace` drops skip the prompt and use the system handler; their tiles show that app’s icon. You can still pick any other app later via **Open With…**. For URLs, **Open With** lists installed browsers (one-shot or **Always Open in**).
+When any Code OSS–style editor is installed (VS Code, Cursor, or another fork), dropping a file or folder offers **Default** (system / Finder handler) plus one choice per installed editor. `.code-workspace` drops skip the prompt; their tiles show the effective handler icon. Later, **Open With** on a file or folder lists the system default, those editors, and **Other…**. For URLs, **Open With** / **Always Open in** list installed browsers the same way.
 
 ### Time zone injection
 
-Some apps care about `TZ`. Scatter can launch them with a preferred time zone injected into the environment — opt-in per item, with the zone chosen in Settings.
+Some apps care about `TZ`. Scatter can launch them with a preferred time zone injected into the environment — pick the zone in Settings, then enable **More → Time Zone** on the item’s context menu.
 
 Useful when you want one app to behave as if it’s in another city without changing the system clock.
 

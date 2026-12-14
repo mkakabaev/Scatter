@@ -10,7 +10,7 @@ final class SnapToGridTests: XCTestCase {
         let proposed = SnapToGrid.positionForGrid(
             row: 0,
             column: 2,
-            occupiedRows: [0],
+            items: [a],
             settings: settings
         )
         let placed = SnapToGrid.placeReplacing(
@@ -31,7 +31,7 @@ final class SnapToGridTests: XCTestCase {
         let proposed = SnapToGrid.positionForGrid(
             row: 0,
             column: 1,
-            occupiedRows: [0],
+            items: [a, b],
             settings: settings
         )
         let placed = SnapToGrid.placeReplacing(
@@ -62,7 +62,7 @@ final class SnapToGridTests: XCTestCase {
         let landOn0 = SnapToGrid.positionForGrid(
             row: 0,
             column: 0,
-            occupiedRows: [0, 1],
+            items: items,
             settings: settings
         )
         let placed = SnapToGrid.placeReplacing(
@@ -105,22 +105,47 @@ final class SnapToGridTests: XCTestCase {
     func testPositionForGridUsesEmptyRowPitch() {
         var prefs = settings
         prefs.emptyRowHeightFactor = 0.5
-        let occupied: Set<Int> = [0, 2]
-        let row0 = SnapToGrid.positionForGrid(row: 0, column: 0, occupiedRows: occupied, settings: prefs)
-        let row1 = SnapToGrid.positionForGrid(row: 1, column: 0, occupiedRows: occupied, settings: prefs)
-        let row2 = SnapToGrid.positionForGrid(row: 2, column: 0, occupiedRows: occupied, settings: prefs)
+        var items = [
+            item(column: 0, row: 0, name: "A", settings: prefs),
+            item(column: 0, row: 2, name: "C", settings: prefs),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: prefs)
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: prefs)
+        let row0 = pitches.position(row: 0, column: 0)
+        let row1 = pitches.position(row: 1, column: 0)
+        let row2 = pitches.position(row: 2, column: 0)
 
-        let tileH = TileMetrics.tileHeight(
+        let occupiedH = items[0].paintedHeight + prefs.gridSpacingVertical
+        let reservedH = TileMetrics.tileHeight(
             iconSize: prefs.iconSize,
             labelSize: prefs.labelSize,
             titleLineLimit: prefs.titleLineLimit
-        )
-        let fullH = tileH + prefs.gridSpacingVertical
-        let emptyH = fullH * 0.5
+        ) + prefs.gridSpacingVertical
+        let emptyH = reservedH * 0.5
 
         XCTAssertEqual(row0.y, SnapToGrid.origin.y)
-        XCTAssertEqual(row1.y, SnapToGrid.origin.y + fullH, accuracy: 0.001)
-        XCTAssertEqual(row2.y, SnapToGrid.origin.y + fullH + emptyH, accuracy: 0.001)
+        XCTAssertEqual(row1.y, SnapToGrid.origin.y + occupiedH, accuracy: 0.001)
+        XCTAssertEqual(row2.y, SnapToGrid.origin.y + occupiedH + emptyH, accuracy: 0.001)
+    }
+
+    func testOccupiedRowPitchUsesMaxPaintedTitleInRow() {
+        var prefs = settings
+        prefs.titleLineLimit = 3
+        prefs.emptyRowHeightFactor = 0.5
+        let longName = String(repeating: "LongTitleWord ", count: 8)
+        var items = [
+            item(column: 0, row: 0, name: "A", settings: prefs),
+            item(column: 1, row: 0, name: longName, settings: prefs),
+            item(column: 0, row: 1, name: "B", settings: prefs),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: prefs)
+
+        XCTAssertGreaterThan(items[1].paintedHeight, items[0].paintedHeight)
+
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: prefs)
+        let tallH = items[1].paintedHeight
+        XCTAssertEqual(pitches.height(row: 0), tallH + prefs.gridSpacingVertical, accuracy: 0.001)
+        XCTAssertEqual(items[2].position.y, SnapToGrid.origin.y + tallH + prefs.gridSpacingVertical, accuracy: 0.001)
     }
 
     func testCanInsertEmptyColumnRequiresItemOnOrRight() {
@@ -181,8 +206,9 @@ final class SnapToGridTests: XCTestCase {
             x: stripLeft + 4 - iconOffsetX,
             y: SnapToGrid.origin.y - iconOffsetY
         )
+        let occupant = item(column: 0, row: 0, name: "A")
         XCTAssertEqual(
-            SnapToGrid.cell(for: proposed, occupiedRows: [0], settings: settings, bounds: bounds),
+            SnapToGrid.cell(for: proposed, items: [occupant], settings: settings, bounds: bounds),
             SnapToGrid.Cell(column: overhangColumn, row: 0)
         )
         let frame = SnapToGrid.dragGridFrame(items: [], settings: settings, canvasSize: size)
@@ -192,29 +218,28 @@ final class SnapToGridTests: XCTestCase {
     }
 
     func testCellForUsesIconCenterContainmentAcrossRowBoundary() {
-        // Occupied row 0 (full) + empty row 1 (half) so strip heights differ — nearest-tile-center
-        // targeting used to flip early; icon-center containment follows the pale edges.
-        let occupied: Set<Int> = [0, 2]
+        // Occupied row 0 (painted) + empty row 1 (factor) so strip heights differ.
+        var items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 0, row: 2, name: "C"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
         let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: settings)
-        let tileH = TileMetrics.tileHeight(
-            iconSize: settings.iconSize,
-            labelSize: settings.labelSize,
-            titleLineLimit: settings.titleLineLimit
-        )
-        let fullH = tileH + settings.gridSpacingVertical
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: settings)
+        let occupiedH = pitches.height(row: 0)
         let shiftY = CGFloat(settings.gridSpacingVertical) / 2
         let icon = CGFloat(settings.iconSize)
         let iconOffsetY = TileMetrics.verticalPadding + icon / 2
 
         // Pale boundary between row 0 and row 1.
-        let boundaryY = SnapToGrid.origin.y - shiftY + fullH
+        let boundaryY = SnapToGrid.origin.y - shiftY + occupiedH
 
         let stillIn0 = CGPoint(
             x: SnapToGrid.origin.x,
             y: boundaryY - 1 - iconOffsetY
         )
         XCTAssertEqual(
-            SnapToGrid.cell(for: stillIn0, occupiedRows: occupied, settings: settings, bounds: bounds),
+            SnapToGrid.cell(for: stillIn0, items: items, settings: settings, bounds: bounds),
             SnapToGrid.Cell(column: 0, row: 0)
         )
 
@@ -223,7 +248,7 @@ final class SnapToGridTests: XCTestCase {
             y: boundaryY + 1 - iconOffsetY
         )
         XCTAssertEqual(
-            SnapToGrid.cell(for: crossedInto1, occupiedRows: occupied, settings: settings, bounds: bounds),
+            SnapToGrid.cell(for: crossedInto1, items: items, settings: settings, bounds: bounds),
             SnapToGrid.Cell(column: 0, row: 1)
         )
     }
@@ -233,7 +258,7 @@ final class SnapToGridTests: XCTestCase {
         let proposed = SnapToGrid.positionForGrid(
             row: 0,
             column: 1,
-            occupiedRows: [0],
+            items: [a],
             settings: settings
         )
         let placed = SnapToGrid.placeReplacing(
@@ -274,19 +299,23 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(placement.cell.row, 0)
     }
 
-    private func item(column: Int, row: Int, name: String) -> LauncherItem {
-        let point = SnapToGrid.positionForGrid(
-            row: row,
-            column: column,
-            occupiedRows: [row],
-            settings: settings
-        )
-        return LauncherItem(
+    private func item(
+        column: Int,
+        row: Int,
+        name: String,
+        settings: AppState.Settings? = nil
+    ) -> LauncherItem {
+        let prefs = settings ?? self.settings
+        var draft = LauncherItem(
             kind: .file,
             displayName: name,
-            position: point,
+            position: .zero,
             gridColumn: column,
             gridRow: row
         )
+        // Position from a one-item lattice so early tests that don't applyCompressed still have coords.
+        draft.position = SnapToGrid.RowPitches.make(items: [draft], settings: prefs)
+            .position(row: row, column: column)
+        return draft
     }
 }

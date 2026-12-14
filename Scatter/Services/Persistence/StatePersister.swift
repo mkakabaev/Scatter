@@ -257,7 +257,6 @@ final class StatePersister {
 
     static func makeStarterState() -> AppState {
         var prefs = AppState.Settings.default
-        let occupiedRows: Set<Int> = [0]
         var items: [LauncherItem] = []
         // `isDirectory: true` so symlink/alias apps (Safari → cryptex) keep a directory URL.
         let starterURLs = [
@@ -265,17 +264,12 @@ final class StatePersister {
             URL(fileURLWithPath: "/Applications/Safari.app", isDirectory: true),
         ]
         for (column, url) in starterURLs.enumerated() {
-            let point = SnapToGrid.positionForGrid(
-                row: 0,
-                column: column,
-                occupiedRows: occupiedRows,
-                settings: prefs
-            )
-            guard var item = LauncherItemFactory.makeItem(from: url, at: point) else { continue }
+            guard var item = LauncherItemFactory.makeItem(from: url, at: .zero) else { continue }
             item.gridColumn = column
             item.gridRow = 0
             items.append(item)
         }
+        SnapToGrid.applyCompressedPositions(items: &items, settings: prefs)
         let apps = AppState.Collection(name: "Apps", sortIndex: 0, items: items)
         prefs.selectedCollectionID = apps.id
         return AppState(collections: [apps], settings: prefs)

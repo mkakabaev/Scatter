@@ -49,6 +49,9 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     var displayName: String
     /// Derived top-left from `gridColumn`/`gridRow` + empty-row compression. Memory only.
     var position: CGPoint
+    /// Painted tile height from `displayName` + settings (title lines used). Memory only —
+    /// refreshed in `SnapToGrid.applyCompressedPositions` (settings / rename / place).
+    var paintedHeight: CGFloat
     /// Stable grid coordinates. Absolute `position` is derived from these + empty-row compression.
     var gridColumn: Int
     var gridRow: Int
@@ -68,6 +71,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         urlString: String? = nil,
         displayName: String,
         position: CGPoint,
+        paintedHeight: CGFloat = 0,
         gridColumn: Int = 0,
         gridRow: Int = 0,
         openWithBookmarkData: Data? = nil,
@@ -82,6 +86,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         self.urlString = urlString
         self.displayName = displayName
         self.position = position
+        self.paintedHeight = paintedHeight
         self.gridColumn = gridColumn
         self.gridRow = gridRow
         self.openWithBookmarkData = openWithBookmarkData
@@ -106,6 +111,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         urlString = try c.decodeIfPresent(String.self, forKey: .urlString)
         displayName = try c.decode(String.self, forKey: .displayName)
         position = .zero
+        paintedHeight = 0
         gridColumn = try c.decodeIfPresent(Int.self, forKey: .gridColumn) ?? 0
         gridRow = try c.decodeIfPresent(Int.self, forKey: .gridRow) ?? 0
         openWithBookmarkData = try c.decodeIfPresent(Data.self, forKey: .openWithBookmarkData)
