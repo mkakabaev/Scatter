@@ -164,7 +164,7 @@ struct CanvasView: View {
                    let target = orderedItems.first(where: { $0.id == pickerID }) {
                     ItemBackgroundPicker(
                         selectedColor: target.backgroundColor,
-                        canvasIsLight: store.state.settings.backgroundColor.isLightBackground,
+                        canvasIsLight: store.state.settings.backgroundColor.nsColor.isLightBackground,
                         onChange: { color in
                             store.setItemBackground(target.id, color: color)
                         },
@@ -496,7 +496,7 @@ struct CanvasView: View {
 
     /// Pale lattice of snap cells, shown with the dashed drop target and during Finder/browser drags.
     private var dragGridOverlay: some View {
-        let lineColor = store.state.settings.backgroundColor.isLightBackground
+        let lineColor = store.state.settings.backgroundColor.nsColor.isLightBackground
             ? Color.black.opacity(0.16)
             : Color.white.opacity(0.16)
         let items = store.selectedCollection?.items ?? []

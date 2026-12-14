@@ -115,23 +115,19 @@ private struct SearchResultRow: View {
     let isSelected: Bool
 
     private let iconSize: CGFloat = 48
+    private let cornerRadius: CGFloat = 10
 
     var body: some View {
         HStack(spacing: 12) {
             LauncherItemIconView(item: hit.item, size: iconSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(iconPlate)
-                        .padding(-4)
-                )
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.item.displayName)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(titleColor)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(subtitleColor)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -140,8 +136,12 @@ private struct SearchResultRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selectionFill)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(rowFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Color.clear, lineWidth: 2)
         )
         .contentShape(Rectangle())
     }
@@ -154,14 +154,35 @@ private struct SearchResultRow: View {
         return "\(hit.collectionName) • \(url)"
     }
 
-    private var selectionFill: Color {
-        guard isSelected else { return .clear }
-        return Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.08)
+    /// Same fill rules as canvas tiles: item swatch, else pale wash when selected.
+    private var rowFill: Color {
+        if let swatch = hit.item.backgroundColor {
+            return swatch.color
+        }
+        return isSelected ? Color.white.opacity(0.14) : .clear
     }
 
-    private var iconPlate: Color {
-        hit.item.backgroundColor?.color ?? .clear
+    private var titleColor: Color {
+        guard hit.item.backgroundColor != nil else { return .primary }
+        return paintedSurface.primaryContentColor
     }
+
+    private var subtitleColor: Color {
+        guard hit.item.backgroundColor != nil else { return .secondary }
+        return paintedSurface.secondaryContentColor
+    }
+
+    private var paintedSurface: NSColor {
+        NSColor.paintedSurface(swatch: hit.item.backgroundColor?.nsColor, over: materialApprox)
+    }
+
+    /// Approximate `.regularMaterial` plate so translucent swatches composite sensibly.
+    private var materialApprox: NSColor {
+        colorScheme == .dark ? Self.materialDark : Self.materialLight
+    }
+
+    private static let materialDark = NSColor(srgbRed: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1)
+    private static let materialLight = NSColor(srgbRed: 242 / 255, green: 242 / 255, blue: 247 / 255, alpha: 1)
 }
 
 /// Plain AppKit field: caret at end, never selects the whole query on focus.

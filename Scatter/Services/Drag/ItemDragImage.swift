@@ -9,7 +9,7 @@ enum ItemDragImage {
         iconSize: CGFloat,
         labelSize: CGFloat,
         titleLineLimit: Int,
-        canvasBackground: ColorHex
+        canvasBackground: HexColor
     ) -> NSImage? {
         let width = TileMetrics.tileWidth(iconSize: iconSize)
         let height = TileMetrics.tileHeight(

@@ -126,7 +126,7 @@ struct SettingsView: View {
     /// Same label column / vertical centering as `appearanceSlider` (Form `ColorPicker` rows are taller and top-align the caption).
     private func appearanceColorPicker(
         _ title: String,
-        keyPath: WritableKeyPath<AppState.Settings, ColorHex>
+        keyPath: WritableKeyPath<AppState.Settings, HexColor>
     ) -> some View {
         let current = store.state.settings[keyPath: keyPath]
         let defaultColor = defaultSettings[keyPath: keyPath]
@@ -139,7 +139,7 @@ struct SettingsView: View {
                 selection: Binding(
                     get: { store.state.settings[keyPath: keyPath].color },
                     set: { newColor in
-                        guard let color = ColorHex(NSColor(newColor)) else { return }
+                        guard let color = HexColor(NSColor(newColor)) else { return }
                         store.updateSettings { $0[keyPath: keyPath] = color }
                     }
                 ),

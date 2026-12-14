@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 struct ItemBackgroundPicker: View {
-    let selectedColor: ColorHex?
-    /// Matches canvas `backgroundColor.isLightBackground` (same as gear / drag grid).
+    let selectedColor: HexColor?
+    /// Matches canvas `backgroundColor.nsColor.isLightBackground` (same as gear / drag grid).
     var canvasIsLight: Bool
-    var onChange: (ColorHex?) -> Void
+    var onChange: (HexColor?) -> Void
     var onPickPreset: () -> Void
 
     private let columns = Array(repeating: GridItem(.fixed(28), spacing: 8), count: 5)
@@ -22,7 +22,7 @@ struct ItemBackgroundPicker: View {
                     selection: Binding(
                         get: { selectedColor?.color ?? .clear },
                         set: { newColor in
-                            guard let color = ColorHex(NSColor(newColor)) else { return }
+                            guard let color = HexColor(NSColor(newColor)) else { return }
                             onChange(color)
                         }
                     ),
@@ -104,22 +104,22 @@ struct ItemBackgroundPicker: View {
             }
         }
 
-        var color: ColorHex {
+        var color: HexColor {
             switch self {
-            case .red: return ColorHex(rawValue: "#9E2B2B")!
-            case .orange: return ColorHex(rawValue: "#A85B12")!
-            case .gold: return ColorHex(rawValue: "#7A5E12")!
-            case .green: return ColorHex(rawValue: "#1E7A45")!
-            case .teal: return ColorHex(rawValue: "#0E6E74")!
-            case .blue: return ColorHex(rawValue: "#2458A6")!
-            case .purple: return ColorHex(rawValue: "#5C3D8A")!
-            case .pink: return ColorHex(rawValue: "#9A3D66")!
-            case .slate: return ColorHex(rawValue: "#4A5160")!
+            case .red: return HexColor(rawValue: "#9E2B2B")!
+            case .orange: return HexColor(rawValue: "#A85B12")!
+            case .gold: return HexColor(rawValue: "#7A5E12")!
+            case .green: return HexColor(rawValue: "#1E7A45")!
+            case .teal: return HexColor(rawValue: "#0E6E74")!
+            case .blue: return HexColor(rawValue: "#2458A6")!
+            case .purple: return HexColor(rawValue: "#5C3D8A")!
+            case .pink: return HexColor(rawValue: "#9A3D66")!
+            case .slate: return HexColor(rawValue: "#4A5160")!
             }
         }
     }
 
-    private func swatchButton(color: ColorHex?, name: String) -> some View {
+    private func swatchButton(color: HexColor?, name: String) -> some View {
         let on = isOn(color)
         return Button {
             onChange(color)
@@ -152,7 +152,7 @@ struct ItemBackgroundPicker: View {
         .accessibilityLabel(name)
     }
 
-    private func isOn(_ color: ColorHex?) -> Bool {
+    private func isOn(_ color: HexColor?) -> Bool {
         color == selectedColor
     }
 }

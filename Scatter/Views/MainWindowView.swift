@@ -46,7 +46,7 @@ struct MainWindowView: View {
 
                     SidebarSplitter(
                         fillColor: store.state.settings.sidebarColor,
-                        canvasIsLight: store.state.settings.backgroundColor.isLightBackground,
+                        canvasIsLight: store.state.settings.backgroundColor.nsColor.isLightBackground,
                         width: width,
                         containerWidth: geo.size.width,
                         onChange: { sidebarWidthOverride = $0 },
@@ -70,7 +70,7 @@ struct MainWindowView: View {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(
-                        store.state.settings.backgroundColor.isLightBackground
+                        store.state.settings.backgroundColor.nsColor.isLightBackground
                             ? Color.black.opacity(0.85)
                             : Color.white.opacity(0.85)
                     )
@@ -538,7 +538,7 @@ struct MainWindowView: View {
 /// Tracking uses AppKit so live width updates do not cancel the drag.
 /// Fill matches sidebar chrome (`sidebarColor`); 1pt hairline on the canvas edge follows canvas light/dark.
 private struct SidebarSplitter: NSViewRepresentable {
-    var fillColor: ColorHex
+    var fillColor: HexColor
     var canvasIsLight: Bool
     var width: CGFloat
     var containerWidth: CGFloat

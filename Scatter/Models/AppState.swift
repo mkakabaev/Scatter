@@ -76,9 +76,9 @@ struct AppState: Codable, Equatable {
     }
 
     struct Settings: Equatable {
-        var backgroundColor: ColorHex
+        var backgroundColor: HexColor
         /// Sidebar chrome fill (independent of window `backgroundColor`).
-        var sidebarColor: ColorHex
+        var sidebarColor: HexColor
         var iconSize: Double
         var labelSize: Double
         /// Title lines reserved per tile; see `TileMetrics` for clamps.
@@ -97,8 +97,8 @@ struct AppState: Codable, Equatable {
         var launchAtLogin: Bool
 
         static let `default` = Settings(
-            backgroundColor: ColorHex(rawValue: "#F21E1E1E")!,
-            sidebarColor: ColorHex(rawValue: "#59000000")!, // was Color.black.opacity(0.35)
+            backgroundColor: HexColor(rawValue: "#F21E1E1E")!,
+            sidebarColor: HexColor(rawValue: "#59000000")!, // was Color.black.opacity(0.35)
             iconSize: 64,
             labelSize: 12,
             titleLineLimit: 2,
@@ -126,9 +126,9 @@ extension AppState.Settings: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // Invalid hex must not fail the whole `AppState` (would seed Finder/Safari).
-        backgroundColor = (try? c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor))
+        backgroundColor = (try? c.decodeIfPresent(HexColor.self, forKey: .backgroundColor))
             ?? Self.default.backgroundColor
-        sidebarColor = (try? c.decodeIfPresent(ColorHex.self, forKey: .sidebarColor))
+        sidebarColor = (try? c.decodeIfPresent(HexColor.self, forKey: .sidebarColor))
             ?? Self.default.sidebarColor
         iconSize = TileMetrics.clampedIconSize(
             (try? c.decodeIfPresent(Double.self, forKey: .iconSize)) ?? Self.default.iconSize

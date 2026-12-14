@@ -56,6 +56,8 @@ AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
 | In-flight canvas drag chrome (source hide) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore` so Option/pointer updates do not invalidate every subscriber) |
 | Persistence / seed / backups / sidecars | `Services/Persistence/*` (`StatePersister`, `ItemIconStore`, `PastedImageStore`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
+| Color persistence (hex DTO) | `Models/HexColor.swift` (codec: `Services/Persistence/NSColor+Hex.swift`) |
+| Paint contrast / compositing | `Services/SurfaceContrast.swift` |
 | Item create from URL (seed / drop / Add… / paste) | `Services/LauncherItemFactory.swift` |
 | Launch-only bookmarks (no security scope) | `Services/MinimalBookmark.swift` |
 | Open / reveal window policy | `Services/Open/LauncherOpen.swift` |
@@ -91,7 +93,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts` for the glob
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert, not silent ignore — except quit flush, which is `Feedback.report` only (`reportFailure: false`) because the process is exiting.
 - Unreadable or undecodable `state.json` → rotate up to 3 backups, then starter seed, then a launch alert naming the backup (never replace the file silently). The main window shows at launch for that alert.
 - One item that fails to decode is left out instead of failing the file. The original is backed up the same way and the launch alert gives the count (`AppState.Collection` decode, `StatePersister.LoadProblem`).
-- One collection shell that fails to decode is left out the same way (lossy collections). Invalid `ColorHex` in settings falls back to the default background; invalid item tile hex clears the swatch — neither fails `AppState` decode / seeds the library.
+- One collection shell that fails to decode is left out the same way (lossy collections). Invalid `HexColor` in settings falls back to the default background; invalid item tile hex clears the swatch — neither fails `AppState` decode / seeds the library.
 - Launch bootstrap: strip Open With from **app** items; recompute absolute `position` from `gridColumn`/`gridRow` (`StatePersister` + `SnapToGrid`); prune orphan `icons/<id>.png` and unreferenced `pasted-images/` files (`ItemIconStore.pruneOrphans`, `PastedImageStore.pruneOrphans`) only on a clean load — skip prune when `loadProblem` is set so bak restore can still recover skipped/replaced tiles’ sidecars.
 - No auto-migration from other apps’ Application Support folders (including between `Scatter` and `Scatter Dev`).
 - Unknown JSON keys are ignored on decode and dropped on next save.
@@ -112,12 +114,12 @@ LauncherItem
   gridColumn, gridRow             // source of truth; absolute CGPoint position is memory-only (applyCompressedPositions)
 
   openWithBookmarkData?, openWithBundleIdentifier?
-  backgroundColor?                // ColorHex?; nil = clear
+  backgroundColor?                // HexColor?; nil = clear
   applyTimeZone                   // default false; encoded only when true
   iconPNGData?                    // memory only; disk via icons/<id>.png (hydrated at launch)
 
 AppState.Settings
-  backgroundColor, sidebarColor   // window fill + sidebar chrome; ColorHex w/ opacity
+  backgroundColor, sidebarColor   // window fill + sidebar chrome; HexColor w/ opacity
   iconSize, labelSize, titleLineLimit, gridSpacingHorizontal/Vertical
   emptyRowHeightFactor            // empty-row pitch vs full row; see SnapToGrid
   selectedCollectionID?, sidebarWidth, windowWidth/Height
@@ -138,8 +140,8 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`). Show with `makeKeyAndOrderFront` + `orderFrontRegardless` — **never** `NSApp.activate` on the main path (previous app keeps the menu bar). `.moveToActiveSpace` on show. Settings and About are normal activating `NSWindow`s above the panel (`presentAuxiliaryWindow` → SwiftUI `fittingSize`); Settings is content-height with `SettingsView.maxContentHeight` / screen clamp (scrolls if taller). Do not raise the main panel while either is visible. Stay `.accessory` always (`LSUIElement`) — no Dock icon, no App menu ownership. No `orderFrontStandardAboutPanel`.
 - Close traffic light only; resizable; no Dock miniaturize. Content size persisted; each show centers on the **display under the mouse**.
 - Layout: left collections sidebar + right canvas. Overflow chevrons when clipped → expand to fit (`CanvasView+Overflow`); the same expand runs after a canvas drop that leaves tiles past the edge. Empty canvas drag moves the window; empty right-click → Add… / Layout: Insert Column to the Left · Delete Row · Delete Column (cell under pointer via `hitTestCell`). Item Layout: Insert Row Above · Insert Column to the Left. Insert column only when an item sits on/right of that column (`canInsertEmptyColumn`); delete only a fully empty row/column that would shift (`canDeleteEmptyRow` / `canDeleteEmptyColumn`).
-- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once. Deleting the **open** collection clears the same transients as a collection switch (`clearCollectionSwitchTransients`). Row label/selection contrast uses `sidebarColor.compositing(over: backgroundColor).isLightBackground`.
-- Appearance prefs in Settings (window + sidebar colors with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Color wells reset via context menu to `AppState.Settings.default`. Visual target: dark sidebar + icon tiles, not a settings dashboard. Tile title contrast: item swatch composited over canvas `backgroundColor` (nil swatch → canvas alone), then `isLightBackground`. Item **Background…**: preset swatches plus the same SwiftUI `ColorPicker` well as Settings (one shared `NSColorPanel`). Palette chrome follows canvas `isLightBackground`. Tile tap calls `ItemColorPanel.prepareActivation` (1×1 activating host only — do not move the Colors frame; Settings and the tile well share it).
+- Sidebar: drag-reorder collections (`sortIndex`); New Collection is sidebar context only; Rename/Delete target the **context-menu row**, not necessarily the selected collection. Last collection cannot be deleted. Deleting a collection that has items asks first (no undo); an empty one goes at once. Deleting the **open** collection clears the same transients as a collection switch (`clearCollectionSwitchTransients`). Row label ink uses `NSColor.contentInk` on `sidebarColor.nsColor.compositing(over: backgroundColor.nsColor)`.
+- Appearance prefs in Settings (window + sidebar colors with opacity, icon/title size & lines, column/row spacing between tiles, empty-row height factor). Color wells reset via context menu to `AppState.Settings.default`. Visual target: dark sidebar + icon tiles, not a settings dashboard. Label contrast on painted fills: `NSColor.paintedSurface` + `primaryContentColor` / `secondaryContentColor` / `contentInk` (`SurfaceContrast.swift`). `HexColor` is persistence only (`.nsColor` / `.color` at the edge; hex codec in `NSColor+Hex.swift`). Tile titles: item swatch over canvas `backgroundColor`. Item **Background…**: preset swatches plus the same SwiftUI `ColorPicker` well as Settings (one shared `NSColorPanel`). Palette chrome follows canvas `nsColor.isLightBackground`. Tile tap calls `ItemColorPanel.prepareActivation` (1×1 activating host only — do not move the Colors frame; Settings and the tile well share it).
 
 Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
 
@@ -175,7 +177,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Explicit session; empty query keeps overlay. Results A–Z across collections; canvas underneath unfiltered.
 - Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
-- Highlight is `searchSelectedItemID` only. Exit via Escape / dim click / hide / collection switch / Settings / select mode.
+- Highlight is `searchSelectedItemID` only — accent stroke (and pale wash when the hit has no item swatch), same idea as canvas tile selection. Hit row fill uses item `backgroundColor` when set; labels then use `NSColor` content colors over the painted surface. Exit via Escape / dim click / hide / collection switch / Settings / select mode.
 
 ### Layout / ingest
 

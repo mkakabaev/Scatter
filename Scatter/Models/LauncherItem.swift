@@ -54,7 +54,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     var gridRow: Int
     var openWithBookmarkData: Data?
     var openWithBundleIdentifier: String?
-    var backgroundColor: ColorHex?
+    var backgroundColor: HexColor?
     var applyTimeZone: Bool
     /// In-memory custom tile PNG (`nil` = system / generic icon).
     /// Persisted as `icons/<id>.png` via `ItemIconStore` (URL favicons + image/video posters);
@@ -72,7 +72,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         gridRow: Int = 0,
         openWithBookmarkData: Data? = nil,
         openWithBundleIdentifier: String? = nil,
-        backgroundColor: ColorHex? = nil,
+        backgroundColor: HexColor? = nil,
         applyTimeZone: Bool = false,
         iconPNGData: Data? = nil
     ) {
@@ -111,7 +111,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         openWithBookmarkData = try c.decodeIfPresent(Data.self, forKey: .openWithBookmarkData)
         openWithBundleIdentifier = try c.decodeIfPresent(String.self, forKey: .openWithBundleIdentifier)
         // Invalid hex → clear tile background; do not fail the item (or the layout).
-        backgroundColor = try? c.decodeIfPresent(ColorHex.self, forKey: .backgroundColor)
+        backgroundColor = try? c.decodeIfPresent(HexColor.self, forKey: .backgroundColor)
         applyTimeZone = try c.decodeIfPresent(Bool.self, forKey: .applyTimeZone) ?? false
         iconPNGData = nil
     }

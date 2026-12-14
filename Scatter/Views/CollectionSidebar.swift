@@ -62,14 +62,13 @@ struct CollectionSidebar: View {
     }
 
     /// Sidebar fill over window background — what labels actually sit on.
-    private var effectiveSidebarIsLight: Bool {
-        store.state.settings.sidebarColor
-            .compositing(over: store.state.settings.backgroundColor)
-            .isLightBackground
+    private var sidebarSurface: NSColor {
+        store.state.settings.sidebarColor.nsColor
+            .compositing(over: store.state.settings.backgroundColor.nsColor)
     }
 
     private var rowPrimaryColor: Color {
-        effectiveSidebarIsLight ? .black : .white
+        sidebarSurface.contentInk
     }
 
     private func collectionRow(_ collection: AppState.Collection) -> some View {

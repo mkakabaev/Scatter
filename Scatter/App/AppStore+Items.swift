@@ -385,7 +385,7 @@ extension AppStore {
         selectCollection(collectionID)
     }
 
-    func setItemBackground(_ itemID: UUID, color: ColorHex?) {
+    func setItemBackground(_ itemID: UUID, color: HexColor?) {
         mutate {
             for ci in $0.collections.indices {
                 if let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) {
