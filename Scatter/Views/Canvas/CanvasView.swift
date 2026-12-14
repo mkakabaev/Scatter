@@ -19,7 +19,7 @@ struct CanvasView: View {
     /// Selection action bar frame in canvas coordinates; `.null` while it is not shown.
     @State private var selectionBarFrame: CGRect = .null
 
-    /// Held until Default / Open With {workspace app} / Cancel — whole batch is atomic.
+    /// Held until Default / Open With {editor} / Cancel — whole batch is atomic.
     struct PendingDrop: Identifiable {
         let id = UUID()
         /// The whole drop or paste, in pasteboard order; committed only if the dialog confirms.
@@ -222,39 +222,16 @@ struct CanvasView: View {
         .onChange(of: renameItemID) { _, id in
             store.isPresentingItemRename = id != nil
         }
-        .confirmationDialog(
-            openChoiceTitle,
-            isPresented: Binding(
-                get: { pendingDrop != nil },
-                set: { if !$0 { pendingDrop = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Default") {
-                commitPendingDrop(openWithWorkspaceApp: false)
-            }
-            Button(openWithWorkspaceAppButtonTitle) {
-                guard CodeWorkspaceAppLocator.application != nil else {
-                    pendingDrop = nil
-                    store.reportIngestFailure(
-                        "That application could not be found. Install it or choose Default."
-                    )
-                    return
-                }
-                commitPendingDrop(openWithWorkspaceApp: true)
-            }
-            Button("Cancel", role: .cancel) {
-                pendingDrop = nil
-            }
-        } message: {
-            Text("Choose how this item opens by default.")
-        }
-        .onChange(of: pendingDrop != nil) { _, isPresenting in
-            store.isPresentingItemOpenChoice = isPresenting
+        .onChange(of: pendingDrop?.id) { _, id in
+            store.isPresentingItemOpenChoice = id != nil
+            guard id != nil else { return }
+            // Sheet on `LauncherWindow` (same display; no extra run-loop defer / runModal lag).
+            presentOpenChoiceAlertIfNeeded()
         }
         .onChange(of: store.isMainWindowVisible) { _, visible in
             // Hide must discard an unfinished batch so the dialog cannot resurrect on next show.
             if !visible {
+                dismissOpenChoiceSheetIfNeeded()
                 pendingDrop = nil
                 externalDropDepth = 0
             }

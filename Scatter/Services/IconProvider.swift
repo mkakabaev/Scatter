@@ -8,12 +8,13 @@ enum IconProvider {
     private static var faviconCache: [FaviconCacheKey: NSImage] = [:]
 
     /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing.
-    /// `*.code-workspace` uses the default workspace-handler app icon when one exists.
+    /// `*.code-workspace` uses the effective handler icon (Scatter Open With → Finder/LS
+    /// per-file binding → global `.code-workspace` default) — not always the type-wide default.
     @MainActor
     static func icon(for item: LauncherItem, size: CGFloat) -> NSImage {
         let image: NSImage
-        if ItemURLResolver.isCodeWorkspace(item), let editor = CodeWorkspaceAppLocator.application {
-            image = NSWorkspace.shared.icon(forFile: editor.url.path)
+        if ItemURLResolver.isCodeWorkspace(item), let handler = workspaceHandlerURL(for: item) {
+            image = NSWorkspace.shared.icon(forFile: handler.path)
         } else if let data = item.iconPNGData, let custom = NSImage(data: data) {
             // URL favicons and image/video ingest thumbnails share the same squircle framing.
             custom.isTemplate = false
@@ -33,16 +34,31 @@ enum IconProvider {
         scaled(NSWorkspace.shared.icon(forFile: url.path), to: size)
     }
 
-    /// Small Open With badge. `nil` when none, apps, or `.code-workspace` whose Open With is already the workspace handler (main icon matches).
+    /// Small Open With badge. `nil` when none, apps, or `.code-workspace` (main icon already
+    /// reflects Scatter Open With or the Finder/LS handler for that file).
+    @MainActor
     static func openWithBadgeIcon(for item: LauncherItem, size: CGFloat) -> NSImage? {
         guard item.supportsOpenWith else { return nil }
         guard let resolved = OpenWithResolver.resolve(for: item) else {
             return nil
         }
-        if ItemURLResolver.isCodeWorkspace(item), CodeWorkspaceAppLocator.matchesApplication(at: resolved.url) {
+        if ItemURLResolver.isCodeWorkspace(item) {
             return nil
         }
         return icon(forApplicationAt: resolved.url, size: size)
+    }
+
+    /// Effective app that should brand a `.code-workspace` tile.
+    @MainActor
+    private static func workspaceHandlerURL(for item: LauncherItem) -> URL? {
+        if let openWith = OpenWithResolver.resolve(for: item)?.url {
+            return openWith.standardizedFileURL
+        }
+        if let target = ItemURLResolver.resolve(item),
+           let handler = NSWorkspace.shared.urlForApplication(toOpen: target)?.standardizedFileURL {
+            return handler
+        }
+        return CodeWorkspaceAppLocator.application?.url
     }
 
     /// Draw `image` at the icon-grid body size so a full-bleed favicon matches neighboring app icons.

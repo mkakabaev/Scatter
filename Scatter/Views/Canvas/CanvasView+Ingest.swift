@@ -2,27 +2,99 @@ import AppKit
 import SwiftUI
 
 extension CanvasView {
+    /// Dialog title — prefer on-disk last path component so file extensions stay visible.
     var openChoiceTitle: String {
         guard let pending = pendingDrop, let first = pending.openChoiceItems.first else {
             return "Open With"
         }
         if pending.openChoiceItems.count == 1 {
-            return "Open “\(first.displayName)”"
+            let name = openChoiceItemLabel(for: first)
+            return "Open “\(name)”"
         }
         return "Open \(pending.openChoiceItems.count) Items"
     }
 
-    var openWithWorkspaceAppButtonTitle: String {
-        let name = CodeWorkspaceAppLocator.application?.displayName ?? "App"
-        return "Open With \(name)"
+    /// Finder-style name with extension for files; folder/app display name otherwise.
+    private func openChoiceItemLabel(for item: LauncherItem) -> String {
+        if let url = ItemURLResolver.resolve(item) {
+            return url.lastPathComponent
+        }
+        return item.displayName
     }
 
-    func commitPendingDrop(openWithWorkspaceApp: Bool) {
+    /// System icon for a single open-choice item (nil for multi / unresolved).
+    private func openChoiceItemIcon(for pending: PendingDrop) -> NSImage? {
+        guard pending.openChoiceItems.count == 1,
+              let url = ItemURLResolver.resolve(pending.openChoiceItems[0]) else {
+            return nil
+        }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icon.size = NSSize(width: 64, height: 64)
+        return icon
+    }
+
+    /// LS/Finder handler for the open-choice item(s). Shared URL only when every item agrees
+    /// (so multi-drops with mixed defaults do not mislabel `(default)`).
+    private func openChoiceItemDefaultURL(for pending: PendingDrop) -> URL? {
+        let defaults = pending.openChoiceItems.compactMap { item -> URL? in
+            guard let target = ItemURLResolver.resolve(item) else { return nil }
+            return NSWorkspace.shared.urlForApplication(toOpen: target)?.standardizedFileURL
+        }
+        guard let first = defaults.first, defaults.count == pending.openChoiceItems.count,
+              defaults.allSatisfy({ $0 == first }) else {
+            return nil
+        }
+        return first
+    }
+
+    /// Sheet on the launcher window for `pendingDrop` (SwiftUI `.alert` truncates long button lists).
+    func presentOpenChoiceAlertIfNeeded() {
+        guard let pending = pendingDrop else { return }
+        let expectedID = pending.id
+        let apps = CodeWorkspaceAppLocator.installedApplications
+        let title = openChoiceTitle
+        let icon = openChoiceItemIcon(for: pending)
+        let itemDefaultURL = openChoiceItemDefaultURL(for: pending)
+        let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible })
+        Task { @MainActor in
+            let choice = await OpenChoiceAlert.run(
+                title: title,
+                apps: apps,
+                itemDefaultURL: itemDefaultURL,
+                icon: icon,
+                sheetOn: window
+            )
+            // Drop may have been cleared (hide window) while the sheet was up.
+            guard pendingDrop?.id == expectedID else { return }
+            switch choice {
+            case .systemDefault:
+                commitPendingDrop(openWith: nil)
+            case .app(let app):
+                commitPendingDrop(openWith: app)
+            case .cancel:
+                pendingDrop = nil
+            }
+        }
+    }
+
+    /// Ends a still-attached Open With sheet when the launcher hides mid-choice.
+    func dismissOpenChoiceSheetIfNeeded() {
+        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow }),
+              let sheet = window.attachedSheet else { return }
+        window.endSheet(sheet, returnCode: .abort)
+    }
+
+    /// Confirm drop: `nil` = Default (Open With unset, follows live LS/Finder default);
+    /// non-`nil` = assign that editor (including the current type default as a snapshot).
+    func commitPendingDrop(openWith: CodeWorkspaceAppLocator.App?) {
         guard let pending = pendingDrop else { return }
         // Resolve once before any insert — SPEC: missing handler mid-confirm → alert, no items added.
         let workspaceApp: CodeWorkspaceAppLocator.App?
-        if openWithWorkspaceApp {
-            guard let app = CodeWorkspaceAppLocator.application else {
+        if let chosen = openWith {
+            guard let app = CodeWorkspaceAppLocator.installedApplications.first(where: {
+                $0.url == chosen.url.standardizedFileURL
+                    || ($0.bundleIdentifier != nil && $0.bundleIdentifier == chosen.bundleIdentifier)
+            }) else {
                 pendingDrop = nil
                 store.reportIngestFailure(
                     "That application could not be found. Install it or choose Default."
@@ -36,7 +108,7 @@ extension CanvasView {
         addInPasteboardOrder(
             pending.items,
             openWithWorkspaceApp: workspaceApp,
-            openWithWorkspaceAppIDs: openWithWorkspaceApp ? pending.openChoiceIDs : []
+            openWithWorkspaceAppIDs: workspaceApp != nil ? pending.openChoiceIDs : []
         )
         pendingDrop = nil
     }
@@ -44,7 +116,7 @@ extension CanvasView {
     /// Add a batch so it reads on the grid in the order it was dropped or pasted.
     /// Items that share one drop point each take that cell and push the previous arrival right,
     /// so they go in last-to-first. Items that already have their own free cell are unaffected.
-    /// `openWithWorkspaceApp` is the handler resolved for the whole batch (nil = Default / unset).
+    /// `openWithWorkspaceApp` is the handler resolved for the whole batch (nil = unset).
     private func addInPasteboardOrder(
         _ items: [LauncherItem],
         openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil,
@@ -194,12 +266,12 @@ extension CanvasView {
     /// (non-workspace) needs the dialog, the whole batch waits for confirm/cancel.
     private func commitIngest(_ items: [LauncherItem]) {
         guard !items.isEmpty else { return }
-        // Do not replace a batch waiting on Default / Open With {App} / Cancel.
+        // Do not replace a batch waiting on Open With {App} / Cancel.
         if pendingDrop != nil {
             Feedback.somethingWentWrong()
             return
         }
-        let hasWorkspaceApp = CodeWorkspaceAppLocator.application != nil
+        let hasWorkspaceApp = !CodeWorkspaceAppLocator.installedApplications.isEmpty
         var openChoiceIDs: Set<UUID> = []
         // `*.code-workspace` skips the prompt: the system default already is the workspace handler.
         // Non-editor files (images, PDFs, archives, …) skip too — Default ingest, no dialog.
