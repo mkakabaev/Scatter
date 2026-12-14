@@ -12,7 +12,7 @@ extension NSColor {
         let luminance = 0.2126 * linear(rgb.redComponent)
             + 0.7152 * linear(rgb.greenComponent)
             + 0.0722 * linear(rgb.blueComponent)
-        return luminance > 0.185
+        return luminance > 0.179
     }
 
     /// Porter-Duff source-over; result RGB is unpremultiplied.

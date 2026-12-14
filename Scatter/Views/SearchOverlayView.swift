@@ -125,6 +125,7 @@ private struct SearchResultRow: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(titleColor)
                     .lineLimit(1)
+                    .help(hit.item.displayName)
                 Text(subtitle)
                     .font(.system(size: 13))
                     .foregroundStyle(subtitleColor)
