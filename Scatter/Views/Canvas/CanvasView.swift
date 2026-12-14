@@ -400,11 +400,12 @@ struct CanvasView: View {
 
     /// Drag tracking runs in `.eventTracking` — schedule UI so the pale grid paints mid-drag.
     private func publishDropTarget(_ frame: CGRect?) {
-        let apply = { self.dropTargetFrame = frame }
         if RunLoop.current.currentMode == .eventTracking {
-            RunLoop.main.perform(inModes: [.common]) { apply() }
+            Task { @MainActor in
+                dropTargetFrame = frame
+            }
         } else {
-            apply()
+            dropTargetFrame = frame
         }
     }
 
@@ -556,7 +557,7 @@ struct CanvasView: View {
 }
 
 private struct SelectionBarFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .null
+    static let defaultValue: CGRect = .null
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
         if !next.isNull { value = next }

@@ -1,6 +1,7 @@
 import AppKit
 
 /// Shared field-editor chrome: clear, no spelling/completion UI (avoids frosted glass flash).
+@MainActor
 enum FieldEditorStyle {
     static func apply(_ editor: NSTextView) {
         editor.isFieldEditor = true

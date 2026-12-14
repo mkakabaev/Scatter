@@ -2,9 +2,9 @@ import AppKit
 import QuickLookUI
 
 /// Shared Quick Look panel for canvas Space preview (Finder-style timing).
-/// AppKit drives the panel on the main thread; keep this off `@MainActor` so QL protocol
-/// conformances stay compatible with Swift’s isolation checking.
-final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+/// Kept off `@MainActor` so QL protocol conformances stay nonisolated; AppKit invokes
+/// this type on the main thread, so panel access uses `MainActor.assumeIsolated`.
+final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate, @unchecked Sendable {
     static let shared = QuickLookPreview()
 
     /// After Space keyDown shows the panel, release within this window → sticky; hold past it → dismiss on keyUp.
@@ -32,7 +32,9 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     var onSessionEnd: (() -> Void)?
 
     var isVisible: Bool {
-        QLPreviewPanel.shared()?.isVisible == true
+        MainActor.assumeIsolated {
+            QLPreviewPanel.shared()?.isVisible == true
+        }
     }
 
     var isSessionActive: Bool { presentation != .none }
@@ -70,9 +72,13 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         cancelTimers()
         replacePreviewFile(url, cleanup: cleanup)
         ignoreSpaceInPanel = false
-        if presentation == .sticky, let panel = QLPreviewPanel.shared(), panel.isVisible {
-            panel.reloadData()
-            return
+        if presentation == .sticky {
+            let reloaded = MainActor.assumeIsolated { () -> Bool in
+                guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
+                panel.reloadData()
+                return true
+            }
+            if reloaded { return }
         }
         commitSticky()
     }
@@ -92,11 +98,15 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
 
     func close() {
         cancelTimers()
-        guard let panel = QLPreviewPanel.shared(), panel.isVisible else {
+        let orderedOut = MainActor.assumeIsolated { () -> Bool in
+            guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
+            panel.orderOut(nil)
+            return true
+        }
+        guard orderedOut else {
             endSession(notify: false)
             return
         }
-        panel.orderOut(nil)
         if isSessionActive {
             endSession(notify: true)
         }
@@ -142,42 +152,50 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
             || presentation == .peekingUntilUp
             || presentation == .sticky
         else { return }
-        guard let panel = QLPreviewPanel.shared() else {
+        let presented = MainActor.assumeIsolated { () -> Bool in
+            guard let panel = QLPreviewPanel.shared() else { return false }
+            panel.dataSource = self
+            panel.delegate = self
+            panel.currentPreviewItemIndex = 0
+
+            if makeKey {
+                // Sticky mode should behave like a real Quick Look panel: activate first so
+                // Escape and other keys route to the panel rather than the nonactivating launcher.
+                NSApp.activate(ignoringOtherApps: true)
+                panel.makeKeyAndOrderFront(nil)
+                panel.orderFrontRegardless()
+                return true
+            }
+            if panel.isVisible {
+                panel.reloadData()
+            } else {
+                panel.orderFront(nil)
+            }
+            panel.orderFrontRegardless()
+            return true
+        }
+        guard presented else {
             endSession(notify: false)
             Feedback.somethingWentWrong()
             return
         }
-        panel.dataSource = self
-        panel.delegate = self
-        panel.currentPreviewItemIndex = 0
-
-        if makeKey {
-            // Sticky mode should behave like a real Quick Look panel: activate first so
-            // Escape and other keys route to the panel rather than the nonactivating launcher.
-            NSApp.activate(ignoringOtherApps: true)
-            panel.makeKeyAndOrderFront(nil)
-            panel.orderFrontRegardless()
-            return
-        }
-        if panel.isVisible {
-            panel.reloadData()
-        } else {
-            panel.orderFront(nil)
-        }
-        panel.orderFrontRegardless()
     }
 
     // MARK: - Called from `LauncherWindow` responder-chain hooks
 
     func attach(to panel: QLPreviewPanel) {
-        panel.dataSource = self
-        panel.delegate = self
-        panel.currentPreviewItemIndex = 0
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.delegate = self
+            panel.currentPreviewItemIndex = 0
+        }
     }
 
     func detach(from panel: QLPreviewPanel) {
-        panel.dataSource = nil
-        panel.delegate = nil
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
         let shouldNotify = isSessionActive
         endSession(notify: shouldNotify)
     }

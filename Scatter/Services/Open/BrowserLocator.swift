@@ -1,6 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
+@MainActor
 enum BrowserLocator {
     struct Browser: Equatable {
         var url: URL

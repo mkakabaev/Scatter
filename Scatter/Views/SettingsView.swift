@@ -169,7 +169,10 @@ struct SettingsView: View {
             Slider(
                 value: Binding(
                     get: { value },
-                    set: onChange
+                    set: { newValue in
+                        // Slider commits on the main actor; keep `onChange` non-Sendable for store updates.
+                        MainActor.assumeIsolated { onChange(newValue) }
+                    }
                 ),
                 in: range
             )

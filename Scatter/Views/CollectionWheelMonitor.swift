@@ -9,7 +9,8 @@ import AppKit
 /// `isDirectionInvertedFromDevice`, so System Settings scroll direction does not apply.
 struct CollectionWheelMonitor: NSViewRepresentable {
     /// Minimum time between collection steps. The accelerated / smoothed tail of one notch lands inside this window.
-    private static let stepCooldown: TimeInterval = 0.1
+    /// `nonisolated` so the event-monitor coordinator can read it off the main actor.
+    nonisolated private static let stepCooldown: TimeInterval = 0.1
 
     var isEnabled: (NSEvent) -> Bool
     /// `+1` next collection, `-1` previous.

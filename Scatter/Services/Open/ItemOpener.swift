@@ -65,7 +65,7 @@ enum ItemOpener {
         let injectsTimeZone = item.applyTimeZone
             && !launchEnvironment(timeZoneIdentifier: settings.timeZoneIdentifier).isEmpty
 
-        let finish: (Error?) -> Void = { error in
+        let finish: @Sendable (Error?) -> Void = { error in
             Task { @MainActor in
                 store.endExternalLaunch()
                 if let error {
@@ -234,21 +234,21 @@ enum ItemOpener {
         store: AppStore
     ) {
         let started = Date()
-        func isRunning() -> Bool {
+        @Sendable func isRunning() -> Bool {
             if let launched, !launched.isTerminated { return true }
             // Exact bundle path — not bundle ID — so another already-running copy does not
             // mask a quarantined launch that died.
             return isApplicationRunning(at: bundleURL)
         }
 
-        func finishSuccess() {
+        @Sendable func finishSuccess() {
             Task { @MainActor in
                 store.endExternalLaunch()
                 if hideOnSuccess { store.hideMainWindow() }
             }
         }
 
-        func finishFailure() {
+        @Sendable func finishFailure() {
             reportAppLaunchFailure(
                 bundleURL: bundleURL,
                 itemName: itemName,
@@ -257,7 +257,7 @@ enum ItemOpener {
             )
         }
 
-        func scheduleStabilityCheck() {
+        @Sendable func scheduleStabilityCheck() {
             DispatchQueue.main.asyncAfter(deadline: .now() + appLaunchStabilityDelay) {
                 if isRunning() {
                     finishSuccess()
@@ -267,7 +267,7 @@ enum ItemOpener {
             }
         }
 
-        func pollForAppearance() {
+        @Sendable func pollForAppearance() {
             DispatchQueue.main.asyncAfter(deadline: .now() + appLaunchPollInterval) {
                 if isRunning() {
                     scheduleStabilityCheck()

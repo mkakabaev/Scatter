@@ -1,6 +1,7 @@
 import AppKit
 
 /// System open panel for adding files or folders to the canvas (empty-area context menu).
+@MainActor
 enum AddItemsPanel {
     /// Returns selected URLs, or `nil` if cancelled.
     static func run() -> [URL]? {

@@ -38,7 +38,8 @@ enum Feedback {
     // MARK: - Private
 
     /// Retained while playing — `NSSound` stops if released mid-play.
-    private static var retainedSound: NSSound?
+    /// Touched only from `playOnMain` (main-queue serialized).
+    nonisolated(unsafe) private static var retainedSound: NSSound?
 
     private static let trashDragSoundURL = URL(
         fileURLWithPath:
@@ -54,7 +55,7 @@ enum Feedback {
         return true
     }
 
-    private static func playOnMain(_ body: @escaping () -> Void) {
+    private static func playOnMain(_ body: @escaping @Sendable () -> Void) {
         if Thread.isMainThread {
             body()
         } else {

@@ -136,8 +136,12 @@ private struct SearchResultRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(rowFill)
+            ZStack {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(rowFill)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(selectionOverlay)
+            }
         )
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -160,6 +164,10 @@ private struct SearchResultRow: View {
             return swatch.color
         }
         return isSelected ? Color.white.opacity(0.14) : .clear
+    }
+
+    private var selectionOverlay: Color {
+        isSelected ? Color.accentColor.opacity(0.12) : .clear
     }
 
     private var titleColor: Color {
@@ -215,11 +223,15 @@ private struct SearchTextField: NSViewRepresentable {
     func updateNSView(_ field: SearchNSTextField, context: Context) {
         context.coordinator.text = $text
         context.coordinator.onSubmit = onSubmit
+        // Parent re-renders on search-highlight changes; re-applying chrome must not move the caret.
+        let savedRange = field.currentEditor()?.selectedRange
         Self.applyChrome(to: field)
-        guard field.stringValue != text else { return }
-        field.stringValue = text
-        let end = NSRange(location: text.utf16.count, length: 0)
-        field.currentEditor()?.selectedRange = end
+        if field.stringValue != text {
+            field.stringValue = text
+            field.currentEditor()?.selectedRange = NSRange(location: text.utf16.count, length: 0)
+        } else if let savedRange {
+            field.currentEditor()?.selectedRange = savedRange
+        }
     }
 
     private static func applyChrome(to field: SearchNSTextField) {
@@ -260,6 +272,7 @@ private struct SearchTextField: NSViewRepresentable {
             return false
         }
 
+        @MainActor
         func focusCaretAtEnd(in field: SearchNSTextField) {
             guard let window = field.window else { return }
             window.makeFirstResponder(field)

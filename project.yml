@@ -11,7 +11,8 @@ configs:
   Install: release
 settings:
   base:
-    SWIFT_VERSION: "5.9"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     DEVELOPMENT_TEAM: SCLWX5B849
     DEAD_CODE_STRIPPING: YES

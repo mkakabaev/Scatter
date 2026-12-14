@@ -48,7 +48,7 @@ extension WindowBackgroundDragNSView {
         return itemFrames.last(where: { $0.frame.contains(point) })?.id
     }
 
-    func tearDownItemContextMenuMonitoring() {
+    nonisolated func tearDownItemContextMenuMonitoring() {
         if let rightMouseMonitor {
             NSEvent.removeMonitor(rightMouseMonitor)
         }

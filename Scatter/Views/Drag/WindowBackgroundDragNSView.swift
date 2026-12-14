@@ -26,7 +26,8 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     /// Retains leaf-item targets for the open context menu.
     var menuHandlers: [ContextMenuHandler] = []
 
-    var rightMouseMonitor: Any?
+    /// Event monitor token — `nonisolated(unsafe)` so `deinit` can remove it off the main actor.
+    nonisolated(unsafe) var rightMouseMonitor: Any?
 
     /// Match historical item-drag threshold in `CanvasView`.
     let dragThreshold: CGFloat = 4
@@ -124,13 +125,15 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     }
 
     deinit {
-        tearDownItemContextMenuMonitoring()
+        if let rightMouseMonitor {
+            NSEvent.removeMonitor(rightMouseMonitor)
+        }
     }
 
     // MARK: - Pointer: item drag session or window drag
 
     override func mouseDown(with event: NSEvent) {
-        guard event.type == .leftMouseDown, let window else { return }
+        guard event.type == .leftMouseDown, window != nil else { return }
         let local = convert(event.locationInWindow, from: nil)
 
         if let handling = itemDragHandling,

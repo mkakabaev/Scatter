@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 enum OpenWithPanel {
     struct Result {
         var applicationURL: URL

@@ -177,7 +177,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 - Explicit session; empty query keeps overlay. Results A–Z across collections; canvas underneath unfiltered.
 - Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
-- Highlight is `searchSelectedItemID` only — accent stroke (and pale wash when the hit has no item swatch), same idea as canvas tile selection. Hit row fill uses item `backgroundColor` when set; labels then use `NSColor` content colors over the painted surface. Exit via Escape / dim click / hide / collection switch / Settings / select mode.
+- Highlight is `searchSelectedItemID` only — accent stroke + light accent wash (and pale white wash when the hit has no item swatch), same idea as canvas tile selection. Hit row fill uses item `backgroundColor` when set; labels then use `NSColor` content colors over the painted surface. Exit via Escape / dim click / hide / collection switch / Settings / select mode.
 
 ### Layout / ingest
 
@@ -219,7 +219,7 @@ scripts/test.sh   # ScatterTests (SnapToGrid, PasteboardIngest, AppState decode,
 
 Daily build (release identity `com.kakabaev.scatter`): `scripts/build.sh` bumps `CURRENT_PROJECT_VERSION` in `project.yml`, then → `build/stable/.../Install/Scatter.app`. Install to `~/bin` and relaunch: `scripts/install.sh` (runs build, then copy + restart).
 
-Xcode Debug / Release / Profile → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line (breaks the KeyboardShortcuts resource bundle). Signing: automatic Apple Development for team `SCLWX5B849`; sandbox stays off.
+Xcode Debug / Release / Profile → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line (breaks the KeyboardShortcuts resource bundle). Signing: automatic Apple Development for team `SCLWX5B849`; sandbox stays off. Swift: language mode `6.0` with `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
 ## Extension hooks
 
