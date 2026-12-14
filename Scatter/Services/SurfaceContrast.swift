@@ -12,7 +12,9 @@ extension NSColor {
         let luminance = 0.2126 * linear(rgb.redComponent)
             + 0.7152 * linear(rgb.greenComponent)
             + 0.0722 * linear(rgb.blueComponent)
-        return luminance > 0.179
+        // 0.179 is the WCAG equal black/white contrast crossover; 0.185 is a product
+        // choice that keeps white ink a bit longer on mid-dark fills.
+        return luminance > 0.185
     }
 
     /// Porter-Duff source-over; result RGB is unpremultiplied.

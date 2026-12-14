@@ -20,8 +20,9 @@ Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, pa
 - Files and folders open with the system default — or an app you choose
 - **⌘V** also pastes a clipboard image (screenshot, Copy Image, Preview) as a normal image tile when the pasteboard has no file or URL
 - Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**)
+- Drag tiles to rearrange; **⌥-drag** leaves a copy behind (including when dropping onto another collection)
 
-Type to search across every collection. Drag tiles to rearrange; **⌥-drag** leaves a copy behind (including when dropping onto another collection).
+Type to search across every collection.
 
 <p align="center">
   <img src="docs/screenshot_2.webp" alt="Scatter type-to-search" width="800">
