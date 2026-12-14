@@ -54,12 +54,14 @@ struct SearchOverlayView: View {
                                 }
                             }
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 8)
+                            .padding(.top, 8)
+                            .padding(.bottom, 14)
                         }
                         .onChange(of: store.searchSelectedItemID) { _, newID in
                             guard let newID else { return }
                             withAnimation(.easeOut(duration: 0.12)) {
-                                proxy.scrollTo(newID, anchor: .center)
+                                // nil anchor = scroll the least amount to keep the row visible
+                                proxy.scrollTo(newID, anchor: nil)
                             }
                         }
                     }
@@ -137,16 +139,8 @@ private struct SearchResultRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(rowFill)
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(selectionOverlay)
-            }
-        )
-        .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Color.clear, lineWidth: 2)
+                .fill(rowFill)
         )
         .contentShape(Rectangle())
     }
@@ -159,28 +153,27 @@ private struct SearchResultRow: View {
         return "\(hit.collectionName) • \(url)"
     }
 
-    /// Same fill rules as canvas tiles: item swatch, else pale wash when selected.
+    /// Selected → system selected-content fill; otherwise item swatch when set.
     private var rowFill: Color {
-        if let swatch = hit.item.backgroundColor {
-            return swatch.color
-        }
-        return isSelected ? Color.white.opacity(0.14) : .clear
-    }
-
-    private var selectionOverlay: Color {
-        isSelected ? Color.accentColor.opacity(0.12) : .clear
+        if isSelected { return Color(nsColor: .selectedContentBackgroundColor) }
+        return hit.item.backgroundColor?.color ?? .clear
     }
 
     private var titleColor: Color {
+        if isSelected { return Color(nsColor: .alternateSelectedControlTextColor) }
         guard hit.item.backgroundColor != nil else { return .primary }
         return paintedSurface.primaryContentColor
     }
 
     private var subtitleColor: Color {
+        if isSelected {
+            return Color(nsColor: .alternateSelectedControlTextColor).opacity(0.85)
+        }
         guard hit.item.backgroundColor != nil else { return .secondary }
         return paintedSurface.secondaryContentColor
     }
 
+    /// Swatch over material (unselected painted rows only).
     private var paintedSurface: NSColor {
         NSColor.paintedSurface(swatch: hit.item.backgroundColor?.nsColor, over: materialApprox)
     }

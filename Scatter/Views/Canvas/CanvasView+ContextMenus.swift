@@ -81,7 +81,7 @@ extension CanvasView {
 
     /// AppKit item menu (icons / bold work; SwiftUI `.contextMenu` maps to NSMenu and drops both).
     func itemAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
-        if store.isSelectingItems {
+        if store.isMultiSelecting, store.selectedItemIDs.contains(item.id) {
             return selectionModeAppKitContextMenu(item)
         }
         return normalAppKitContextMenu(item)
@@ -98,6 +98,10 @@ extension CanvasView {
             )
         }
         return [
+            .init(title: "Background…") { _ in
+                store.backgroundPickerItemID = item.id
+            },
+            .separator(),
             .submenu(title: "Move to Collection", children: moveChildren),
             .init(title: "Remove from Collection") { _ in store.removeItems(targets) },
         ]
@@ -145,11 +149,6 @@ extension CanvasView {
             action: { _ in store.setApplyTimeZone(for: item.id, enabled: !item.applyTimeZone) }
         ))
         items.append(.separator())
-        if store.visibleItems.count > 1 {
-            items.append(.init(title: "Select…") { _ in
-                store.enterItemSelection(seeding: [item.id])
-            })
-        }
         let visible = store.visibleItems
         items.append(.submenu(title: "Layout", children: [
             .init(
@@ -181,7 +180,7 @@ extension CanvasView {
 
     /// IDs the context menu’s Move / Remove should operate on.
     private func contextMenuTargetIDs(for item: LauncherItem) -> Set<UUID> {
-        if store.isSelectingItems, store.selectedItemIDs.contains(item.id) {
+        if store.isMultiSelecting, store.selectedItemIDs.contains(item.id) {
             return store.selectedItemIDs
         }
         return [item.id]

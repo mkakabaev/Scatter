@@ -6,13 +6,12 @@ extension AppStore {
         clearCollectionSwitchTransients()
     }
 
-    /// Canvas selection, select mode, search, drag hover, background picker — cleared on
+    /// Canvas selection, search, drag hover, background picker — cleared on
     /// collection switch and when deleting the open collection (same as a switch).
     private func clearCollectionSwitchTransients() {
         clearCanvasSelection()
         clearItemDragHover()
         clearSearch()
-        exitItemSelection()
         backgroundPickerItemID = nil
     }
 

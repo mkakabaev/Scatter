@@ -44,11 +44,12 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 
 ### Opening items
 
-- **Click** — open (hides the window on success)
+- **Click** — select that tile alone and open (hides the window on success)
 - **⌥-click** — open and keep the window open
 - **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
-- **⇧-click** — enter select mode for that item (when the collection has more than one)
+- **⇧-click** — add or remove that tile from the selection (no open). Two or more selected shows a bottom bar to move or remove them; right-click a selected tile for **Background…** (same color on all), Move, or Remove
 - **Space** — Quick Look for apps, files, folders, and URLs (tap to stick, hold to peek until release; Space again closes when sticky)
+- Empty canvas click or **Escape** clears a multi-selection
 
 ## Special options
 

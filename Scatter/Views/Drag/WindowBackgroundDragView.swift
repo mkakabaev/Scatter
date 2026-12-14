@@ -80,8 +80,9 @@ struct WindowBackgroundDragView: NSViewRepresentable {
 
     /// Canvas tile pointer + internal drop (nil on sidebar chrome / pass-through overlay).
     struct ItemDragHandling {
-        var isSelectingItems: () -> Bool
-        /// Short click (no drag). Select-mode toggles; otherwise open / modifiers.
+        /// When true, suppress in-canvas reposition drag (multi-select).
+        var isMultiSelecting: () -> Bool
+        /// Short click (no drag). Shift toggles membership; otherwise sole-select + open / modifiers.
         var onItemClick: (UUID) -> Void
         var dragImage: (UUID) -> NSImage?
         /// Private id + optional public file/URL types for outside-app drops.

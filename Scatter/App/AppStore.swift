@@ -12,12 +12,15 @@ final class AppStore: ObservableObject {
     @Published var isSearchSessionActive = false
     /// Highlight in the search overlay results list only — never drives canvas selection.
     @Published var searchSelectedItemID: UUID?
-    /// Canvas focus for Return / arrows / Space. Draws the accent frame when set. Not persisted.
-    @Published var selectedItemID: UUID?
-    /// Explicit multi-select mode for the open collection. Transient; not persisted.
-    @Published var isSelectingItems = false
-    /// IDs toggled while `isSelectingItems`. Transient; not persisted.
+    /// Canvas selection for the open collection. Transient; not persisted.
+    /// Cardinality drives UI: 0 none, 1 single (keyboard / open / drag), 2+ multi chrome.
     @Published var selectedItemIDs: Set<UUID> = []
+
+    /// Sole selected tile when `selectedItemIDs.count == 1` (Return / arrows / Space).
+    var selectedItemID: UUID? { selectedItemIDs.count == 1 ? selectedItemIDs.first : nil }
+
+    /// Multi-select chrome when two or more tiles are selected.
+    var isMultiSelecting: Bool { selectedItemIDs.count >= 2 }
     @Published var isMainWindowVisible: Bool = false
     /// Incremented each time Settings should be shown (edge-trigger-safe reopen).
     @Published var settingsRequestID: Int = 0

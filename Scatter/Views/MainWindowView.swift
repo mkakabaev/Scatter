@@ -301,12 +301,12 @@ struct MainWindowView: View {
             return nil
         }
 
-        if store.isSelectingItems {
-            if event.keyCode == KeyCode.escape.rawValue { // leave select mode, keep the window
+        if store.isMultiSelecting {
+            if event.keyCode == KeyCode.escape.rawValue { // clear multi-select, keep the window
                 store.handleMainWindowCancel()
                 return nil
             }
-            // No open / arrows / type-to-search while selecting (Delete is never batch-remove).
+            // No open / arrows / type-to-search while multi-selecting (Delete is never batch-remove).
             if event.modifierFlags.contains(.command) {
                 if event.keyCode == KeyCode.upArrow.rawValue {
                     store.selectAdjacentCollection(delta: -1)

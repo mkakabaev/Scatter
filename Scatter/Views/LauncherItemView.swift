@@ -42,6 +42,10 @@ struct LauncherItemView: View {
             RoundedRectangle(cornerRadius: 10)
                 .fill(tileFill)
                 .frame(height: huggedFillHeight, alignment: .top)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(selectionWash)
+                }
         }
         .overlay(alignment: .top) {
             RoundedRectangle(cornerRadius: 10)
@@ -80,6 +84,12 @@ struct LauncherItemView: View {
             return tileColor
         }
         return isSelected ? Color.white.opacity(0.14) : Color.clear
+    }
+
+    /// Accent wash only over an item swatch (unswatched selection uses pale white fill).
+    private var selectionWash: Color {
+        guard isSelected, tileColor != nil else { return .clear }
+        return Color.accentColor.opacity(0.12)
     }
 
     private var estimatedTitleHeight: CGFloat {

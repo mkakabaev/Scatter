@@ -253,13 +253,7 @@ extension AppStore {
         for url in managedPasteURLs {
             PastedImageStore.removeIfManaged(url)
         }
-        if let id = selectedItemID, itemIDs.contains(id) {
-            clearCanvasSelection()
-        }
         selectedItemIDs.subtract(itemIDs)
-        if isSelectingItems, selectedItemIDs.isEmpty {
-            exitItemSelection()
-        }
     }
 
     /// Insert an empty grid row before `itemID`, shifting that item and everything below down.
@@ -386,11 +380,16 @@ extension AppStore {
     }
 
     func setItemBackground(_ itemID: UUID, color: HexColor?) {
+        setItemsBackground([itemID], color: color)
+    }
+
+    /// Apply the same tile background to every id (mass edit from multi-select Background…).
+    func setItemsBackground(_ itemIDs: Set<UUID>, color: HexColor?) {
+        guard !itemIDs.isEmpty else { return }
         mutate {
             for ci in $0.collections.indices {
-                if let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) {
+                for ii in $0.collections[ci].items.indices where itemIDs.contains($0.collections[ci].items[ii].id) {
                     $0.collections[ci].items[ii].backgroundColor = color
-                    return
                 }
             }
         }

@@ -6,23 +6,29 @@ extension AppStore {
         backgroundPickerItemID = nil
         clearItemDragHover()
         clearSearch()
-        exitItemSelection()
+        clearCanvasSelection()
         settingsRequestID &+= 1
     }
 
-    /// Canvas focus for Return / arrows / Space. Selection always draws the accent frame.
+    /// Replace canvas selection with a single tile (or clear when `nil`). Draws the accent frame.
     func setCanvasSelection(_ id: UUID?) {
-        selectedItemID = id
+        if let id {
+            selectedItemIDs = [id]
+        } else {
+            selectedItemIDs = []
+        }
     }
 
     func clearCanvasSelection() {
-        selectedItemID = nil
+        selectedItemIDs = []
     }
 
     /// When keyboard focus is missing (or stale), adopt the tile under the pointer if any.
+    /// No-op while multi-selecting (Return / Space are gated off separately).
     func ensureCanvasSelectionFromPointer() {
+        guard !isMultiSelecting else { return }
         if let id = selectedItemID, findItem(id) != nil { return }
-        selectedItemID = nil
+        selectedItemIDs = []
         guard let id = WindowBackgroundDragNSView.itemIDUnderMouse(),
               visibleItems.contains(where: { $0.id == id }) else { return }
         setCanvasSelection(id)
@@ -159,9 +165,8 @@ extension AppStore {
         itemDragHoverCollectionID = nil
     }
 
-    /// Empty-canvas context menu: drop normal-mode canvas selection.
+    /// Empty-canvas context menu: clear canvas selection.
     func clearSelectionForEmptyContextMenu() {
-        guard !isSelectingItems else { return }
         clearCanvasSelection()
     }
 
@@ -170,27 +175,14 @@ extension AppStore {
         pasteRequestID &+= 1
     }
 
-    /// Enter multi-select mode. `seed` is the initial set (item **Select…** seeds that tile).
-    func enterItemSelection(seeding seed: Set<UUID> = []) {
+    /// Shift-click: toggle membership in `selectedItemIDs` (no open). UI follows cardinality.
+    func toggleItemSelection(_ itemID: UUID) {
+        guard visibleItems.contains(where: { $0.id == itemID }) else { return }
         backgroundPickerItemID = nil
         clearItemDragHover()
         clearSearch()
-        isSelectingItems = true
-        selectedItemIDs = seed.filter { findItem($0) != nil }
-    }
-
-    func exitItemSelection() {
-        isSelectingItems = false
-        selectedItemIDs = []
-    }
-
-    func toggleItemSelection(_ itemID: UUID) {
-        guard isSelectingItems else { return }
         if selectedItemIDs.contains(itemID) {
             selectedItemIDs.remove(itemID)
-            if selectedItemIDs.isEmpty {
-                exitItemSelection()
-            }
         } else {
             selectedItemIDs.insert(itemID)
         }
@@ -198,11 +190,7 @@ extension AppStore {
 
     /// Drop IDs that are no longer on the open collection canvas.
     func pruneItemSelection(toVisibleIDs ids: Set<UUID>) {
-        guard isSelectingItems else { return }
         selectedItemIDs = selectedItemIDs.intersection(ids)
-        if selectedItemIDs.isEmpty {
-            exitItemSelection()
-        }
     }
 
     func showMainWindow() {
@@ -216,9 +204,11 @@ extension AppStore {
         clearSearch()
         webLinkEnricher.cancelAll()
         fileThumbnailEnricher.cancelAll()
-        // Keep `selectedItemID` across hide/show (including dismiss-on-open).
+        // Keep a singleton selection across hide/show; clear multi.
         clearItemDragHover()
-        exitItemSelection()
+        if isMultiSelecting {
+            clearCanvasSelection()
+        }
         backgroundPickerItemID = nil
         ItemColorPanel.dismiss()
         openFailure = nil
@@ -249,8 +239,8 @@ extension AppStore {
     func handleMainWindowCancel() {
         if isPresentingBlockingUI { return }
         if dismissItemColorPanelAndPalette() { return }
-        if isSelectingItems {
-            exitItemSelection()
+        if isMultiSelecting {
+            clearCanvasSelection()
             return
         }
         if isSearchSessionActive {
@@ -359,8 +349,8 @@ extension AppStore {
         guard !isSearchSessionActive else { return }
         SearchLayoutTranslit.invalidateInstallationCache()
         isSearchSessionActive = true
-        if isSelectingItems {
-            exitItemSelection()
+        if isMultiSelecting {
+            clearCanvasSelection()
         }
     }
 

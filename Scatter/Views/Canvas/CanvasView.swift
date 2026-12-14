@@ -61,7 +61,6 @@ struct CanvasView: View {
             ZStack(alignment: .topLeading) {
                 WindowBackgroundDragView(
                     onClick: {
-                        if store.isSelectingItems { return }
                         store.clearCanvasSelection()
                     },
                     contextMenuItems: canvasContextMenusBlocked ? [] : emptyCanvasContextMenuItems,
@@ -161,22 +160,26 @@ struct CanvasView: View {
                 }
 
                 if let pickerID = store.backgroundPickerItemID,
-                   let target = orderedItems.first(where: { $0.id == pickerID }) {
+                   orderedItems.contains(where: { $0.id == pickerID }) {
+                    let massIDs = backgroundPickerTargetIDs(anchorID: pickerID)
+                    // Multi: pin below the lowest selected tile when possible.
+                    let layoutAnchor = backgroundPickerLayoutAnchor(for: massIDs)
+                        ?? orderedItems.first(where: { $0.id == pickerID })!
                     ItemBackgroundPicker(
-                        selectedColor: target.backgroundColor,
+                        selectedColor: sharedBackgroundColor(for: massIDs),
                         canvasIsLight: store.state.settings.backgroundColor.nsColor.isLightBackground,
                         onChange: { color in
-                            store.setItemBackground(target.id, color: color)
+                            store.setItemsBackground(massIDs, color: color)
                         },
                         onPickPreset: {
                             store.backgroundPickerItemID = nil
                         }
                     )
-                    .offset(pickerOffset(for: target))
+                    .offset(pickerOffset(for: layoutAnchor))
                     .zIndex(1_600)
                 }
 
-                if store.isSelectingItems, !store.selectedItemIDs.isEmpty {
+                if store.isMultiSelecting {
                     selectionActionBar
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.horizontal, 16)
@@ -270,12 +273,8 @@ struct CanvasView: View {
 
     private var itemDragHandling: WindowBackgroundDragView.ItemDragHandling {
         WindowBackgroundDragView.ItemDragHandling(
-            isSelectingItems: { store.isSelectingItems },
+            isMultiSelecting: { store.isMultiSelecting },
             onItemClick: { itemID in
-                if store.isSelectingItems {
-                    store.toggleItemSelection(itemID)
-                    return
-                }
                 guard let item = store.visibleItems.first(where: { $0.id == itemID }) else { return }
                 handleClick(item)
             },
@@ -410,31 +409,54 @@ struct CanvasView: View {
     }
 
     private func itemIsSelected(_ item: LauncherItem) -> Bool {
-        if store.isSelectingItems {
-            return store.selectedItemIDs.contains(item.id)
+        store.selectedItemIDs.contains(item.id)
+    }
+
+    /// Multi-select Background… applies to the whole set when the menu target is a member.
+    private func backgroundPickerTargetIDs(anchorID: UUID) -> Set<UUID> {
+        if store.isMultiSelecting, store.selectedItemIDs.contains(anchorID) {
+            return store.selectedItemIDs
         }
-        return store.selectedItemID == item.id
+        return [anchorID]
+    }
+
+    /// Lowest tile in the set (largest SwiftUI Y; leftmost on a tie) — picker centers below it.
+    private func backgroundPickerLayoutAnchor(for ids: Set<UUID>) -> LauncherItem? {
+        store.visibleItems
+            .filter { ids.contains($0.id) }
+            .max { a, b in
+                if a.position.y != b.position.y { return a.position.y < b.position.y }
+                return a.position.x > b.position.x
+            }
+    }
+
+    /// Shared swatch when every target matches; nil when mixed (or all clear).
+    private func sharedBackgroundColor(for ids: Set<UUID>) -> HexColor? {
+        let colors = store.visibleItems.filter { ids.contains($0.id) }.map(\.backgroundColor)
+        guard let first = colors.first else { return nil }
+        return colors.allSatisfy { $0 == first } ? first : nil
     }
 
     private func handleClick(_ item: LauncherItem) {
-        store.setCanvasSelection(item.id)
         let flags = NSEvent.modifierFlags
         if flags.contains(.command) {
+            store.setCanvasSelection(item.id)
             LauncherOpen.reveal(item, store: store, policy: .respectOption)
             return
         }
-        // Shift-click enters multi-select (same seed as item Select…); ⌘ still reveals above.
-        if flags.contains(.shift), store.visibleItems.count > 1 {
-            store.enterItemSelection(seeding: [item.id])
+        // Shift-click toggles membership only (Finder-style); ⌘ wins above.
+        if flags.contains(.shift) {
+            store.toggleItemSelection(item.id)
             return
         }
+        store.setCanvasSelection(item.id)
         LauncherOpen.open(item, store: store, policy: .respectOption)
     }
 
     private var selectionActionBar: some View {
         let count = store.selectedItemIDs.count
         return HStack(spacing: 12) {
-            Text(count == 1 ? "1 Selected" : "\(count) Selected")
+            Text("\(count) Selected")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.primary)
             Spacer(minLength: 8)
@@ -448,9 +470,6 @@ struct CanvasView: View {
             }
             Button("Remove", role: .destructive) {
                 store.removeItems(store.selectedItemIDs)
-            }
-            Button("Done") {
-                store.exitItemSelection()
             }
         }
         .padding(.horizontal, 14)
@@ -476,16 +495,20 @@ struct CanvasView: View {
     private var contextMenuBlockedRects: [CGRect] {
         var rects: [CGRect] = []
         if let pickerID = store.backgroundPickerItemID,
-           let target = orderedItems.first(where: { $0.id == pickerID }) {
-            let offset = pickerOffset(for: target)
-            rects.append(CGRect(
-                x: offset.width,
-                y: offset.height,
-                width: ItemBackgroundPicker.width,
-                height: ItemBackgroundPicker.height
-            ))
+           orderedItems.contains(where: { $0.id == pickerID }) {
+            let massIDs = backgroundPickerTargetIDs(anchorID: pickerID)
+            if let layoutAnchor = backgroundPickerLayoutAnchor(for: massIDs)
+                ?? orderedItems.first(where: { $0.id == pickerID }) {
+                let offset = pickerOffset(for: layoutAnchor)
+                rects.append(CGRect(
+                    x: offset.width,
+                    y: offset.height,
+                    width: ItemBackgroundPicker.width,
+                    height: ItemBackgroundPicker.height
+                ))
+            }
         }
-        if store.isSelectingItems, !store.selectedItemIDs.isEmpty, !selectionBarFrame.isNull {
+        if store.isMultiSelecting, !selectionBarFrame.isNull {
             rects.append(selectionBarFrame)
         }
         return rects
@@ -534,11 +557,15 @@ struct CanvasView: View {
     }
 
     private func pickerOffset(for item: LauncherItem) -> CGSize {
-        let margin: CGFloat = 8
+        // Keep the soft shadow inside the canvas: `.clipped()` + the sidebar/splitter
+        // siblings would otherwise shear it off at the left/right edge.
+        let shadowBleed: CGFloat = 20
+        let margin: CGFloat = 8 + shadowBleed
         let width = ItemBackgroundPicker.width
         let height = ItemBackgroundPicker.height
         let origin = item.position
-        var x = origin.x
+        // Center horizontally under the tile; clamp so shadow stays on-canvas.
+        var x = origin.x + (tileWidth - width) / 2
         var y = origin.y + tileHeight + 6
         let maxX = max(margin, canvasSize.width - width - margin)
         let maxY = max(margin, canvasSize.height - height - margin)

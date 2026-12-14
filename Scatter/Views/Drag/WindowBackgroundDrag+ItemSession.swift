@@ -88,6 +88,8 @@ extension WindowBackgroundDragNSView {
         guard let window else { return }
         let start = event.locationInWindow
         var beganSession = false
+        /// Past threshold while multi-selecting: mouseUp is a no-op (not a click/open).
+        var suppressedMultiDrag = false
 
         window.trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp],
@@ -96,18 +98,21 @@ extension WindowBackgroundDragNSView {
         ) { tracked, stop in
             guard let tracked else { return }
             if tracked.type == .leftMouseUp {
-                if !beganSession {
+                if !beganSession, !suppressedMultiDrag {
                     DispatchQueue.main.async { handling.onItemClick(itemID) }
                 }
                 stop.pointee = true
                 return
             }
-            if beganSession { return }
+            if beganSession || suppressedMultiDrag { return }
             let dx = tracked.locationInWindow.x - start.x
             let dy = tracked.locationInWindow.y - start.y
             guard hypot(dx, dy) >= self.dragThreshold else { return }
-            // Select mode: click toggles only — keep tracking until mouseUp.
-            if handling.isSelectingItems() { return }
+            // Multi-select: no reposition drag — ignore the press once it becomes a drag.
+            if handling.isMultiSelecting() {
+                suppressedMultiDrag = true
+                return
+            }
             beganSession = true
             self.beginItemDraggingSession(itemID: itemID, event: event, handling: handling)
             stop.pointee = true
