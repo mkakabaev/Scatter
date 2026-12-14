@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct LauncherItemView: View {
     let item: LauncherItem
@@ -39,17 +40,13 @@ struct LauncherItemView: View {
         .padding(.horizontal, TileMetrics.horizontalPadding)
         .padding(.vertical, TileMetrics.verticalPadding)
         .background(alignment: .top) {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(tileFill)
                 .frame(height: huggedFillHeight, alignment: .top)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(selectionWash)
-                }
         }
         .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(selectionStroke, lineWidth: selectionStrokeWidth)
                 .frame(height: huggedFillHeight, alignment: .top)
         }
         .help(item.displayName)
@@ -72,25 +69,27 @@ struct LauncherItemView: View {
     }
 
     /// Item swatch over canvas → black/white title (Finder folder-window contrast, no shadow).
-    private var titleColor: Color {
+    private var paintedSurface: NSColor {
         NSColor.paintedSurface(
             swatch: item.backgroundColor?.nsColor,
             over: canvasBackground.nsColor
-        ).primaryContentColor
+        )
+    }
+
+    private var titleColor: Color {
+        paintedSurface.primaryContentColor
     }
 
     private var tileFill: Color {
-        if let tileColor {
-            return tileColor
-        }
-        return isSelected ? Color.white.opacity(0.14) : Color.clear
+        tileColor ?? .clear
     }
 
-    /// Accent wash only over an item swatch (unswatched selection uses pale white fill).
-    private var selectionWash: Color {
-        guard isSelected, tileColor != nil else { return .clear }
-        return Color.accentColor.opacity(0.12)
+    /// Accent ring only (no fill wash).
+    private var selectionStroke: Color {
+        isSelected ? Color.accentColor.opacity(0.85) : .clear
     }
+
+    private let selectionStrokeWidth: CGFloat = 3.5
 
     private var estimatedTitleHeight: CGFloat {
         TileMetrics.measuredTitleBlockHeight(

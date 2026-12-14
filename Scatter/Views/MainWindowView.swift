@@ -233,7 +233,7 @@ struct MainWindowView: View {
         if store.isPresentingBlockingUI { return false }
         if store.isSearching { return false }
         if Self.isEditingText() { return false }
-        if store.backgroundPickerItemID != nil { return false }
+        if store.backgroundPicker != nil { return false }
         return true
     }
 
@@ -290,7 +290,7 @@ struct MainWindowView: View {
             return nil
         }
 
-        if store.backgroundPickerItemID != nil {
+        if store.backgroundPicker != nil {
             if event.keyCode == KeyCode.escape.rawValue { // close the palette, keep the window
                 store.handleMainWindowCancel()
                 return nil

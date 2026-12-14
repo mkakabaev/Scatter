@@ -82,13 +82,12 @@ extension CanvasView {
     /// AppKit item menu (icons / bold work; SwiftUI `.contextMenu` maps to NSMenu and drops both).
     func itemAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
         if store.isMultiSelecting, store.selectedItemIDs.contains(item.id) {
-            return selectionModeAppKitContextMenu(item)
+            return selectionModeAppKitContextMenu(store.selectedItemIDs)
         }
         return normalAppKitContextMenu(item)
     }
 
-    private func selectionModeAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
-        let targets = contextMenuTargetIDs(for: item)
+    private func selectionModeAppKitContextMenu(_ targets: Set<UUID>) -> [WindowBackgroundDragView.MenuItem] {
         let selectedID = store.selectedCollection?.id
         let moveChildren = store.sortedCollections.map { collection in
             WindowBackgroundDragView.MenuItem(
@@ -99,7 +98,7 @@ extension CanvasView {
         }
         return [
             .init(title: "Background…") { _ in
-                store.backgroundPickerItemID = item.id
+                store.openBackgroundPicker(for: targets)
             },
             .separator(),
             .submenu(title: "Move to Collection", children: moveChildren),
@@ -141,7 +140,7 @@ extension CanvasView {
             renameItemID = item.id
         })
         items.append(.init(title: "Background…") { _ in
-            store.backgroundPickerItemID = item.id
+            store.openBackgroundPicker(for: [item.id])
         })
         items.append(.init(
             title: timeZoneMenuTitle,
@@ -176,14 +175,6 @@ extension CanvasView {
             store.removeItem(item.id)
         })
         return items
-    }
-
-    /// IDs the context menu’s Move / Remove should operate on.
-    private func contextMenuTargetIDs(for item: LauncherItem) -> Set<UUID> {
-        if store.isMultiSelecting, store.selectedItemIDs.contains(item.id) {
-            return store.selectedItemIDs
-        }
-        return [item.id]
     }
 
     private var timeZoneMenuTitle: String {

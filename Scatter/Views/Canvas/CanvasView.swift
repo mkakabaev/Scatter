@@ -149,30 +149,26 @@ struct CanvasView: View {
                     .allowsHitTesting(false)
                 }
 
-                if store.backgroundPickerItemID != nil {
+                if store.backgroundPicker != nil {
                     Color.black.opacity(0.001)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            store.backgroundPickerItemID = nil
+                            store.backgroundPicker = nil
                         }
                         .zIndex(1_500)
                 }
 
-                if let pickerID = store.backgroundPickerItemID,
-                   orderedItems.contains(where: { $0.id == pickerID }) {
-                    let massIDs = backgroundPickerTargetIDs(anchorID: pickerID)
-                    // Multi: pin below the lowest selected tile when possible.
-                    let layoutAnchor = backgroundPickerLayoutAnchor(for: massIDs)
-                        ?? orderedItems.first(where: { $0.id == pickerID })!
+                if let session = store.backgroundPicker,
+                   let layoutAnchor = backgroundPickerLayoutAnchor(for: session.itemIDs) {
                     ItemBackgroundPicker(
-                        selectedColor: sharedBackgroundColor(for: massIDs),
+                        selectedColor: sharedBackgroundColor(for: session.itemIDs),
                         canvasIsLight: store.state.settings.backgroundColor.nsColor.isLightBackground,
                         onChange: { color in
-                            store.setItemsBackground(massIDs, color: color)
+                            store.setItemsBackground(session.itemIDs, color: color)
                         },
                         onPickPreset: {
-                            store.backgroundPickerItemID = nil
+                            store.backgroundPicker = nil
                         }
                     )
                     .offset(pickerOffset(for: layoutAnchor))
@@ -202,10 +198,9 @@ struct CanvasView: View {
                 pasteFromClipboard()
             }
             .onChange(of: store.visibleItems.map(\.id)) { _, ids in
-                if let id = store.backgroundPickerItemID, !ids.contains(id) {
-                    store.backgroundPickerItemID = nil
-                }
-                store.pruneItemSelection(toVisibleIDs: Set(ids))
+                let visible = Set(ids)
+                store.pruneBackgroundPicker(toVisibleIDs: visible)
+                store.pruneItemSelection(toVisibleIDs: visible)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -412,14 +407,6 @@ struct CanvasView: View {
         store.selectedItemIDs.contains(item.id)
     }
 
-    /// Multi-select Background… applies to the whole set when the menu target is a member.
-    private func backgroundPickerTargetIDs(anchorID: UUID) -> Set<UUID> {
-        if store.isMultiSelecting, store.selectedItemIDs.contains(anchorID) {
-            return store.selectedItemIDs
-        }
-        return [anchorID]
-    }
-
     /// Lowest tile in the set (largest SwiftUI Y; leftmost on a tie) — picker centers below it.
     private func backgroundPickerLayoutAnchor(for ids: Set<UUID>) -> LauncherItem? {
         store.visibleItems
@@ -494,19 +481,15 @@ struct CanvasView: View {
     /// Controls drawn above the tiles. A right-click on one must not open the menu of a tile it covers.
     private var contextMenuBlockedRects: [CGRect] {
         var rects: [CGRect] = []
-        if let pickerID = store.backgroundPickerItemID,
-           orderedItems.contains(where: { $0.id == pickerID }) {
-            let massIDs = backgroundPickerTargetIDs(anchorID: pickerID)
-            if let layoutAnchor = backgroundPickerLayoutAnchor(for: massIDs)
-                ?? orderedItems.first(where: { $0.id == pickerID }) {
-                let offset = pickerOffset(for: layoutAnchor)
-                rects.append(CGRect(
-                    x: offset.width,
-                    y: offset.height,
-                    width: ItemBackgroundPicker.width,
-                    height: ItemBackgroundPicker.height
-                ))
-            }
+        if let session = store.backgroundPicker,
+           let layoutAnchor = backgroundPickerLayoutAnchor(for: session.itemIDs) {
+            let offset = pickerOffset(for: layoutAnchor)
+            rects.append(CGRect(
+                x: offset.width,
+                y: offset.height,
+                width: ItemBackgroundPicker.width,
+                height: ItemBackgroundPicker.height
+            ))
         }
         if store.isMultiSelecting, !selectionBarFrame.isNull {
             rects.append(selectionBarFrame)

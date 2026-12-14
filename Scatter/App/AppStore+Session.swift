@@ -3,35 +3,22 @@ import AppKit
 
 extension AppStore {
     func requestSettings() {
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
         clearItemDragHover()
         clearSearch()
         clearCanvasSelection()
         settingsRequestID &+= 1
     }
 
-    /// Replace canvas selection with a single tile (or clear when `nil`). Draws the accent frame.
-    func setCanvasSelection(_ id: UUID?) {
-        if let id {
-            selectedItemIDs = [id]
-        } else {
-            selectedItemIDs = []
-        }
+    /// Open Background… for an already-resolved non-empty target set (no-op if empty).
+    func openBackgroundPicker(for itemIDs: Set<UUID>) {
+        backgroundPicker = BackgroundPickerSession(itemIDs: itemIDs)
     }
 
-    func clearCanvasSelection() {
-        selectedItemIDs = []
-    }
-
-    /// When keyboard focus is missing (or stale), adopt the tile under the pointer if any.
-    /// No-op while multi-selecting (Return / Space are gated off separately).
-    func ensureCanvasSelectionFromPointer() {
-        guard !isMultiSelecting else { return }
-        if let id = selectedItemID, findItem(id) != nil { return }
-        selectedItemIDs = []
-        guard let id = WindowBackgroundDragNSView.itemIDUnderMouse(),
-              visibleItems.contains(where: { $0.id == id }) else { return }
-        setCanvasSelection(id)
+    /// Drop picker targets that left the open collection; dismiss when none remain.
+    func pruneBackgroundPicker(toVisibleIDs ids: Set<UUID>) {
+        guard let session = backgroundPicker else { return }
+        backgroundPicker = BackgroundPickerSession(itemIDs: session.itemIDs.intersection(ids))
     }
 
     /// Space preview: keyDown shows non-key peek immediately; keyUp commits sticky or dismisses.
@@ -171,14 +158,14 @@ extension AppStore {
     }
 
     func requestPaste() {
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
         pasteRequestID &+= 1
     }
 
     /// Shift-click: toggle membership in `selectedItemIDs` (no open). UI follows cardinality.
     func toggleItemSelection(_ itemID: UUID) {
         guard visibleItems.contains(where: { $0.id == itemID }) else { return }
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
         clearItemDragHover()
         clearSearch()
         if selectedItemIDs.contains(itemID) {
@@ -192,6 +179,27 @@ extension AppStore {
     func pruneItemSelection(toVisibleIDs ids: Set<UUID>) {
         selectedItemIDs = selectedItemIDs.intersection(ids)
     }
+    
+    /// Replace canvas selection with a single tile. Draws the accent frame.
+    func setCanvasSelection(_ id: UUID) {
+        selectedItemIDs = [id]
+    }
+
+    func clearCanvasSelection() {
+        selectedItemIDs = []
+    }
+
+    /// When keyboard focus is missing (or stale), adopt the tile under the pointer if any.
+    /// No-op while multi-selecting (Return / Space are gated off separately).
+    func ensureCanvasSelectionFromPointer() {
+        guard !isMultiSelecting else { return }
+        if let id = selectedItemID, findItem(id) != nil { return }
+        selectedItemIDs = []
+        guard let id = WindowBackgroundDragNSView.itemIDUnderMouse(),
+              visibleItems.contains(where: { $0.id == id }) else { return }
+        setCanvasSelection(id)
+    }
+
 
     func showMainWindow() {
         isMainWindowVisible = true
@@ -209,7 +217,7 @@ extension AppStore {
         if isMultiSelecting {
             clearCanvasSelection()
         }
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
         ItemColorPanel.dismiss()
         openFailure = nil
         ingestFailureMessage = nil
@@ -256,10 +264,10 @@ extension AppStore {
     @discardableResult
     func dismissItemColorPanelAndPalette() -> Bool {
         let panelUp = NSColorPanel.shared.isVisible
-        let paletteUp = backgroundPickerItemID != nil
+        let paletteUp = backgroundPicker != nil
         guard panelUp || paletteUp else { return false }
         ItemColorPanel.dismiss()
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
         suppressHideFromCancel = true
         DispatchQueue.main.async { [weak self] in
             self?.suppressHideFromCancel = false

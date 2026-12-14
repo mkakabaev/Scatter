@@ -26,8 +26,18 @@ final class AppStore: ObservableObject {
     @Published var settingsRequestID: Int = 0
     /// Incremented each time the canvas should paste from the clipboard (⌘V).
     @Published var pasteRequestID: Int = 0
-    /// Item whose background palette is open. Transient; not persisted.
-    @Published var backgroundPickerItemID: UUID?
+    /// Open tile Background… palette. Owns the target ID set (snapshotted at open). Transient; not persisted.
+    @Published var backgroundPicker: BackgroundPickerSession?
+
+    /// Non-empty set of item IDs the Background… palette is editing.
+    struct BackgroundPickerSession: Equatable {
+        let itemIDs: Set<UUID>
+
+        init?(itemIDs: Set<UUID>) {
+            guard !itemIDs.isEmpty else { return nil }
+            self.itemIDs = itemIDs
+        }
+    }
     
     struct OpenFailure: Equatable {
         var itemName: String

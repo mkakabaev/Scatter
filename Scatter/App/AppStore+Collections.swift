@@ -12,7 +12,7 @@ extension AppStore {
         clearCanvasSelection()
         clearItemDragHover()
         clearSearch()
-        backgroundPickerItemID = nil
+        backgroundPicker = nil
     }
 
     func selectCollection(index: Int) {
