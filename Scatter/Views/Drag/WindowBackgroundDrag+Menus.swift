@@ -39,7 +39,7 @@ extension WindowBackgroundDragNSView {
         return itemID(at: convert(event.locationInWindow, from: nil))
     }
 
-    /// Hit-test in this view’s flipped coordinates. Blocked chrome (palette / selection bar) wins over tiles.
+    /// Hit-test in this view’s flipped coordinates. Blocked chrome (e.g. palette) wins over tiles.
     func itemID(at point: CGPoint) -> UUID? {
         guard bounds.contains(point) else { return nil }
         // The monitor sees every right-click in the window, including ones on a control that

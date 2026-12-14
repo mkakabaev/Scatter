@@ -119,7 +119,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
     /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).
     var itemContextMenuItems: ((UUID) -> [MenuItem])? = nil
-    /// Regions of this view covered by controls drawn above the tiles (palette, selection bar),
+    /// Regions of this view covered by controls drawn above the tiles (e.g. background palette),
     /// in the same flipped coordinates as `itemFrames`. A right-click inside one is not an item hit.
     var itemContextMenuBlockedRects: [CGRect] = []
     var itemDragHandling: ItemDragHandling? = nil

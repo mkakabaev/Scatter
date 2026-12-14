@@ -16,8 +16,6 @@ struct CanvasView: View {
     @State var renameFieldID = UUID()
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: PendingDrop?
-    /// Selection action bar frame in canvas coordinates; `.null` while it is not shown.
-    @State private var selectionBarFrame: CGRect = .null
 
     /// Held until Default / Open With {editor} / Cancel — whole batch is atomic.
     struct PendingDrop: Identifiable {
@@ -175,14 +173,6 @@ struct CanvasView: View {
                     .zIndex(1_600)
                 }
 
-                if store.isMultiSelecting {
-                    selectionActionBar
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                        .zIndex(1_200)
-                }
-
                 if !store.isSearching {
                     overflowChevrons(canvasSize: geo.size)
                         .zIndex(1_100)
@@ -190,7 +180,6 @@ struct CanvasView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .coordinateSpace(name: Self.canvasCoordinateSpace)
-            .onPreferenceChange(SelectionBarFrameKey.self) { selectionBarFrame = $0 }
             .padding(.top, Self.canvasTopInset)
             .onAppear { canvasSize = geo.size }
             .onChange(of: geo.size) { _, newSize in canvasSize = newSize }
@@ -417,38 +406,6 @@ struct CanvasView: View {
         LauncherOpen.open(item, store: store, policy: .respectOption)
     }
 
-    private var selectionActionBar: some View {
-        let count = store.selectedItemIDs.count
-        return HStack(spacing: 12) {
-            Text("\(count) Selected")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            Menu("Move to Collection") {
-                ForEach(store.sortedCollections) { collection in
-                    Button(collection.name) {
-                        store.moveItems(store.selectedItemIDs, toCollection: collection.id)
-                    }
-                    .disabled(collection.id == store.selectedCollection?.id)
-                }
-            }
-            Button("Remove", role: .destructive) {
-                store.removeItems(store.selectedItemIDs)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: SelectionBarFrameKey.self,
-                    value: proxy.frame(in: .named(Self.canvasCoordinateSpace))
-                )
-            }
-        )
-    }
-
     /// The search overlay or an alert covers the whole canvas. A right-click there is not meant
     /// for the tile (or empty canvas) underneath.
     private var canvasContextMenusBlocked: Bool {
@@ -457,21 +414,19 @@ struct CanvasView: View {
 
     /// Controls drawn above the tiles. A right-click on one must not open the menu of a tile it covers.
     private var contextMenuBlockedRects: [CGRect] {
-        var rects: [CGRect] = []
-        if let session = store.backgroundPicker,
-           let layoutAnchor = backgroundPickerLayoutAnchor(for: session.itemIDs) {
-            let offset = pickerOffset(for: layoutAnchor)
-            rects.append(CGRect(
+        guard let session = store.backgroundPicker,
+              let layoutAnchor = backgroundPickerLayoutAnchor(for: session.itemIDs) else {
+            return []
+        }
+        let offset = pickerOffset(for: layoutAnchor)
+        return [
+            CGRect(
                 x: offset.width,
                 y: offset.height,
                 width: ItemBackgroundPicker.width,
                 height: ItemBackgroundPicker.height
-            ))
-        }
-        if store.isMultiSelecting, !selectionBarFrame.isNull {
-            rects.append(selectionBarFrame)
-        }
-        return rects
+            ),
+        ]
     }
 
     private func noteExternalDrag(_ active: Bool) {
@@ -540,13 +495,5 @@ struct CanvasView: View {
     func launcherWindow() -> NSWindow? {
         NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible })
             ?? NSApp.windows.first(where: { $0 is LauncherWindow })
-    }
-}
-
-private struct SelectionBarFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .null
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if !next.isNull { value = next }
     }
 }

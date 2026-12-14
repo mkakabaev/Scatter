@@ -6,7 +6,6 @@ extension CanvasView {
     @ViewBuilder
     func overflowChevrons(canvasSize: CGSize) -> some View {
         let overflow = overflowEdges(canvasSize: canvasSize)
-        let bottomPad: CGFloat = store.isMultiSelecting ? 64 : 6
         // `.position` keeps hit targets button-sized (no full-canvas frame intercept).
         ZStack {
             if overflow.right {
@@ -15,7 +14,7 @@ extension CanvasView {
             }
             if overflow.bottom {
                 overflowChevronButton(systemName: "chevron.down", size: CGSize(width: 36, height: 32))
-                    .position(x: canvasSize.width / 2, y: canvasSize.height - bottomPad - 16)
+                    .position(x: canvasSize.width / 2, y: canvasSize.height - 22)
             }
         }
         .frame(width: canvasSize.width, height: canvasSize.height)
