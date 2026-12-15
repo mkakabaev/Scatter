@@ -162,7 +162,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`).
 - Show with `makeKeyAndOrderFront` + `orderFrontRegardless` + `.moveToActiveSpace` — never `NSApp.activate` on the main path (see [Must never](#must-never)).
-- Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible.
+- Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible. Invoking either brings that window frontmost (above the other if both exist).
 - Stay `.accessory` always.
 - Close traffic light only; resizable; no Dock miniaturize.
 - Content size persisted; each show centers on the **display under the mouse**.

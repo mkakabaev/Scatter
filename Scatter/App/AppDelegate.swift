@@ -401,6 +401,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let main = mainWindow, main.isVisible {
             window.order(.above, relativeTo: main.windowNumber)
         }
+        // `order(.above, main)` alone can park us under the other aux window.
+        for sibling in [settingsWindow, aboutWindow] {
+            guard let sibling, sibling !== window, sibling.isVisible else { continue }
+            window.order(.above, relativeTo: sibling.windowNumber)
+        }
         DispatchQueue.main.async { [weak self] in
             self?.suppressMainWindowRaise = false
         }
