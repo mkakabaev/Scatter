@@ -75,6 +75,7 @@
 		C9BF019505C90B6BBAF69AFF /* AppMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 889CA59228A8CC07D8B08E5F /* AppMain.swift */; };
 		CCD9AFBF5DFACDE74DCFEDA1 /* IconProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD34F2881CE2C64129FF6E2C /* IconProvider.swift */; };
 		D085D6FAE14E050CCE1F608E /* LauncherOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5B773EBDB4B75471650BE1 /* LauncherOpen.swift */; };
+		D0A68E74B8FEFA7BAED80681 /* NSPasteboard+PasteboardType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FFA6AA5C495828D15D4309F /* NSPasteboard+PasteboardType.swift */; };
 		D31CFEA9AB03FDE0B5CEFF77 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CA15542A5014170AC4C24E /* HotkeyManager.swift */; };
 		D5B2807210AB5F2BA2A4C963 /* QuickLookPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921CCCB1FC3740A201A13821 /* QuickLookPreview.swift */; };
 		D7D868599D0B202B0115F99B /* WindowBackgroundDrag+Drop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E18F6C71D2954370DAEF42 /* WindowBackgroundDrag+Drop.swift */; };
@@ -149,6 +150,7 @@
 		631F4007B797BA34F6D7A4DC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6D73760705670D045993475A /* MinimalBookmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimalBookmark.swift; sourceTree = "<group>"; };
 		6EDECA429A9721AC1E5D82B8 /* WebLinkFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebLinkFetcher.swift; sourceTree = "<group>"; };
+		6FFA6AA5C495828D15D4309F /* NSPasteboard+PasteboardType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSPasteboard+PasteboardType.swift"; sourceTree = "<group>"; };
 		72AE66ABD2AF1A1E2B558D6D /* PasteboardIngestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardIngestTests.swift; sourceTree = "<group>"; };
 		73439A9E375583E5EF9EB3A3 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		7A970F47DFE7EB87E4432E85 /* LauncherItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherItemView.swift; sourceTree = "<group>"; };
@@ -274,6 +276,7 @@
 				8BD1DB16166FEF5EF637E667 /* LauncherItemFactory.swift */,
 				E8938ECF89184377DD4870A9 /* LoginItemManager.swift */,
 				6D73760705670D045993475A /* MinimalBookmark.swift */,
+				6FFA6AA5C495828D15D4309F /* NSPasteboard+PasteboardType.swift */,
 				3F4A22EEC63396FA8C08D604 /* PasteboardIngest.swift */,
 				921CCCB1FC3740A201A13821 /* QuickLookPreview.swift */,
 				2F10219E725D5A6523C51F90 /* SearchLayoutTranslit.swift */,
@@ -591,6 +594,7 @@
 				907EFDC3E3ED3A891BBEE417 /* MainWindowView.swift in Sources */,
 				64DC09554BE5BCB55043BF86 /* MinimalBookmark.swift in Sources */,
 				0B3FCBB621264098FE265F14 /* NSColor+Hex.swift in Sources */,
+				D0A68E74B8FEFA7BAED80681 /* NSPasteboard+PasteboardType.swift in Sources */,
 				32B4747B9FF0CBA5FB3E0B01 /* OpenChoiceAlert.swift in Sources */,
 				35FBFEFFFA924C0F14F71737 /* OpenWithPanel.swift in Sources */,
 				F3C8D513301A87269555975B /* OpenWithResolver.swift in Sources */,
@@ -640,7 +644,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 31;
+				CURRENT_PROJECT_VERSION = 32;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -661,7 +665,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 31;
+				CURRENT_PROJECT_VERSION = 32;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -932,7 +936,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 31;
+				CURRENT_PROJECT_VERSION = 32;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;

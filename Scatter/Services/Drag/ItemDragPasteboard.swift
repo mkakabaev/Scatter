@@ -1,14 +1,8 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// Pasteboard payload for canvas launcher-item drags: private id for in-app move/copy,
 /// plus kind-specific public types for outside Scatter (Finder / other apps / Trash).
 enum ItemDragPasteboard {
-    /// Single source string — see `AppIdentity.internalItemDragTypeIdentifier`.
-    private static let typeIdentifier = AppIdentity.internalItemDragTypeIdentifier
-
-    static let pasteboardType = NSPasteboard.PasteboardType(typeIdentifier)
-
     /// Result of building a drag writer: public payload gates outside-app `.copy`.
     struct DragWriter {
         var pasteboardWriter: any NSPasteboardWriting
@@ -21,7 +15,7 @@ enum ItemDragPasteboard {
     /// Private id only (no public types).
     private static func makePasteboardItem(itemID: UUID) -> NSPasteboardItem {
         let pbItem = NSPasteboardItem()
-        pbItem.setString(itemID.uuidString, forType: pasteboardType)
+        pbItem.setString(itemID.uuidString, forType: .internalItem)
         return pbItem
     }
 
@@ -84,28 +78,25 @@ enum ItemDragPasteboard {
             // Temp webloc failed — still offer the link without a Finder file.
             let pbItem = makePasteboardItem(itemID: itemID)
             let absolute = url.absoluteString
-            pbItem.setString(absolute, forType: NSPasteboard.PasteboardType(UTType.url.identifier))
+            pbItem.setString(absolute, forType: .publicURL)
             pbItem.setString(absolute, forType: .string)
             let title = item.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty {
-                pbItem.setString(title, forType: NSPasteboard.PasteboardType("public.url-name"))
-                pbItem.setPropertyList(
-                    [[absolute], [title]],
-                    forType: NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")
-                )
+                pbItem.setString(title, forType: .urlName)
+                pbItem.setPropertyList([[absolute], [title]], forType: .webURLsWithTitles)
             }
             return DragWriter(pasteboardWriter: pbItem, allowsExternalCopy: true)
         }
     }
 
     static func itemID(from pasteboard: NSPasteboard) -> UUID? {
-        if let raw = pasteboard.string(forType: pasteboardType),
+        if let raw = pasteboard.string(forType: .internalItem),
            let id = UUID(uuidString: raw) {
             return id
         }
         // Session pasteboards sometimes expose the type only on the item, not the board.
         for item in pasteboard.pasteboardItems ?? [] {
-            if let raw = item.string(forType: pasteboardType),
+            if let raw = item.string(forType: .internalItem),
                let id = UUID(uuidString: raw) {
                 return id
             }

@@ -31,7 +31,7 @@ struct InternalItemDropTarget: NSViewRepresentable {
         view.session = session
         view.onScreenFrameChange = onScreenFrameChange
         view.onDrop = onDrop
-        view.registerForDraggedTypes([ItemDragPasteboard.pasteboardType])
+        view.registerForDraggedTypes([.internalItem])
         view.reportScreenFrame()
     }
 }

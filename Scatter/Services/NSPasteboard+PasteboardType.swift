@@ -1,0 +1,23 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// Shared custom / UTI pasteboard types used across ingest and external drag.
+extension NSPasteboard.PasteboardType {
+    /// Private canvas item id (`com.kakabaev.scatter.internal-item`). Stable across Debug / Install.
+    static let internalItem = NSPasteboard.PasteboardType("\(AppIdentity.productReverseDNS).internal-item")
+
+    /// Browser / webloc link title (`public.url-name`).
+    static let urlName = NSPasteboard.PasteboardType("public.url-name")
+
+    /// Legacy Safari / WebKit titles array (`WebURLsWithTitlesPboardType`).
+    static let webURLsWithTitles = NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")
+
+    /// VS Code / Cursor Explorer file copy (`code/file-list`).
+    static let vsCodeFileList = NSPasteboard.PasteboardType("code/file-list")
+
+    /// UTI-backed `public.url` (same raw value as `.URL` on current macOS).
+    static let publicURL = NSPasteboard.PasteboardType(UTType.url.identifier)
+
+    /// UTI-backed `public.file-url` (same raw value as `.fileURL` on current macOS).
+    static let publicFileURL = NSPasteboard.PasteboardType(UTType.fileURL.identifier)
+}

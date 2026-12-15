@@ -36,8 +36,7 @@ final class PasteboardIngestTests: XCTestCase {
 
     func testVSCodeFileListAllMissingYieldsEmpty() {
         let missing = "file:///tmp/scatter-code-list-\(UUID().uuidString).swift"
-        let type = NSPasteboard.PasteboardType("code/file-list")
-        pasteboard.setData(Data(missing.utf8), forType: type)
+        pasteboard.setData(Data(missing.utf8), forType: .vsCodeFileList)
         pasteboard.setString("https://example.com/", forType: .string)
 
         let contents = PasteboardIngest.read(from: pasteboard)

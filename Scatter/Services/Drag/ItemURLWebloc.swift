@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// Temp `.webloc` files for URL tiles (external drag + Quick Look page preview).
 /// Eager on-disk write — not `NSFilePromiseProvider` (Swift/AppKit promise + mixed pasteboard was unreliable).
@@ -10,10 +9,6 @@ final class ItemURLWebloc: NSObject {
     /// The `.webloc` file inside a unique temp folder (folder deleted on `cleanup()`).
     let weblocFileURL: URL
     private let tempDirectoryURL: URL
-
-    private static let publicURLType = NSPasteboard.PasteboardType(UTType.url.identifier)
-    private static let urlNameType = NSPasteboard.PasteboardType("public.url-name")
-    private static let webURLsWithTitlesType = NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")
 
     /// Write temp webloc + optional favicon (drag package or Quick Look). Nil if the write fails.
     /// Caller retains until done (Finder drag delay / QL session end), then `cleanup()`.
@@ -92,14 +87,14 @@ final class ItemURLWebloc: NSObject {
     /// Private id + temp `fileURL` + public URL/title types for the drag item.
     func makePasteboardItem() -> NSPasteboardItem {
         let pbItem = NSPasteboardItem()
-        pbItem.setString(itemID.uuidString, forType: ItemDragPasteboard.pasteboardType)
+        pbItem.setString(itemID.uuidString, forType: .internalItem)
         pbItem.setString(weblocFileURL.absoluteString, forType: .fileURL)
         let absolute = pageURL.absoluteString
-        pbItem.setString(absolute, forType: Self.publicURLType)
+        pbItem.setString(absolute, forType: .publicURL)
         pbItem.setString(absolute, forType: .string)
         if !title.isEmpty {
-            pbItem.setString(title, forType: Self.urlNameType)
-            pbItem.setPropertyList([[absolute], [title]], forType: Self.webURLsWithTitlesType)
+            pbItem.setString(title, forType: .urlName)
+            pbItem.setPropertyList([[absolute], [title]], forType: .webURLsWithTitles)
         }
         return pbItem
     }

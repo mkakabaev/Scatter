@@ -56,30 +56,19 @@ enum PasteboardIngest {
             }
         }
 
-        // Last resort: raw public.file-url / public.url strings on the pasteboard.
-        if let paths = pasteboard.propertyList(forType: .fileURL) as? [String] {
-            let urls = paths.compactMap { URL(string: $0) ?? URL(fileURLWithPath: $0) }
-            if !urls.isEmpty {
-                let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
-                return .untitled(existing)
-            }
-        }
         return PasteboardContents(items: [])
     }
 
     private static func webLink(on pasteboard: NSPasteboard) -> PasteboardContents? {
         guard let url = webURL(on: pasteboard) else { return nil }
-        let title = WebDisplayName.usableTitle(pasteboard.string(forType: urlNameType))
+        let title = WebDisplayName.usableTitle(pasteboard.string(forType: .urlName))
         return PasteboardContents(items: [.init(url: url, title: title)])
     }
 
-    private static let urlNameType = NSPasteboard.PasteboardType("public.url-name")
     /// Safari Copy Link / rich-link paste; other browsers typically omit this.
     private static let linkPresentationMetadataType = NSPasteboard.PasteboardType(
         "com.apple.linkpresentation.metadata"
     )
-    /// VS Code / Cursor Explorer file copy (Electron `clipboard.writeBuffer("code/file-list", …)`).
-    private static let vsCodeFileListType = NSPasteboard.PasteboardType("code/file-list")
 
     /// Heuristic: general pasteboard carries Link Presentation metadata → treat source as Safari.
     static func containsLinkPresentationMetadata(on pasteboard: NSPasteboard) -> Bool {
@@ -117,7 +106,7 @@ enum PasteboardIngest {
     }
 
     private static func urlsFromVSCodeFileList(on pasteboard: NSPasteboard) -> [URL]? {
-        guard let data = pasteboard.data(forType: vsCodeFileListType),
+        guard let data = pasteboard.data(forType: .vsCodeFileList),
               let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty else {
             return nil

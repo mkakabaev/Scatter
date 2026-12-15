@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     /// Stable lookup for ⌘V placement — avoids ambiguous walks when multiple drag views exist.
@@ -112,14 +111,14 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
         var types: [NSPasteboard.PasteboardType] = [
             .fileURL,
             .URL,
-            NSPasteboard.PasteboardType(UTType.url.identifier),
-            NSPasteboard.PasteboardType(UTType.fileURL.identifier),
+            .publicURL,
+            .publicFileURL,
         ]
         // Only the canvas surface that owns `itemDragHandling` accepts internal item drags.
         // The pass-through Finder overlay must NOT register this type — it sits above the
         // canvas and would swallow the session with a permanent reject (no snap UI / no drop).
         if itemDragHandling != nil {
-            types.append(ItemDragPasteboard.pasteboardType)
+            types.append(.internalItem)
         }
         registerForDraggedTypes(types)
     }
