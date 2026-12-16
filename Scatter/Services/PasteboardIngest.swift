@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// One pasteboard parse for Finder / browser / editor drop and ⌘V.
 struct PasteboardContents {
@@ -19,6 +20,56 @@ struct PasteboardContents {
 }
 
 enum PasteboardIngest {
+    /// Type-level “could ⌘V ingest this?” check for enabling Paste. Does not stat files or decode images.
+    /// A later `read` / `imagePNGData` may still be empty (missing paths, undecodable bitmap).
+    static func containsIngestiblePayload(on pasteboard: NSPasteboard) -> Bool {
+        let candidates: [NSPasteboard.PasteboardType] = [
+            .fileURL,
+            .filenames,
+            .vsCodeFileList,
+            .URL,
+            .png,
+            .tiff,
+        ]
+        if pasteboard.availableType(from: candidates) != nil {
+            return true
+        }
+        if let string = pasteboard.string(forType: .string), URL.httpURL(from: string) != nil {
+            return true
+        }
+        return (pasteboard.types ?? []).contains { type in
+            UTType(type.rawValue)?.conforms(to: .image) == true
+        }
+    }
+
+    /// Copy Link payload on `pasteboard`. Plain text and `public.url` are the absolute http(s) URL.
+    /// `public.url-name` and `WebURLsWithTitles` are set when `title` is a usable name.
+    /// No file URL (ingest prefers files and would skip the link), no private item id, and no
+    /// Link Presentation metadata (that marks a paste as Safari and can bind Always Open).
+    /// Returns false when `url` is not http(s) or the pasteboard rejects the write.
+    @discardableResult
+    static func writeLink(url: URL, title: String, to pasteboard: NSPasteboard = .general) -> Bool {
+        guard url.isHTTP else { return false }
+        let absolute = url.absoluteString
+        let name = linkTitle(title, urlString: absolute)
+        // Pasteboard-level writes: `writeObjects` drops the legacy WebURLsWithTitles type.
+        pasteboard.clearContents()
+        var types: [NSPasteboard.PasteboardType] = [.publicURL, .string]
+        if name != nil {
+            types.append(contentsOf: [.urlName, .webURLsWithTitles])
+        }
+        guard pasteboard.addTypes(types, owner: nil) != 0 else { return false }
+        guard pasteboard.setString(absolute, forType: .publicURL),
+              pasteboard.setString(absolute, forType: .string) else { return false }
+        if let name {
+            guard pasteboard.setString(name, forType: .urlName),
+                  pasteboard.setPropertyList([[absolute], [name]], forType: .webURLsWithTitles) else {
+                return false
+            }
+        }
+        return true
+    }
+
     /// Prefer on-disk file URLs; otherwise VS Code/Cursor `code/file-list`; otherwise http(s); otherwise any URL.
     /// Does not read raw bitmap pastes — those are ⌘V-only via `imagePNGData(from:)`.
     static func read(from pasteboard: NSPasteboard) -> PasteboardContents {
@@ -65,14 +116,9 @@ enum PasteboardIngest {
         return PasteboardContents(items: [.init(url: url, title: title)])
     }
 
-    /// Safari Copy Link / rich-link paste; other browsers typically omit this.
-    private static let linkPresentationMetadataType = NSPasteboard.PasteboardType(
-        "com.apple.linkpresentation.metadata"
-    )
-
     /// Heuristic: general pasteboard carries Link Presentation metadata → treat source as Safari.
     static func containsLinkPresentationMetadata(on pasteboard: NSPasteboard) -> Bool {
-        pasteboard.data(forType: linkPresentationMetadataType) != nil
+        pasteboard.data(forType: .linkPresentationMetadata) != nil
     }
 
     /// Raw clipboard bitmap for ⌘V when `read(from:)` is empty (screenshots, Copy Image, Preview).
@@ -134,10 +180,16 @@ enum PasteboardIngest {
                 return url
             }
         }
-        // Browser address-bar / plain Copy often puts only UTF-8 text on the clipboard.
+        // Browser address-bar / plain Copy often puts only UTF-8 text on the pasteboard.
         if let string = pasteboard.string(forType: .string), let url = URL.httpURL(from: string) {
             return url
         }
         return nil
+    }
+
+    /// Nil when empty or identical to the URL (same rule as `WebDisplayName.of`).
+    private static func linkTitle(_ title: String, urlString: String) -> String? {
+        guard let name = WebDisplayName.usableTitle(title), name != urlString else { return nil }
+        return name
     }
 }

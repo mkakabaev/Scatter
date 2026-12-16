@@ -98,7 +98,7 @@ extension WindowBackgroundDragNSView {
             let mi = NSMenuItem(
                 title: item.title,
                 action: #selector(ContextMenuHandler.invoke(_:)),
-                keyEquivalent: ""
+                keyEquivalent: item.keyEquivalent
             )
             mi.target = handler
             mi.isEnabled = enabled

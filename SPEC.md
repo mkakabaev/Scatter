@@ -255,13 +255,15 @@ Canonical rules (do not restate elsewhere):
 - Empty **rows** compress (`emptyRowHeightFactor`); empty **columns** do not. Consecutive empty rows preserved.
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
 - Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
-- Drop / ⌘V / Add… share `CanvasView+Ingest.commitIngest` (pasteboard order preserved).
+- Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved). Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
+- Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
 - Hide clears `pendingDrop`.
 - Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide).
 - ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-path fallthrough: see [Must never](#must-never).
 - Web links: http(s) only; no Open With dialog.
+- URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
 - Favicon/title: `WebLinkEnricher` (cancel on remove/hide).
 
@@ -325,7 +327,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate`).
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert half of that gate: `AppStore.isPresentingBlockingUI` — add new alerts there.
 - Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
-- Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromClipboard`.
+- Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Managed-paste external drag: see [Must never](#must-never). Do not subclass `NSFilePromiseProvider` in Swift; URL weblocs are eager temps (`ItemURLWebloc`).
 - Drag preview uses a custom `NSDraggingImageComponent` key (`itemDragImageComponentKey`), not `.icon` — Finder Desktop hover replaces `.icon`.
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.

@@ -166,11 +166,13 @@ extension CanvasView {
 
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;
     /// otherwise the next free grid cell(s).
+    /// Empty-canvas Paste passes the click point so the tile lands there even if the pointer
+    /// has moved onto the menu.
     /// URL + `com.apple.linkpresentation.metadata` → Always Open in Safari when Safari isn’t default.
     /// When the pasteboard has no file/URL payload, a raw bitmap is saved under `pasted-images/` and
     /// ingested as a normal image file. Bitmap runs only after `PasteboardIngest.read` is empty —
     /// never instead of a file/URL payload (including all-missing paths).
-    func pasteFromClipboard() {
+    func pasteFromPasteboard(at canvasPoint: CGPoint? = nil) {
         let pasteboard = NSPasteboard.general
         var contents = PasteboardIngest.read(from: pasteboard)
         if contents.isEmpty {
@@ -183,7 +185,8 @@ extension CanvasView {
         }
         let bindSafari = PasteboardIngest.containsLinkPresentationMetadata(on: pasteboard)
 
-        if let location = canvasPointUnderMouse() {
+        let location = canvasPoint ?? canvasPointUnderMouse()
+        if let location {
             let dropPoint = CGPoint(
                 x: max(0, location.x - tileWidth / 2),
                 y: max(0, location.y - tileHeight / 2)

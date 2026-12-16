@@ -15,6 +15,14 @@ extension NSPasteboard.PasteboardType {
     /// VS Code / Cursor Explorer file copy (`code/file-list`).
     static let vsCodeFileList = NSPasteboard.PasteboardType("code/file-list")
 
+    /// Legacy Finder filename array (`NSFilenamesPboardType`).
+    static let filenames = NSPasteboard.PasteboardType("NSFilenamesPboardType")
+
+    /// Safari Copy Link / rich-link paste (`com.apple.linkpresentation.metadata`).
+    static let linkPresentationMetadata = NSPasteboard.PasteboardType(
+        "com.apple.linkpresentation.metadata"
+    )
+
     /// UTI-backed `public.url` (same raw value as `.URL` on current macOS).
     static let publicURL = NSPasteboard.PasteboardType(UTType.url.identifier)
 

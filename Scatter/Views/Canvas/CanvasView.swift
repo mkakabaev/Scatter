@@ -191,7 +191,7 @@ struct CanvasView: View {
             .onAppear { canvasSize = geo.size }
             .onChange(of: geo.size) { _, newSize in canvasSize = newSize }
             .onChange(of: store.pasteRequestID) { _, _ in
-                pasteFromClipboard()
+                pasteFromPasteboard()
             }
             .onChange(of: store.visibleItems.map(\.id)) { _, ids in
                 let visible = Set(ids)

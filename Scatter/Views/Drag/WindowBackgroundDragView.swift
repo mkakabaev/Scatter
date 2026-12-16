@@ -23,6 +23,9 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var isBold: Bool = false
         /// When true, row shows a system checkbox (`NSMenuItem.state = .on`).
         var isOn: Bool = false
+        /// Shortcut drawn beside the title. Empty hides it. A context menu is not the main menu,
+        /// so this does not replace the launcher’s ⌘V monitor.
+        var keyEquivalent: String = ""
 
         static func separator() -> MenuItem {
             MenuItem(title: "", isSeparator: true)
@@ -37,6 +40,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
             image: NSImage? = nil,
             isBold: Bool = false,
             isOn: Bool = false,
+            keyEquivalent: String = "",
             isEnabled: ((CGPoint) -> Bool)? = nil,
             action: @escaping (CGPoint) -> Void
         ) {
@@ -48,6 +52,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
             self.image = image
             self.isBold = isBold
             self.isOn = isOn
+            self.keyEquivalent = keyEquivalent
         }
 
         private init(title: String, isSeparator: Bool) {

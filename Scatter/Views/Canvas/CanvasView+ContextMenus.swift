@@ -9,6 +9,13 @@ extension CanvasView {
         return [
             .init(title: "Add…") { point in pickAndAdd(at: point) },
             .separator(),
+            .init(
+                title: "Paste",
+                keyEquivalent: "v",
+                isEnabled: { _ in PasteboardIngest.containsIngestiblePayload(on: .general) },
+                action: { point in pasteFromPasteboard(at: point) }
+            ),
+            .separator(),
             .submenu(title: "Layout", children: [
                 .init(
                     title: "Delete Row",
@@ -120,6 +127,19 @@ extension CanvasView {
         items.append(.init(title: "Quick Look") { _ in
             store.showQuickLook(for: item)
         })
+        // Pasteboard commands stay in their own group (Copy Link, and later clipboard actions).
+        var pasteboardItems: [WindowBackgroundDragView.MenuItem] = []
+        if item.kind == .url, let pageURL = ItemURLResolver.resolve(item), pageURL.isHTTP {
+            pasteboardItems.append(.init(title: "Copy Link") { _ in
+                if !PasteboardIngest.writeLink(url: pageURL, title: item.displayName) {
+                    Feedback.somethingWentWrong()
+                }
+            })
+        }
+        if !pasteboardItems.isEmpty {
+            items.append(.separator())
+            items.append(contentsOf: pasteboardItems)
+        }
         if item.supportsOpenWith {
             items.append(.separator())
             if item.kind == .url {
