@@ -279,9 +279,9 @@ enum SnapToGrid {
 
     // MARK: - Interactive layout
 
-    /// Where `itemID` would land (drag ghost).
+    /// Dashed drop-target frame for `itemID` (full pale cell bounds).
     /// Landing cell is whichever pale cell contains the **icon center**.
-    /// Empty landing rows keep empty pitch; occupied landings use max(row mates, dragging painted).
+    /// Returns `.null` when the landing is the item’s current cell (no-op drop).
     /// Origin row stays occupied until drop commits.
     static func previewFrame(
         itemID: UUID,
@@ -290,29 +290,18 @@ enum SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> CGRect {
-        guard let dragging = items.first(where: { $0.id == itemID }),
-              let plan = placementPlan(
-                itemID: itemID,
-                proposed: proposed,
-                items: items,
-                settings: settings,
-                canvasSize: canvasSize
-              )
-        else { return .null }
+        guard let plan = placementPlan(
+            itemID: itemID,
+            proposed: proposed,
+            items: items,
+            settings: settings,
+            canvasSize: canvasSize
+        ) else { return .null }
 
         let geometry = plan.pitchesForGeometry
         let top = geometry.position(row: plan.landing.row, column: plan.landing.column)
-        let painted = dragging.paintedHeight > 0
-            ? dragging.paintedHeight
-            : paintedTileHeight(for: dragging, settings: settings)
-        let paintedPitch = painted + CGFloat(settings.gridSpacingVertical)
-        // Empty strip stays empty-height; occupied landing grows to fit the dragged title.
-        let rowH: CGFloat
-        if geometry.isOccupied(plan.landing.row) {
-            rowH = max(geometry.height(row: plan.landing.row), paintedPitch)
-        } else {
-            rowH = geometry.height(row: plan.landing.row)
-        }
+        // Pale cell height from current lattice (empty strips stay empty-height).
+        let rowH = geometry.height(row: plan.landing.row)
         let cellW = geometry.columnWidth
         guard cellW > 0, rowH > 0 else { return .null }
 
@@ -328,34 +317,7 @@ enum SnapToGrid {
         if cell.maxX > canvasSize.width, canvasSize.width > cell.minX {
             cell.size.width = canvasSize.width - cell.minX
         }
-        let maxSize = CGSize(
-            width: TileMetrics.tileWidth(iconSize: settings.iconSize),
-            height: TileMetrics.tileHeight(
-                iconSize: settings.iconSize,
-                labelSize: settings.labelSize,
-                titleLineLimit: settings.titleLineLimit
-            )
-        )
-        let paintedSize = CGSize(width: maxSize.width, height: painted)
-        // Center the reserved slot. A short title keeps that top edge and only draws the painted height.
-        let slot = CGSize(
-            width: min(maxSize.width, cell.width),
-            height: min(maxSize.height, cell.height)
-        )
-        let slotOrigin = CGPoint(
-            x: cell.midX - slot.width / 2,
-            y: cell.midY - slot.height / 2
-        )
-        let size = CGSize(
-            width: min(paintedSize.width, slot.width),
-            height: min(paintedSize.height, slot.height)
-        )
-        return CGRect(
-            x: slotOrigin.x + (slot.width - size.width) / 2,
-            y: slotOrigin.y,
-            width: size.width,
-            height: size.height
-        )
+        return cell
     }
 
     static func placeReplacing(
@@ -388,6 +350,7 @@ enum SnapToGrid {
     }
 
     /// Shared drop-target resolution for preview + commit.
+    /// `nil` when `itemID` is unknown or the landing cell is the item’s current cell.
     private static func placementPlan(
         itemID: UUID,
         proposed: CGPoint,
@@ -395,7 +358,7 @@ enum SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> PlacementPlan? {
-        guard items.contains(where: { $0.id == itemID }) else { return nil }
+        guard let dragging = items.first(where: { $0.id == itemID }) else { return nil }
 
         let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
         // Geometry while dragging: items as laid out (origin row still occupied).
@@ -406,6 +369,8 @@ enum SnapToGrid {
             cell(for: proposed, pitches: pitchesForGeometry, settings: settings, bounds: bounds),
             to: bounds
         )
+        // Same column/row as the source — leave in place (no dashed target / no commit).
+        if target == cell(of: dragging) { return nil }
 
         var assignments: [UUID: Cell] = [:]
         for item in items where item.id != itemID {
@@ -417,7 +382,7 @@ enum SnapToGrid {
         }
 
         // Do NOT merge the landing into pitches for preview — an empty half-height
-        // strip must stay half-height so the ghost centers in that shorter cell.
+        // strip must stay half-height so the dashed target matches that shorter cell.
         return PlacementPlan(
             landing: target,
             assignments: assignments,
@@ -573,6 +538,29 @@ enum SnapToGrid {
         return Cell(column: maxColumn, row: maxRow)
     }
 
+    /// Auto-place bounds (sidebar move/copy, paste). Columns require the tile to fit fully
+    /// inside the canvas so packing does not introduce a right overflow chevron.
+    /// Drag lattice still uses `gridBounds` (overhanging pale strip stays droppable).
+    static func placementGridBounds(canvasSize: CGSize?, settings: AppState.Settings) -> Cell {
+        let columnWidth = cellWidth(settings: settings)
+        let emptyH = emptyRowHeight(settings: settings)
+        guard let canvasSize, columnWidth > 0, emptyH > 0 else {
+            return Cell(column: 5, row: 8)
+        }
+        let usableWidth = max(columnWidth, canvasSize.width - origin.x)
+        let usableHeight = max(emptyH, canvasSize.height - origin.y)
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let tileH = TileMetrics.tileHeight(
+            iconSize: settings.iconSize,
+            labelSize: settings.labelSize,
+            titleLineLimit: settings.titleLineLimit
+        )
+        // Tile right edge must stay ≤ canvas right: origin.x + col*pitch + tileW ≤ width.
+        let maxColumn = max(0, Int(floor((usableWidth - tileW) / columnWidth)))
+        let maxRow = max(0, Int(floor((usableHeight - tileH) / emptyH)))
+        return Cell(column: maxColumn, row: maxRow)
+    }
+
     private static func clamp(_ cell: Cell, to bounds: Cell) -> Cell {
         Cell(
             column: min(max(0, cell.column), bounds.column),
@@ -650,7 +638,7 @@ enum SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> (point: CGPoint, cell: Cell) {
-        let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+        let bounds = placementGridBounds(canvasSize: canvasSize, settings: settings)
         let occupied = Set(items.map { cell(of: $0) })
         let free = nearestFreeCell(from: Cell(column: 0, row: 0), occupied: occupied, bounds: bounds)
         // Treat the free cell’s row as occupied for Y so a new tile does not land in empty pitch.

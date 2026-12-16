@@ -71,25 +71,53 @@ extension AppStore {
 
     /// Option-drag copy onto another collection: clone into the target; original stays put.
     func copyItem(_ itemID: UUID, toCollection collectionID: UUID) {
-        guard let original = findItem(itemID) else { return }
+        copyItems([itemID], toCollection: collectionID)
+    }
+
+    /// Option-drag copy of one or more tiles onto another collection. Atomic: if any managed-paste
+    /// clone fails, discard partial sidecars/pastes and leave the store unchanged.
+    func copyItems(_ itemIDs: Set<UUID>, toCollection collectionID: UUID) {
+        guard !itemIDs.isEmpty else { return }
         guard state.collections.contains(where: { $0.id == collectionID }) else { return }
-        guard let clone = makeItemClone(of: original) else { return }
+        var originals: [LauncherItem] = []
+        for id in itemIDs {
+            if let item = findItem(id) { originals.append(item) }
+        }
+        guard !originals.isEmpty else { return }
+        originals.sort {
+            if $0.gridRow != $1.gridRow { return $0.gridRow < $1.gridRow }
+            return $0.gridColumn < $1.gridColumn
+        }
+
+        var clones: [LauncherItem] = []
+        clones.reserveCapacity(originals.count)
+        for original in originals {
+            guard let clone = makeItemClone(of: original) else {
+                discardAbortedClones(clones)
+                return
+            }
+            clones.append(clone)
+        }
+
         withAnimation(Self.layoutAnimation) {
             mutate {
                 guard let dest = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
                 let prefs = $0.settings
-                let occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
+                var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
                 let canvas = canvasSizeFromWindowSettings()
-                let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: prefs)
-                var placed = clone
-                let free = SnapToGrid.nearestFreeCell(
-                    from: .init(column: 0, row: 0),
-                    occupied: occupied,
-                    bounds: bounds
-                )
-                placed.gridColumn = free.column
-                placed.gridRow = free.row
-                $0.collections[dest].items.append(placed)
+                // Fully-visible columns only — do not pack into an overhang that would add a right chevron.
+                let bounds = SnapToGrid.placementGridBounds(canvasSize: canvas, settings: prefs)
+                for var placed in clones {
+                    let free = SnapToGrid.nearestFreeCell(
+                        from: .init(column: 0, row: 0),
+                        occupied: occupied,
+                        bounds: bounds
+                    )
+                    placed.gridColumn = free.column
+                    placed.gridRow = free.row
+                    occupied.insert(free)
+                    $0.collections[dest].items.append(placed)
+                }
                 SnapToGrid.applyCompressedPositions(
                     items: &$0.collections[dest].items,
                     settings: $0.settings
@@ -98,6 +126,16 @@ extension AppStore {
         }
         // Same cleanup as a sidebar click — clears canvas selection pointing at the source collection.
         selectCollection(collectionID)
+    }
+
+    /// Roll back icon / managed-paste sidecars from clones that never entered the store.
+    private func discardAbortedClones(_ clones: [LauncherItem]) {
+        ItemIconStore.remove(itemIDs: Set(clones.map(\.id)))
+        for clone in clones {
+            if let url = ItemURLResolver.resolve(clone), PastedImageStore.isManaged(url) {
+                PastedImageStore.removeIfManaged(url)
+            }
+        }
     }
 
     /// End of a move drag: take the drop cell; displace others only as needed (gap-preserving row shift).
@@ -371,7 +409,8 @@ extension AppStore {
                 let prefs = $0.settings
                 var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
                 let canvas = canvasSizeFromWindowSettings()
-                let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: prefs)
+                // Fully-visible columns only — do not pack into an overhang that would add a right chevron.
+                let bounds = SnapToGrid.placementGridBounds(canvasSize: canvas, settings: prefs)
                 for var item in moving {
                     let free = SnapToGrid.nearestFreeCell(
                         from: .init(column: 0, row: 0),

@@ -37,8 +37,8 @@ final class WindowBackgroundDragNSView: NSView, NSDraggingSource {
     var externalDragActive = false
     /// True while an accepted internal item drag is over this canvas (snap UI).
     var internalDragActive = false
-    /// Active canvas item drag (for outside mask + Trash). Cleared in `draggingSession:endedAt:`.
-    var activeItemDragID: UUID?
+    /// Active canvas item drag ids (for outside mask + Trash). Cleared in `draggingSession:endedAt:`.
+    var activeItemDragIDs: Set<UUID> = []
     /// Whether the active item drag published `fileURL` / `public.url` (apps: false).
     var activeItemDragAllowsExternalCopy = false
     /// Temp webloc / pasted-image link for the in-flight session.

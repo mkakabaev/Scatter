@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-14
+**Last reviewed:** 2026-12-16
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -85,7 +85,7 @@ Paths below are under `Scatter/` unless noted.
 | Identity / Application Support / private drag UTI | `App/AppIdentity.swift` |
 | Windows, status item, visibility | `App/AppDelegate.swift` |
 | State mutations + transient UI session | `App/AppStore*.swift` |
-| In-flight canvas drag chrome (source hide) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
+| In-flight canvas drag chrome (single ghost / multi dim) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
 | Persistence / seed / backups / sidecars | `Services/Persistence/*` |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Color persistence (hex DTO) | `Models/HexColor.swift` (codec: `Services/Persistence/NSColor+Hex.swift`) |
@@ -198,8 +198,8 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 Canonical rules (do not restate elsewhere):
 
-- One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove only).
-- Multi: no in-canvas drag; open / arrows / Space / type-to-search off.
+- One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
+- Multi: open / arrows / Space / type-to-search off. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
 - Collection switch and empty-canvas click clear the set.
 - Also clear multi on Escape / search start / Settings.
@@ -241,14 +241,16 @@ Canonical rules (do not restate elsewhere):
 - Persist only on commit: `finalizeItemPlacement` (move) or `copyItem` (Option). Cancel writes nothing.
 - Drop commits via `SnapToGrid.placeReplacing` (may pass canvas edge); then expand if clipped. See [Must never](#must-never).
 - **Option evaluated at drop.**
-- Multi-select suppresses reposition drag.
-- Sidebar cross-collection: `InternalItemDropTarget`; target by dragged item **icon center**, not cursor.
+- **Multi drag** (pressed tile ∈ `selectedItemIDs`, count ≥ 2): drag the whole selection. Internal accept = sidebar collection only (no canvas `placeReplacing`, no pale grid). External = one `NSDraggingItem` per tile (same kind rules as single). Sources stay put at reduced opacity (`ItemDragSessionController`). Option-copy → `copyItems` (atomic; managed-paste failure aborts batch).
+- Single-item drag: source stays put as a dim ghost (`ItemDragSessionController.sourceGhostOpacity`) unless Option (full). Dropping on the item’s own column/row is rejected (no dashed target, no `placeReplacing` / Option-copy).
+- Sidebar cross-collection: `InternalItemDropTarget`; target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `itemDragHoverCollectionID` (same probe as highlight) so mouse-up coordinate drift cannot reject a highlighted drop.
+- Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
 - Crossing a collection clears selection; drop calls `selectCollection`.
-- Drop target only while icon center is in the snap lattice and not over another collection — else leave in place (no nearest-cell snap).
-- Grid chrome: `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`.
+- Single-item drop target only while icon center is in the snap lattice, not over another collection, and not the source cell — else leave in place (no nearest-cell snap).
+- Grid chrome (single only): `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`. Dashed target = pale cell bounds (`previewFrame`), not painted title size.
 - **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`.
-- Option outside is a no-op. Successful external copy leaves the tile.
-- Dock Trash `.delete` → `removeItems` (tile only for non-owned targets).
+- Option outside is a no-op. Successful external copy leaves the tile(s).
+- Dock Trash `.delete` → `removeItems` for all dragged ids (tile only for non-owned targets).
 - Apps: private id + `[.delete]` only (no bundle export — see [Must never](#must-never)).
 - Files/folders/URLs: pasteboard masks and temps live in those types — do not restate here.
 - Managed-paste external drag: temp copy only — see [Must never](#must-never).

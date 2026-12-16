@@ -113,15 +113,22 @@ struct CollectionSidebar: View {
                 onScreenFrameChange: { id, rect in
                     store.updateSidebarRowFrame(id, screenRect: rect)
                 },
-                onDrop: { itemID, isCopy in
-                    // Target follows the icon center — may be a different row than this view.
-                    guard let icon = itemDragSession.iconCenterScreenPoint(settings: store.state.settings),
-                          let dest = store.itemDragSidebarTarget(atScreenPoint: icon)
-                    else { return false }
+                onDrop: { itemIDs, isCopy, cursorScreen in
+                    // Prefer the highlighted row (same probe as drag-move). Fresh mouse-up
+                    // coordinate conversion can miss even while highlight is still showing.
+                    let dest = store.itemDragHoverCollectionID
+                        ?? {
+                            guard let icon = itemDragSession.iconCenterScreenPoint(
+                                settings: store.state.settings,
+                                cursorScreenPoint: cursorScreen
+                            ) else { return nil }
+                            return store.itemDragSidebarTarget(atScreenPoint: icon)
+                        }()
+                    guard let dest else { return false }
                     if isCopy {
-                        store.copyItem(itemID, toCollection: dest)
+                        store.copyItems(itemIDs, toCollection: dest)
                     } else {
-                        store.moveItem(itemID, toCollection: dest)
+                        store.moveItems(itemIDs, toCollection: dest)
                     }
                     return true
                 }

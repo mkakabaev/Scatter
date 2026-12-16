@@ -85,24 +85,25 @@ struct WindowBackgroundDragView: NSViewRepresentable {
 
     /// Canvas tile pointer + internal drop (nil on sidebar chrome / pass-through overlay).
     struct ItemDragHandling {
-        /// When true, suppress in-canvas reposition drag (multi-select).
-        var isMultiSelecting: () -> Bool
+        /// IDs included when a drag starts from `pressedID` (multi when that tile is selected).
+        /// Primary (pressed) should be first; remaining in stable grid order.
+        var dragItemIDs: (UUID) -> [UUID]
         /// Short click (no drag). Shift toggles membership; otherwise sole-select + open / modifiers.
         var onItemClick: (UUID) -> Void
         var dragImage: (UUID) -> NSImage?
         /// Private id + optional public file/URL types for outside-app drops.
         var makeDragWriter: (UUID) -> ItemDragPasteboard.DragWriter
-        var onSessionBegan: (UUID, Bool /* hideSource */, CGSize /* grabOffset */) -> Void
+        var onSessionBegan: (Set<UUID>, UUID /* primary */, Bool /* hideSource */, CGSize /* grabOffset */) -> Void
         var onHideSourceChanged: (Bool) -> Void
         var onSessionEnded: () -> Void
-        /// Dock Trash (outside session ended with `.delete`) — remove tile only.
-        var onExternalDelete: (UUID) -> Void
+        /// Dock Trash (outside session ended with `.delete`) — remove tiles only.
+        var onExternalDelete: (Set<UUID>) -> Void
         /// Internal drag over canvas. `cursorInView` is flipped view coords; return whether the
-        /// lattice accepts (shows snap UI). `isCopy` reflects Option at this update.
-        var onInternalDragUpdated: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+        /// drop is accepted (snap UI for single; sidebar-only for multi). `isCopy` = Option.
+        var onInternalDragUpdated: (Set<UUID>, CGPoint, Bool /* isCopy */) -> Bool
         var onInternalDragExited: () -> Void
         /// Commit internal drop on canvas. Return false to reject (slide-back).
-        var onInternalDrop: (UUID, CGPoint, Bool /* isCopy */) -> Bool
+        var onInternalDrop: (Set<UUID>, CGPoint, Bool /* isCopy */) -> Bool
         /// Session moved (including over the sidebar). `cursorInView` is this canvas view’s coords.
         var onDragMovedInView: (CGPoint) -> Void
     }

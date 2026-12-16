@@ -136,8 +136,7 @@ struct CanvasView: View {
 
                 ForEach(orderedItems) { item in
                     let origin = item.position
-                    let hideSource = itemDragSession.draggingItemID == item.id
-                        && itemDragSession.hidesSource
+                    let sourceOpacity = itemDragSession.sourceOpacity(for: item.id)
                     LauncherItemView(
                         item: item,
                         iconSize: iconSize,
@@ -148,8 +147,8 @@ struct CanvasView: View {
                     )
                     .frame(width: tileWidth, height: paintedHeight(for: item), alignment: .top)
                     .offset(x: origin.x, y: origin.y)
-                    .opacity(hideSource ? 0 : 1)
-                    .animation(hideSource ? nil : AppStore.layoutAnimation, value: item.position)
+                    .opacity(sourceOpacity)
+                    .animation(sourceOpacity < 1 ? nil : AppStore.layoutAnimation, value: item.position)
                     // Pointer is owned by `WindowBackgroundDragView` (NSDraggingSession).
                     .allowsHitTesting(false)
                 }
@@ -241,7 +240,9 @@ struct CanvasView: View {
 
     private var itemDragHandling: WindowBackgroundDragView.ItemDragHandling {
         WindowBackgroundDragView.ItemDragHandling(
-            isMultiSelecting: { store.isMultiSelecting },
+            dragItemIDs: { pressedID in
+                dragItemIDs(startingFrom: pressedID)
+            },
             onItemClick: { itemID in
                 guard let item = store.visibleItems.first(where: { $0.id == itemID }) else { return }
                 handleClick(item)
@@ -259,8 +260,13 @@ struct CanvasView: View {
             makeDragWriter: { itemID in
                 ItemDragPasteboard.makeDragWriter(itemID: itemID, item: store.findItem(itemID))
             },
-            onSessionBegan: { itemID, hideSource, grabOffset in
-                itemDragSession.begin(itemID: itemID, hideSource: hideSource, grabOffset: grabOffset)
+            onSessionBegan: { itemIDs, primaryID, hideSource, grabOffset in
+                itemDragSession.begin(
+                    itemIDs: itemIDs,
+                    primaryID: primaryID,
+                    hideSource: hideSource,
+                    grabOffset: grabOffset
+                )
             },
             onHideSourceChanged: { hide in
                 itemDragSession.setHidesSource(hide)
@@ -270,22 +276,30 @@ struct CanvasView: View {
                 store.clearItemDragHover()
                 itemDragSession.end()
             },
-            onExternalDelete: { itemID in
-                store.removeItem(itemID)
+            onExternalDelete: { itemIDs in
+                store.removeItems(itemIDs)
             },
-            onInternalDragUpdated: { itemID, cursorInView, _ in
-                updateInternalCanvasDrag(itemID: itemID, cursorInView: cursorInView)
+            onInternalDragUpdated: { itemIDs, cursorInView, _ in
+                updateInternalCanvasDrag(itemIDs: itemIDs, cursorInView: cursorInView)
             },
             onInternalDragExited: {
                 publishDropTarget(nil)
             },
-            onInternalDrop: { itemID, cursorInView, isCopy in
-                commitInternalCanvasDrop(itemID: itemID, cursorInView: cursorInView, isCopy: isCopy)
+            onInternalDrop: { itemIDs, cursorInView, isCopy in
+                commitInternalCanvasDrop(itemIDs: itemIDs, cursorInView: cursorInView, isCopy: isCopy)
             },
             onDragMovedInView: { cursorInView in
                 syncItemDragSidebarHover(cursorInView: cursorInView)
             }
         )
+    }
+
+    /// Multi-drag when the pressed tile is already in a multi selection; otherwise just that tile.
+    private func dragItemIDs(startingFrom pressedID: UUID) -> [UUID] {
+        let selected = store.selectedItemIDs
+        guard selected.contains(pressedID), selected.count >= 2 else { return [pressedID] }
+        let ordered = store.visibleItems.filter { selected.contains($0.id) }.map(\.id)
+        return [pressedID] + ordered.filter { $0 != pressedID }
     }
 
     private func tileOrigin(forCursor cursorInView: CGPoint) -> CGPoint {
@@ -294,6 +308,7 @@ struct CanvasView: View {
 
     /// Sidebar hover follows the icon center (same probe as canvas cell targeting).
     private func syncItemDragSidebarHover(cursorInView: CGPoint) {
+        itemDragSession.noteCursorInCanvasView(cursorInView)
         guard itemDragSession.isActive,
               let icon = itemDragSession.iconCenterScreenPoint(
                 cursorInCanvasView: cursorInView,
@@ -307,9 +322,33 @@ struct CanvasView: View {
         store.setItemDragHoverCollection(dest)
     }
 
-    /// Snap UI when the icon center is in the lattice and not over another collection.
-    /// Still accepts when the icon is over a sidebar collection so canvas can receive and re-route the drop.
-    private func updateInternalCanvasDrag(itemID: UUID, cursorInView: CGPoint) -> Bool {
+    /// Prefer the highlighted collection (matches what the user sees) over a fresh probe.
+    private func sidebarDropDestination(
+        cursorInView: CGPoint? = nil,
+        cursorScreenPoint: CGPoint? = nil
+    ) -> UUID? {
+        if let highlighted = store.itemDragHoverCollectionID {
+            return highlighted
+        }
+        let icon: CGPoint?
+        if let cursorInView {
+            icon = itemDragSession.iconCenterScreenPoint(
+                cursorInCanvasView: cursorInView,
+                settings: store.state.settings
+            )
+        } else {
+            icon = itemDragSession.iconCenterScreenPoint(
+                settings: store.state.settings,
+                cursorScreenPoint: cursorScreenPoint
+            )
+        }
+        guard let icon else { return nil }
+        return store.itemDragSidebarTarget(atScreenPoint: icon)
+    }
+
+    /// Single-item: snap UI when the icon center is in the lattice (and not over another collection).
+    /// Multi-item: sidebar collection only — no pale grid / canvas reposition.
+    private func updateInternalCanvasDrag(itemIDs: Set<UUID>, cursorInView: CGPoint) -> Bool {
         syncItemDragSidebarHover(cursorInView: cursorInView)
         let proposed = tileOrigin(forCursor: cursorInView)
         if let icon = itemDragSession.iconCenterScreenPoint(
@@ -319,6 +358,14 @@ struct CanvasView: View {
             publishDropTarget(nil)
             return true
         }
+        if itemIDs.count >= 2 {
+            publishDropTarget(nil)
+            return false
+        }
+        guard let itemID = itemIDs.first else {
+            publishDropTarget(nil)
+            return false
+        }
         guard isIconCenterInGrid(forTileOrigin: proposed) else {
             publishDropTarget(nil)
             return false
@@ -327,6 +374,7 @@ struct CanvasView: View {
             publishDropTarget(nil)
             return false
         }
+        // `.null` when out of lattice plumbing fails, or landing is the item’s own cell.
         let frame = SnapToGrid.previewFrame(
             itemID: itemID,
             proposed: proposed,
@@ -339,21 +387,30 @@ struct CanvasView: View {
         return target != nil
     }
 
-    private func commitInternalCanvasDrop(itemID: UUID, cursorInView: CGPoint, isCopy: Bool) -> Bool {
+    private func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
         let proposed = tileOrigin(forCursor: cursorInView)
-        if let icon = itemDragSession.iconCenterScreenPoint(
-            cursorInCanvasView: cursorInView,
-            settings: store.state.settings
-        ), let dest = store.itemDragSidebarTarget(atScreenPoint: icon) {
+        if let dest = sidebarDropDestination(cursorInView: cursorInView) {
             if isCopy {
-                store.copyItem(itemID, toCollection: dest)
+                store.copyItems(itemIDs, toCollection: dest)
             } else {
-                store.moveItem(itemID, toCollection: dest)
+                store.moveItems(itemIDs, toCollection: dest)
             }
             publishDropTarget(nil)
             return true
         }
+        // Multi: internal accept is sidebar-only (no canvas placeReplacing).
+        guard itemIDs.count == 1, let itemID = itemIDs.first else { return false }
         guard isIconCenterInGrid(forTileOrigin: proposed) else { return false }
+        guard let collection = store.selectedCollection else { return false }
+        // Same cell as the source (or unresolvable): do not move/copy — leave in place.
+        let frame = SnapToGrid.previewFrame(
+            itemID: itemID,
+            proposed: proposed,
+            items: collection.items,
+            settings: store.state.settings,
+            canvasSize: canvasSize
+        )
+        guard frame != .null else { return false }
         if isCopy {
             store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize)
         } else {
@@ -443,8 +500,8 @@ struct CanvasView: View {
     /// Pale lattice of snap cells, shown with the dashed drop target and during Finder/browser drags.
     private var dragGridOverlay: some View {
         let lineColor = store.state.settings.backgroundColor.nsColor.isLightBackground
-            ? Color.black.opacity(0.16)
-            : Color.white.opacity(0.16)
+            ? Color.black.opacity(0.08)
+            : Color.white.opacity(0.08)
         let items = store.selectedCollection?.items ?? []
         let settings = store.state.settings
         let size = canvasSize

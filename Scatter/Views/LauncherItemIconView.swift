@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Main item icon with optional Open With app badge (bottom-trailing).
-/// App / folder / favicon tiles stay flat (Finder Icon view); image/video posters get a soft shadow via `IconProvider`.
+/// System app/folder icons keep their baked-in shadow; custom favicon / media PNGs get a matching soft shadow via `IconProvider`.
 struct LauncherItemIconView: View {
     let item: LauncherItem
     let size: CGFloat

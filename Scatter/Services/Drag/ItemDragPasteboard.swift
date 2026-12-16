@@ -89,22 +89,30 @@ enum ItemDragPasteboard {
         }
     }
 
-    static func itemID(from pasteboard: NSPasteboard) -> UUID? {
-        if let raw = pasteboard.string(forType: .internalItem),
-           let id = UUID(uuidString: raw) {
-            return id
-        }
-        // Session pasteboards sometimes expose the type only on the item, not the board.
+    /// All private canvas item ids on the drag (multi = one pasteboard item per tile).
+    static func itemIDs(from pasteboard: NSPasteboard) -> [UUID] {
+        var ids: [UUID] = []
+        var seen = Set<UUID>()
         for item in pasteboard.pasteboardItems ?? [] {
-            if let raw = item.string(forType: .internalItem),
-               let id = UUID(uuidString: raw) {
-                return id
-            }
+            guard let raw = item.string(forType: .internalItem),
+                  let id = UUID(uuidString: raw),
+                  seen.insert(id).inserted else { continue }
+            ids.append(id)
         }
-        return nil
+        if ids.isEmpty,
+           let raw = pasteboard.string(forType: .internalItem),
+           let id = UUID(uuidString: raw) {
+            ids.append(id)
+        }
+        return ids
+    }
+
+    /// First private id (primary / single-item path). Prefer `itemIDs(from:)` for multi.
+    static func itemID(from pasteboard: NSPasteboard) -> UUID? {
+        itemIDs(from: pasteboard).first
     }
 
     static func containsInternalItem(_ pasteboard: NSPasteboard) -> Bool {
-        itemID(from: pasteboard) != nil
+        !itemIDs(from: pasteboard).isEmpty
     }
 }

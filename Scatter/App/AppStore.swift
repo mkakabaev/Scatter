@@ -19,7 +19,7 @@ final class AppStore: ObservableObject {
     /// Sole selected tile when `selectedItemIDs.count == 1` (Return / arrows / Space).
     var selectedItemID: UUID? { selectedItemIDs.count == 1 ? selectedItemIDs.first : nil }
 
-    /// Two or more tiles selected (multi context menu; no open / drag / arrows / Space).
+    /// Two or more tiles selected (multi context menu; no open / arrows / Space).
     var isMultiSelecting: Bool { selectedItemIDs.count >= 2 }
     @Published var isMainWindowVisible: Bool = false
     /// Incremented each time Settings should be shown (edge-trigger-safe reopen).

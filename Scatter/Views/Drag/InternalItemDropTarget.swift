@@ -9,8 +9,9 @@ struct InternalItemDropTarget: NSViewRepresentable {
     var session: ItemDragSessionController
     /// Publishes this row’s AppKit screen frame for icon-center hit-testing (nil on detach).
     var onScreenFrameChange: (UUID, CGRect?) -> Void
-    /// Resolve drop from the icon center (may target a different row than this view).
-    var onDrop: (_ itemID: UUID, _ isCopy: Bool) -> Bool
+    /// Commit using the highlighted / icon-center destination. `cursorScreen` is the drag
+    /// location in AppKit screen coords (fallback probe when hover was never set).
+    var onDrop: (_ itemIDs: Set<UUID>, _ isCopy: Bool, _ cursorScreen: CGPoint) -> Bool
 
     func makeNSView(context: Context) -> InternalItemDropNSView {
         let view = InternalItemDropNSView()
@@ -40,7 +41,7 @@ final class InternalItemDropNSView: NSView {
     var collectionID: UUID = UUID()
     weak var session: ItemDragSessionController?
     var onScreenFrameChange: ((UUID, CGRect?) -> Void)?
-    var onDrop: ((UUID, Bool) -> Bool)?
+    var onDrop: ((Set<UUID>, Bool, CGPoint) -> Bool)?
 
     override var isFlipped: Bool { true }
 
@@ -70,27 +71,32 @@ final class InternalItemDropNSView: NSView {
         onScreenFrameChange?(collectionID, window.convertToScreen(rectInWindow))
     }
 
+    private func cursorScreenPoint(from sender: NSDraggingInfo) -> CGPoint {
+        guard let window else { return NSEvent.mouseLocation }
+        let inWindow = convert(sender.draggingLocation, to: nil)
+        return window.convertPoint(toScreen: inWindow)
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         draggingUpdated(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         // Accept whenever an internal item is over any sidebar row so drop can re-target by icon center.
-        guard ItemDragPasteboard.itemID(from: sender.draggingPasteboard) != nil else {
+        guard ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) else {
             return []
         }
         return NSEvent.modifierFlags.contains(.option) ? .copy : .move
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        ItemDragPasteboard.itemID(from: sender.draggingPasteboard) != nil
+        ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) else {
-            return false
-        }
+        let ids = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        guard !ids.isEmpty else { return false }
         let isCopy = NSEvent.modifierFlags.contains(.option)
-        return onDrop?(itemID, isCopy) ?? false
+        return onDrop?(ids, isCopy, cursorScreenPoint(from: sender)) ?? false
     }
 }

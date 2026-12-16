@@ -9,8 +9,9 @@ extension WindowBackgroundDragNSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
-            return updateInternalDrag(sender, itemID: itemID)
+        let itemIDs = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        if !itemIDs.isEmpty {
+            return updateInternalDrag(sender, itemIDs: itemIDs)
         }
         let operation: NSDragOperation = canAcceptExternal(sender) ? .copy : []
         setExternalDragActive(operation == .copy)
@@ -42,14 +43,12 @@ extension WindowBackgroundDragNSView {
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+        let itemIDs = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        if !itemIDs.isEmpty {
             guard itemDragHandling != nil else { return false }
             let point = convert(sender.draggingLocation, from: nil)
-            guard let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) else {
-                return false
-            }
             let isCopy = NSEvent.modifierFlags.contains(.option)
-            return itemDragHandling?.onInternalDragUpdated(itemID, point, isCopy) ?? false
+            return itemDragHandling?.onInternalDragUpdated(itemIDs, point, isCopy) ?? false
         }
         return canAcceptExternal(sender)
     }
@@ -60,13 +59,14 @@ extension WindowBackgroundDragNSView {
             setExternalDragActive(false)
             setInternalDragActive(false)
         }
-        if let itemID = ItemDragPasteboard.itemID(from: sender.draggingPasteboard) {
+        let itemIDs = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        if !itemIDs.isEmpty {
             guard let handling = itemDragHandling else { return false }
             // Back canvas + pass-through overlay can both be asked; commit once.
             guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
             let point = convert(sender.draggingLocation, from: nil)
             let isCopy = NSEvent.modifierFlags.contains(.option)
-            let ok = handling.onInternalDrop(itemID, point, isCopy)
+            let ok = handling.onInternalDrop(itemIDs, point, isCopy)
             handling.onInternalDragExited()
             return ok
         }
@@ -81,7 +81,7 @@ extension WindowBackgroundDragNSView {
         return true
     }
 
-    func updateInternalDrag(_ sender: NSDraggingInfo, itemID: UUID) -> NSDragOperation {
+    func updateInternalDrag(_ sender: NSDraggingInfo, itemIDs: Set<UUID>) -> NSDragOperation {
         guard let handling = itemDragHandling else {
             setInternalDragActive(false)
             return []
@@ -89,7 +89,7 @@ extension WindowBackgroundDragNSView {
         setExternalDragActive(false)
         let point = convert(sender.draggingLocation, from: nil)
         let isCopy = NSEvent.modifierFlags.contains(.option)
-        let accepted = handling.onInternalDragUpdated(itemID, point, isCopy)
+        let accepted = handling.onInternalDragUpdated(itemIDs, point, isCopy)
         setInternalDragActive(accepted)
         guard accepted else { return [] }
         return isCopy ? .copy : .move

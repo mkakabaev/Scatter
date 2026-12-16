@@ -7,8 +7,8 @@ enum IconProvider {
     @MainActor
     private static var faviconCache: [FaviconCacheKey: NSImage] = [:]
 
-    /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing.
-    /// Image / video posters (including pasted bitmaps) also get a soft drop shadow; favicons do not.
+    /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing
+    /// plus a soft drop shadow tuned to sit beside system app icons.
     /// `*.code-workspace` uses the effective handler icon (Scatter Open With → Finder/LS
     /// per-file binding → global `.code-workspace` default) — not always the type-wide default.
     @MainActor
@@ -17,14 +17,9 @@ enum IconProvider {
         if ItemURLResolver.isCodeWorkspace(item), let handler = workspaceHandlerURL(for: item) {
             image = NSWorkspace.shared.icon(forFile: handler.path)
         } else if let data = item.iconPNGData, let custom = NSImage(data: data) {
-            // URL favicons and image/video ingest thumbnails share the same squircle framing.
+            // URL favicons and image/video ingest thumbnails share the same squircle + shadow.
             custom.isTemplate = false
-            return insetLikeMacOSIcon(
-                custom,
-                pngData: data,
-                pointSize: size,
-                castsShadow: isMediaPreviewIcon(item)
-            )
+            return insetLikeMacOSIcon(custom, pngData: data, pointSize: size)
         } else if item.kind == .url {
             image = NSWorkspace.shared.icon(for: UTType.html)
         } else if let url = ItemURLResolver.resolve(item) {
@@ -33,12 +28,6 @@ enum IconProvider {
             image = NSImage(named: NSImage.applicationIconName) ?? NSImage()
         }
         return scaled(image, to: size)
-    }
-
-    /// File tiles with custom PNG are image/video posters (or ⌘V pastes) — not URL favicons.
-    private static func isMediaPreviewIcon(_ item: LauncherItem) -> Bool {
-        guard item.kind == .file, let url = ItemURLResolver.resolve(item) else { return false }
-        return FileThumbnailGenerator.isSupported(at: url)
     }
 
     /// System icon for an app (or any on-disk) URL. Default size matches AppKit menu rows.
@@ -79,16 +68,15 @@ enum IconProvider {
     private static func insetLikeMacOSIcon(
         _ image: NSImage,
         pngData: Data,
-        pointSize: CGFloat,
-        castsShadow: Bool
+        pointSize: CGFloat
     ) -> NSImage {
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let key = FaviconCacheKey(pngData: pngData, pointSize: pointSize, scale: scale, castsShadow: castsShadow)
+        let key = FaviconCacheKey(pngData: pngData, pointSize: pointSize, scale: scale)
         if let cached = faviconCache[key] {
             return cached
         }
         let renderer = ImageRenderer(
-            content: WebIconCanvas(image: image, pointSize: pointSize, castsShadow: castsShadow)
+            content: WebIconCanvas(image: image, pointSize: pointSize)
         )
         renderer.scale = scale
         guard let rendered = renderer.nsImage else {
@@ -120,16 +108,14 @@ private struct FaviconCacheKey: Hashable {
     let pngCount: Int
     let pointSize: CGFloat
     let scale: CGFloat
-    let castsShadow: Bool
 
-    init(pngData: Data, pointSize: CGFloat, scale: CGFloat, castsShadow: Bool) {
+    init(pngData: Data, pointSize: CGFloat, scale: CGFloat) {
         var hasher = Hasher()
         hasher.combine(pngData)
         pngHash = hasher.finalize()
         pngCount = pngData.count
         self.pointSize = pointSize
         self.scale = scale
-        self.castsShadow = castsShadow
     }
 }
 
@@ -143,7 +129,6 @@ private struct WebIconCanvas: View {
 
     let image: NSImage
     let pointSize: CGFloat
-    let castsShadow: Bool
 
     var body: some View {
         let content = pointSize * Self.macOSIconContentScale
@@ -152,20 +137,16 @@ private struct WebIconCanvas: View {
         let fitted = content / sourceSide
         let drawSize = CGSize(width: source.width * fitted, height: source.height * fitted)
         let cornerRadius = min(drawSize.width, drawSize.height) * Self.cornerRadiusFraction
-        // Soft depth for photo/video posters; kept inside the icon-grid margin so canvas `.clipped()` is safe.
-        let shadowRadius = max(2, content * 0.05)
-        let shadowY = max(1, content * 0.035)
+        // Match baked-in system app-icon shadows: tighter blur / offset, kept inside the icon-grid margin.
+        let shadowRadius = max(1.5, content * 0.032)
+        let shadowY = max(0.75, content * 0.02)
 
         Image(nsImage: image)
             .resizable()
             .interpolation(.high)
             .frame(width: drawSize.width, height: drawSize.height)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(
-                color: castsShadow ? Color.black.opacity(0.2) : .clear,
-                radius: castsShadow ? shadowRadius : 0,
-                y: castsShadow ? shadowY : 0
-            )
+            .shadow(color: Color.black.opacity(0.18), radius: shadowRadius, y: shadowY)
             .frame(width: pointSize, height: pointSize)
     }
 }

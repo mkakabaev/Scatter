@@ -28,17 +28,17 @@ extension WindowBackgroundDragNSView {
         endedAt screenPoint: NSPoint,
         operation: NSDragOperation
     ) {
-        let deletedID = (operation == .delete) ? activeItemDragID : nil
-        activeItemDragID = nil
+        let deletedIDs = (operation == .delete) ? activeItemDragIDs : []
+        activeItemDragIDs = []
         activeItemDragAllowsExternalCopy = false
         if let cleanup = activeDragEndCleanup {
             activeDragEndCleanup = nil
             pendingDragTempCleanups.append(cleanup)
             schedulePendingDragTempSafetyCleanup()
         }
-        if let deletedID {
+        if !deletedIDs.isEmpty {
             Feedback.draggedToTrash()
-            itemDragHandling?.onExternalDelete(deletedID)
+            itemDragHandling?.onExternalDelete(deletedIDs)
         }
         itemDragHandling?.onSessionEnded()
     }
@@ -88,8 +88,6 @@ extension WindowBackgroundDragNSView {
         guard let window else { return }
         let start = event.locationInWindow
         var beganSession = false
-        /// Past threshold while multi-selecting: mouseUp is a no-op (not a click/open).
-        var suppressedMultiDrag = false
 
         window.trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp],
@@ -98,21 +96,16 @@ extension WindowBackgroundDragNSView {
         ) { tracked, stop in
             guard let tracked else { return }
             if tracked.type == .leftMouseUp {
-                if !beganSession, !suppressedMultiDrag {
+                if !beganSession {
                     DispatchQueue.main.async { handling.onItemClick(itemID) }
                 }
                 stop.pointee = true
                 return
             }
-            if beganSession || suppressedMultiDrag { return }
+            if beganSession { return }
             let dx = tracked.locationInWindow.x - start.x
             let dy = tracked.locationInWindow.y - start.y
             guard hypot(dx, dy) >= self.dragThreshold else { return }
-            // Multi-select: no reposition drag — ignore the press once it becomes a drag.
-            if handling.isMultiSelecting() {
-                suppressedMultiDrag = true
-                return
-            }
             beganSession = true
             self.beginItemDraggingSession(itemID: itemID, event: event, handling: handling)
             stop.pointee = true
@@ -124,30 +117,56 @@ extension WindowBackgroundDragNSView {
         event: NSEvent,
         handling: WindowBackgroundDragView.ItemDragHandling
     ) {
-        guard let frame = itemFrames.first(where: { $0.id == itemID })?.frame else { return }
+        guard let primaryFrame = itemFrames.first(where: { $0.id == itemID })?.frame else { return }
+        var ids = handling.dragItemIDs(itemID)
+        if ids.isEmpty { ids = [itemID] }
+        if !ids.contains(itemID) { ids.insert(itemID, at: 0) }
+
         let mouse = convert(event.locationInWindow, from: nil)
-        let grabOffset = CGSize(width: mouse.x - frame.minX, height: mouse.y - frame.minY)
-        let hideSource = !NSEvent.modifierFlags.contains(.option)
-        handling.onSessionBegan(itemID, hideSource, grabOffset)
+        let grabOffset = CGSize(width: mouse.x - primaryFrame.minX, height: mouse.y - primaryFrame.minY)
+        // Multi keeps sources dim; single leaves a dim ghost unless Option (full opacity).
+        let hideSource = ids.count < 2 && !NSEvent.modifierFlags.contains(.option)
+        handling.onSessionBegan(Set(ids), itemID, hideSource, grabOffset)
 
         flushPendingDragTempCleanups()
-        let writer = handling.makeDragWriter(itemID)
-        activeItemDragID = itemID
-        activeItemDragAllowsExternalCopy = writer.allowsExternalCopy
-        activeDragEndCleanup = writer.cleanupAfterDrag
 
-        let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
-        draggingItem.draggingFrame = frame
-        let image = handling.dragImage(itemID)
-        // Custom key (not `.icon`): Finder’s `updateDraggingItemsForDrag` replaces
-        // the standard icon component with the file’s Finder glyph on Desktop hover.
-        draggingItem.imageComponentsProvider = {
-            guard let image else { return [] }
-            let component = NSDraggingImageComponent(key: Self.itemDragImageComponentKey)
-            component.contents = image
-            component.frame = CGRect(origin: .zero, size: frame.size)
-            return [component]
+        var draggingItems: [NSDraggingItem] = []
+        var cleanups: [() -> Void] = []
+        var allowsExternalCopy = false
+
+        for id in ids {
+            guard let frame = itemFrames.first(where: { $0.id == id })?.frame else { continue }
+            let writer = handling.makeDragWriter(id)
+            if writer.allowsExternalCopy { allowsExternalCopy = true }
+            if let cleanup = writer.cleanupAfterDrag {
+                cleanups.append(cleanup)
+            }
+            let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
+            draggingItem.draggingFrame = frame
+            let image = handling.dragImage(id)
+            // Custom key (not `.icon`): Finder’s `updateDraggingItemsForDrag` replaces
+            // the standard icon component with the file’s Finder glyph on Desktop hover.
+            draggingItem.imageComponentsProvider = {
+                guard let image else { return [] }
+                let component = NSDraggingImageComponent(key: Self.itemDragImageComponentKey)
+                component.contents = image
+                component.frame = CGRect(origin: .zero, size: frame.size)
+                return [component]
+            }
+            draggingItems.append(draggingItem)
         }
-        beginDraggingSession(with: [draggingItem], event: event, source: self)
+
+        guard !draggingItems.isEmpty else {
+            handling.onSessionEnded()
+            return
+        }
+
+        activeItemDragIDs = Set(ids)
+        activeItemDragAllowsExternalCopy = allowsExternalCopy
+        activeDragEndCleanup = cleanups.isEmpty ? nil : {
+            cleanups.forEach { $0() }
+        }
+
+        beginDraggingSession(with: draggingItems, event: event, source: self)
     }
 }

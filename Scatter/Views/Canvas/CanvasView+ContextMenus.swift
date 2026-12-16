@@ -162,7 +162,7 @@ extension CanvasView {
         items.append(.init(title: "Background…") { _ in
             store.openBackgroundPicker(for: [item.id])
         })
-        var moreChildren: [WindowBackgroundDragView.MenuItem] = [
+        let moreChildren: [WindowBackgroundDragView.MenuItem] = [
             .init(
                 title: timeZoneMenuTitle,
                 isOn: item.applyTimeZone,

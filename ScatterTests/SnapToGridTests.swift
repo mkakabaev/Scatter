@@ -196,6 +196,9 @@ final class SnapToGridTests: XCTestCase {
         let bounds = SnapToGrid.gridBounds(canvasSize: size, settings: settings)
         let overhangColumn = lastFullTileColumn + 1
         XCTAssertEqual(bounds.column, overhangColumn)
+        // Auto-place must not use that overhang column (would add a right chevron).
+        let placeBounds = SnapToGrid.placementGridBounds(canvasSize: size, settings: settings)
+        XCTAssertEqual(placeBounds.column, lastFullTileColumn)
 
         let shiftX = CGFloat(settings.gridSpacingHorizontal) / 2
         let stripLeft = SnapToGrid.origin.x - shiftX + CGFloat(overhangColumn) * cellW
@@ -271,6 +274,68 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(placed, [a])
     }
 
+    func testPlaceReplacingOntoOwnCellReturnsUnchanged() {
+        let a = item(column: 1, row: 0, name: "A")
+        let proposed = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 1,
+            items: [a],
+            settings: settings
+        )
+        let placed = SnapToGrid.placeReplacing(
+            itemID: a.id,
+            proposed: proposed,
+            items: [a],
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(placed, [a])
+        XCTAssertTrue(
+            SnapToGrid.previewFrame(
+                itemID: a.id,
+                proposed: proposed,
+                items: [a],
+                settings: settings,
+                canvasSize: canvas
+            ) == .null
+        )
+    }
+
+    func testPreviewFrameMatchesPaleCellBounds() {
+        var items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 2, row: 0, name: "B"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        let a = items[0]
+        let proposed = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 1,
+            items: items,
+            settings: settings
+        )
+        let frame = SnapToGrid.previewFrame(
+            itemID: a.id,
+            proposed: proposed,
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertFalse(frame == .null)
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: settings)
+        let top = pitches.position(row: 0, column: 1)
+        let expected = CGRect(
+            x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2,
+            y: top.y - CGFloat(settings.gridSpacingVertical) / 2,
+            width: pitches.columnWidth,
+            height: pitches.height(row: 0)
+        )
+        XCTAssertEqual(frame.origin.x, expected.origin.x, accuracy: 0.001)
+        XCTAssertEqual(frame.origin.y, expected.origin.y, accuracy: 0.001)
+        XCTAssertEqual(frame.width, expected.width, accuracy: 0.001)
+        XCTAssertEqual(frame.height, expected.height, accuracy: 0.001)
+    }
+
     func testInsertAndDeleteEmptyRowShiftsGrid() {
         var items = [
             item(column: 0, row: 0, name: "A"),
@@ -297,6 +362,33 @@ final class SnapToGridTests: XCTestCase {
         )
         XCTAssertEqual(placement.cell.column, 1)
         XCTAssertEqual(placement.cell.row, 0)
+    }
+
+    func testNextFreePlacementWrapsBeforeOverhangColumn() {
+        let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        let cellW = tileW + settings.gridSpacingHorizontal
+        let lastFullTileColumn = 3
+        let canvasWidth =
+            SnapToGrid.origin.x
+            + CGFloat(lastFullTileColumn) * cellW
+            + tileW
+            + cellW * 0.4
+        let size = CGSize(width: canvasWidth, height: 600)
+        XCTAssertGreaterThan(
+            SnapToGrid.gridBounds(canvasSize: size, settings: settings).column,
+            SnapToGrid.placementGridBounds(canvasSize: size, settings: settings).column
+        )
+        var items: [LauncherItem] = []
+        for column in 0...lastFullTileColumn {
+            items.append(item(column: column, row: 0, name: "C\(column)"))
+        }
+        let placement = SnapToGrid.nextFreePlacement(
+            items: items,
+            settings: settings,
+            canvasSize: size
+        )
+        XCTAssertEqual(placement.cell.column, 0)
+        XCTAssertEqual(placement.cell.row, 1)
     }
 
     private func item(
