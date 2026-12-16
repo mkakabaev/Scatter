@@ -5,6 +5,9 @@ struct CanvasView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject private var itemDragSession: ItemDragSessionController
     @State private var dropTargetFrame: CGRect?
+    /// Last non-null landing cell — kept while fading out so the dashed chrome can animate.
+    @State private var animatedDropTargetFrame: CGRect?
+    @State private var dropTargetVisible = false
     /// Finder/browser drags over this canvas. A depth covers the back drop view and the
     /// pass-through overlay both reporting enter/exit for one drag.
     @State private var externalDropDepth = 0
@@ -121,15 +124,16 @@ struct CanvasView: View {
                     .allowsHitTesting(false)
                     .zIndex(400)
 
-                if let dropTargetFrame, dropTargetFrame != .null {
+                if let animatedDropTargetFrame {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color.accentColor.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(Color.accentColor.opacity(0.14))
                         )
-                        .frame(width: dropTargetFrame.width, height: dropTargetFrame.height)
-                        .offset(x: dropTargetFrame.minX, y: dropTargetFrame.minY)
+                        .frame(width: animatedDropTargetFrame.width, height: animatedDropTargetFrame.height)
+                        .offset(x: animatedDropTargetFrame.minX, y: animatedDropTargetFrame.minY)
+                        .opacity(dropTargetVisible ? 1 : 0)
                         .allowsHitTesting(false)
                         .zIndex(500)
                 }
@@ -272,7 +276,7 @@ struct CanvasView: View {
                 itemDragSession.setHidesSource(hide)
             },
             onSessionEnded: {
-                dropTargetFrame = nil
+                publishDropTarget(nil)
                 store.clearItemDragHover()
                 itemDragSession.end()
             },
@@ -432,14 +436,31 @@ struct CanvasView: View {
         return true
     }
 
+    private static let dropTargetAnimation = Animation.easeInOut(duration: 0.15)
+
     /// Drag tracking runs in `.eventTracking` — schedule UI so the pale grid paints mid-drag.
     private func publishDropTarget(_ frame: CGRect?) {
+        let apply = {
+            dropTargetFrame = frame
+            if let frame, frame != .null {
+                // Cell hops snap; only opacity is animated for appear / disappear.
+                animatedDropTargetFrame = frame
+                guard !dropTargetVisible else { return }
+                withAnimation(Self.dropTargetAnimation) {
+                    dropTargetVisible = true
+                }
+            } else if dropTargetVisible {
+                withAnimation(Self.dropTargetAnimation) {
+                    dropTargetVisible = false
+                }
+            }
+        }
         if RunLoop.current.currentMode == .eventTracking {
             Task { @MainActor in
-                dropTargetFrame = frame
+                apply()
             }
         } else {
-            dropTargetFrame = frame
+            apply()
         }
     }
 
