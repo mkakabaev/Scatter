@@ -75,7 +75,9 @@ extension WindowBackgroundDragNSView {
         // AppKit delivers the drop to one of them; ignore a second delivery of the same drag.
         guard Self.claimDrop(changeCount: sender.draggingPasteboard.changeCount) else { return true }
         let point = convert(sender.draggingLocation, from: nil)
-        let contents = PasteboardIngest.read(from: sender.draggingPasteboard)
+        // File-promise drops (Screenshot UI) materialize into pasted-images; pure `read` stays
+        // for drag-update caching only.
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: sender.draggingPasteboard)
         guard !contents.isEmpty else { return false }
         onURLsDropped(contents, point)
         return true
@@ -130,7 +132,7 @@ extension WindowBackgroundDragNSView {
             return acceptCacheResult
         }
         acceptCacheChangeCount = changeCount
-        acceptCacheResult = !PasteboardIngest.read(from: sender.draggingPasteboard).isEmpty
+        acceptCacheResult = PasteboardIngest.canAcceptDrop(on: sender.draggingPasteboard)
         return acceptCacheResult
     }
 

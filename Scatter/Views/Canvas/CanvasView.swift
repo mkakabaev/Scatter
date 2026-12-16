@@ -384,7 +384,8 @@ struct CanvasView: View {
             publishDropTarget(nil)
             return false
         }
-        // `.null` when out of lattice plumbing fails, or landing is the item’s own cell.
+        // `.null` when landing is the item’s own cell — still publish so the pale grid
+        // shows after a small drag shift; dashed target only draws for a real frame.
         let frame = SnapToGrid.previewFrame(
             itemID: itemID,
             proposed: proposed,
@@ -392,9 +393,8 @@ struct CanvasView: View {
             settings: store.state.settings,
             canvasSize: canvasSize
         )
-        let target = frame == .null ? nil : frame
-        publishDropTarget(target)
-        return target != nil
+        publishDropTarget(frame)
+        return frame != .null
     }
 
     private func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
@@ -507,7 +507,8 @@ struct CanvasView: View {
         externalDropDepth = max(0, externalDropDepth + (active ? 1 : -1))
     }
 
-    /// Pale lattice of snap cells, shown with the dashed drop target and during Finder/browser drags.
+    /// Pale lattice of snap cells: single-item canvas drag once the icon is in the lattice
+    /// (including the source cell), and during Finder/browser drags. Dashed target is separate.
     private var dragGridOverlay: some View {
         let lineColor = store.state.settings.backgroundColor.nsColor.isLightBackground
             ? Color.black.opacity(0.08)

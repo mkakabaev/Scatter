@@ -114,7 +114,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `Qu
 
 - Path: `~/Library/Application Support/<folder>/state.json` (`AppIdentity.applicationSupportDirectory`). Installed → `Scatter`; Xcode/dev → `Scatter Dev`. Separate libraries (no auto-copy: see [Must never](#must-never)).
 - Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `iconPNGData` is session memory only — write sidecar first (`ItemIconStore`). Launch hydrate loads existing sidecars. Media thumbs on Finder ingest (`FileThumbnailEnricher`).
-- ⌘V bitmaps: `pasted-images/` beside `icons/` (`PastedImageStore`). Normal **file** items; remove / delete collection → `NSWorkspace.recycle` (not unlink). Option-clone of managed paste: see [Must never](#must-never).
+- ⌘V bitmaps and Screenshot UI file-promise drops: `pasted-images/` beside `icons/` (`PastedImageStore`). Normal **file** items; remove / delete collection → `NSWorkspace.recycle` (not unlink). Option-clone of managed paste: see [Must never](#must-never).
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert — except quit flush (`Feedback.report` only).
 - Unreadable / undecodable `state.json`: see [Must never](#must-never) (rotate up to 3 backups, starter seed, launch alert naming the backup).
 - One bad item or collection shell is skipped (lossy); same backup + launch alert with count. Invalid settings `HexColor` → default background; invalid item hex → clear swatch — neither fails decode / seeds.
@@ -247,7 +247,7 @@ Canonical rules (do not restate elsewhere):
 - Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
 - Crossing a collection clears selection; drop calls `selectCollection`.
 - Single-item drop target only while icon center is in the snap lattice, not over another collection, and not the source cell — else leave in place (no nearest-cell snap).
-- Grid chrome (single only): `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`. Dashed target = pale cell bounds (`previewFrame`), not painted title size.
+- Grid chrome (single only): `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`. Pale lattice once the icon is in the snap lattice (including the source cell — not gated on a different landing). Dashed target only for a non-source landing = pale cell bounds (`previewFrame`), not painted title size.
 - **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`.
 - Option outside is a no-op. Successful external copy leaves the tile(s).
 - Dock Trash `.delete` → `removeItems` for all dragged ids (tile only for non-owned targets).
@@ -263,7 +263,7 @@ Canonical rules (do not restate elsewhere):
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
 - Hide clears `pendingDrop`.
 - Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide).
-- ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-path fallthrough: see [Must never](#must-never).
+- ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-promise image drops (Screenshot UI): `readMaterializingFilePromises` on drop commit only — never in drag-update `read`. File-path fallthrough: see [Must never](#must-never).
 - Web links: http(s) only; no Open With dialog.
 - URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
@@ -330,6 +330,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert half of that gate: `AppStore.isPresentingBlockingUI` — add new alerts there.
 - Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
+- Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop.
 - Managed-paste external drag: see [Must never](#must-never). Do not subclass `NSFilePromiseProvider` in Swift; URL weblocs are eager temps (`ItemURLWebloc`).
 - Drag preview uses a custom `NSDraggingImageComponent` key (`itemDragImageComponentKey`), not `.icon` — Finder Desktop hover replaces `.icon`.
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.

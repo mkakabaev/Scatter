@@ -121,4 +121,70 @@ final class PasteboardIngestTests: XCTestCase {
             file.resolvingSymlinksInPath().path
         )
     }
+
+    func testFilePromiseWithPNGMaterializesManagedPaste() throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-screenshot-\(UUID().uuidString).png")
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        XCTAssertNoThrow(try png.write(to: temp))
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        pasteboard.writeObjects([temp as NSURL])
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setString("public.png", forType: .promisedFileContentType)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        XCTAssertTrue(PasteboardIngest.containsFilePromise(on: pasteboard))
+        XCTAssertTrue(PasteboardIngest.canAcceptDrop(on: pasteboard))
+
+        // Pure read still sees the temp path (drag-update must not write).
+        let raw = PasteboardIngest.read(from: pasteboard)
+        XCTAssertEqual(raw.items.count, 1)
+        XCTAssertEqual(
+            raw.items[0].url.resolvingSymlinksInPath().path,
+            temp.resolvingSymlinksInPath().path
+        )
+        XCTAssertFalse(PastedImageStore.isManaged(raw.items[0].url))
+
+        let materialized = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(materialized.items.count, 1)
+        let managed = materialized.items[0].url
+        defer { PastedImageStore.removeIfManaged(managed) }
+        XCTAssertTrue(PastedImageStore.isManaged(managed))
+        XCTAssertNotEqual(
+            managed.resolvingSymlinksInPath().path,
+            temp.resolvingSymlinksInPath().path
+        )
+    }
+
+    func testFilePromiseAbsentKeepsNormalFileURL() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-normal-\(UUID().uuidString).png")
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        XCTAssertNoThrow(try png.write(to: file))
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        pasteboard.writeObjects([file as NSURL])
+        pasteboard.setData(png, forType: .png)
+
+        XCTAssertFalse(PasteboardIngest.containsFilePromise(on: pasteboard))
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(contents.items.count, 1)
+        XCTAssertEqual(
+            contents.items[0].url.resolvingSymlinksInPath().path,
+            file.resolvingSymlinksInPath().path
+        )
+        XCTAssertFalse(PastedImageStore.isManaged(contents.items[0].url))
+    }
+
+    private static func tinyPNGData() -> Data? {
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: 1, height: 1).fill()
+        image.unlockFocus()
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
+    }
 }

@@ -28,4 +28,15 @@ extension NSPasteboard.PasteboardType {
 
     /// UTI-backed `public.file-url` (same raw value as `.fileURL` on current macOS).
     static let publicFileURL = NSPasteboard.PasteboardType(UTType.fileURL.identifier)
+
+    /// Modern file-promise item metadata (`com.apple.NSFilePromiseItemMetaData`).
+    /// Screenshot UI and other promise sources advertise this alongside `.filePromise`.
+    static let filePromiseItemMetaData = NSPasteboard.PasteboardType(
+        "com.apple.NSFilePromiseItemMetaData"
+    )
+
+    /// Promised content UTI (`com.apple.pasteboard.promised-file-content-type`).
+    static let promisedFileContentType = NSPasteboard.PasteboardType(
+        "com.apple.pasteboard.promised-file-content-type"
+    )
 }

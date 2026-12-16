@@ -42,6 +42,43 @@ enum PasteboardIngest {
         }
     }
 
+    /// Screenshot UI / other file-promise drags. Type names only — no decode or disk write.
+    /// Promise sources often also offer a temporary `public.file-url` that can vanish after drop.
+    static func containsFilePromise(on pasteboard: NSPasteboard) -> Bool {
+        let markers: [NSPasteboard.PasteboardType] = [
+            .filePromise,
+            .filePromiseItemMetaData,
+            .promisedFileContentType,
+        ]
+        return pasteboard.availableType(from: markers) != nil
+    }
+
+    /// Drop commit (not drag-update): file-promise + drawable bitmap → owned `pasted-images/` file.
+    /// Keeps `read(from:)` side-effect-free for `draggingUpdated` caching. Falls back to `read`
+    /// when there is no promise, no bitmap, or the managed save fails.
+    static func readMaterializingFilePromises(from pasteboard: NSPasteboard) -> PasteboardContents {
+        if containsFilePromise(on: pasteboard),
+           let png = imagePNGData(from: pasteboard),
+           let fileURL = PastedImageStore.savePNG(png) {
+            return PasteboardContents(items: [.init(url: fileURL, title: nil)])
+        }
+        return read(from: pasteboard)
+    }
+
+    /// Drag-accept check: existing file/URL ingest, or a file-promise that still advertises an image type.
+    static func canAcceptDrop(on pasteboard: NSPasteboard) -> Bool {
+        if !read(from: pasteboard).isEmpty {
+            return true
+        }
+        guard containsFilePromise(on: pasteboard) else { return false }
+        if pasteboard.availableType(from: [.png, .tiff]) != nil {
+            return true
+        }
+        return (pasteboard.types ?? []).contains { type in
+            UTType(type.rawValue)?.conforms(to: .image) == true
+        }
+    }
+
     /// Copy Link payload on `pasteboard`. Plain text and `public.url` are the absolute http(s) URL.
     /// `public.url-name` and `WebURLsWithTitles` are set when `title` is a usable name.
     /// No file URL (ingest prefers files and would skip the link), no private item id, and no
