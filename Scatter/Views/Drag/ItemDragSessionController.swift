@@ -17,6 +17,10 @@ final class ItemDragSessionController: ObservableObject {
     /// Last cursor in canvas drop-view coords from `draggingSession:movedTo:` (sidebar drop must
     /// reuse this — `NSEvent.mouseLocation` at mouse-up can disagree with the highlight probe).
     private(set) var lastCursorInCanvasView: CGPoint?
+    /// Escape (or other cancel) during the session — blocks `endedAt` hover commit.
+    private(set) var wasCancelled = false
+    /// Local Escape monitor for the in-flight session (`nonisolated(unsafe)` for `end` cleanup).
+    nonisolated(unsafe) private var cancelMonitor: Any?
 
     /// Shared dim for drag sources left on the canvas (single-move ghost + multi).
     static let sourceGhostOpacity: Double = 0.4
@@ -27,12 +31,20 @@ final class ItemDragSessionController: ObservableObject {
     var isMulti: Bool { draggingItemIDs.count >= 2 }
 
     func begin(itemIDs: Set<UUID>, primaryID: UUID, hideSource: Bool, grabOffset: CGSize) {
+        removeCancelMonitor()
         draggingItemIDs = itemIDs
         primaryItemID = primaryID
         // Multi: never use the single-item ghost flag — originals stay put at reduced opacity.
         hidesSource = itemIDs.count >= 2 ? false : hideSource
         self.grabOffset = grabOffset
         lastCursorInCanvasView = nil
+        wasCancelled = false
+        cancelMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == UInt16(KeyCode.escape.rawValue) {
+                self?.wasCancelled = true
+            }
+            return event
+        }
     }
 
     func setHidesSource(_ hide: Bool) {
@@ -47,11 +59,20 @@ final class ItemDragSessionController: ObservableObject {
     }
 
     func end() {
+        removeCancelMonitor()
         draggingItemIDs = []
         primaryItemID = nil
         hidesSource = false
         grabOffset = .zero
         lastCursorInCanvasView = nil
+        wasCancelled = false
+    }
+
+    private func removeCancelMonitor() {
+        if let cancelMonitor {
+            NSEvent.removeMonitor(cancelMonitor)
+            self.cancelMonitor = nil
+        }
     }
 
     /// Opacity for a canvas tile while this session is active (`1` when not a drag source).

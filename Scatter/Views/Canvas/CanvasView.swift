@@ -290,6 +290,16 @@ struct CanvasView: View {
             },
             onDragMovedInView: { cursorInView in
                 syncItemDragSidebarHover(cursorInView: cursorInView)
+            },
+            onSidebarHoverCommit: { itemIDs, isCopy in
+                guard !itemDragSession.wasCancelled,
+                      let dest = store.itemDragHoverCollectionID else { return false }
+                if isCopy {
+                    store.copyItems(itemIDs, toCollection: dest)
+                } else {
+                    store.moveItems(itemIDs, toCollection: dest)
+                }
+                return true
             }
         )
     }

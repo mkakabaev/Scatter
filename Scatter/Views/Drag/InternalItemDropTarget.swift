@@ -1,55 +1,40 @@
 import AppKit
 import SwiftUI
 
-/// Sidebar drop surface for in-app item drags. Hit-tests only while a canvas item session is active
-/// so collection row clicks / reorder gestures stay intact.
-/// Hover / commit use the dragged item’s **icon center** (not the cursor) via `onDrop`.
-struct InternalItemDropTarget: NSViewRepresentable {
+/// Publishes one collection row’s AppKit screen frame for icon-center hit-testing.
+/// Does not participate in drops (`hitTest` always nil) — the list-wide surface owns that.
+struct SidebarRowFrameReporter: NSViewRepresentable {
     var collectionID: UUID
-    var session: ItemDragSessionController
-    /// Publishes this row’s AppKit screen frame for icon-center hit-testing (nil on detach).
     var onScreenFrameChange: (UUID, CGRect?) -> Void
-    /// Commit using the highlighted / icon-center destination. `cursorScreen` is the drag
-    /// location in AppKit screen coords (fallback probe when hover was never set).
-    var onDrop: (_ itemIDs: Set<UUID>, _ isCopy: Bool, _ cursorScreen: CGPoint) -> Bool
 
-    func makeNSView(context: Context) -> InternalItemDropNSView {
-        let view = InternalItemDropNSView()
+    func makeNSView(context: Context) -> SidebarRowFrameNSView {
+        let view = SidebarRowFrameNSView()
         apply(to: view)
         return view
     }
 
-    func updateNSView(_ nsView: InternalItemDropNSView, context: Context) {
+    func updateNSView(_ nsView: SidebarRowFrameNSView, context: Context) {
         apply(to: nsView)
     }
 
-    static func dismantleNSView(_ nsView: InternalItemDropNSView, coordinator: ()) {
+    static func dismantleNSView(_ nsView: SidebarRowFrameNSView, coordinator: ()) {
         nsView.onScreenFrameChange?(nsView.collectionID, nil)
     }
 
-    private func apply(to view: InternalItemDropNSView) {
+    private func apply(to view: SidebarRowFrameNSView) {
         view.collectionID = collectionID
-        view.session = session
         view.onScreenFrameChange = onScreenFrameChange
-        view.onDrop = onDrop
-        view.registerForDraggedTypes([.internalItem])
         view.reportScreenFrame()
     }
 }
 
-final class InternalItemDropNSView: NSView {
+final class SidebarRowFrameNSView: NSView {
     var collectionID: UUID = UUID()
-    weak var session: ItemDragSessionController?
     var onScreenFrameChange: ((UUID, CGRect?) -> Void)?
-    var onDrop: ((Set<UUID>, Bool, CGPoint) -> Bool)?
 
     override var isFlipped: Bool { true }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // Participate only during an in-app item drag so taps / reorder still reach SwiftUI.
-        guard session?.isActive == true else { return nil }
-        return super.hitTest(point)
-    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func layout() {
         super.layout()
@@ -70,6 +55,47 @@ final class InternalItemDropNSView: NSView {
         let rectInWindow = convert(bounds, to: nil)
         onScreenFrameChange?(collectionID, window.convertToScreen(rectInWindow))
     }
+}
+
+/// Full sidebar drop surface for in-app item drags. Covers list gaps / filler / chrome so a
+/// release still commits when the **icon center** highlight is set but the cursor is not
+/// over a row (common when grabbing a tile by its bottom edge).
+struct SidebarItemDropSurface: NSViewRepresentable {
+    var session: ItemDragSessionController
+    /// True when the highlighted / icon-center destination can accept (drives the drag cursor).
+    var hasValidDestination: () -> Bool
+    var onDrop: (_ itemIDs: Set<UUID>, _ isCopy: Bool, _ cursorScreen: CGPoint) -> Bool
+
+    func makeNSView(context: Context) -> SidebarItemDropNSView {
+        let view = SidebarItemDropNSView()
+        apply(to: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: SidebarItemDropNSView, context: Context) {
+        apply(to: nsView)
+    }
+
+    private func apply(to view: SidebarItemDropNSView) {
+        view.session = session
+        view.hasValidDestination = hasValidDestination
+        view.onDrop = onDrop
+        view.registerForDraggedTypes([.internalItem])
+    }
+}
+
+final class SidebarItemDropNSView: NSView {
+    weak var session: ItemDragSessionController?
+    var hasValidDestination: (() -> Bool)?
+    var onDrop: ((Set<UUID>, Bool, CGPoint) -> Bool)?
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // Only intercept while an item drag is live so taps / reorder reach SwiftUI.
+        guard session?.isActive == true else { return nil }
+        return super.hitTest(point)
+    }
 
     private func cursorScreenPoint(from sender: NSDraggingInfo) -> CGPoint {
         guard let window else { return NSEvent.mouseLocation }
@@ -82,15 +108,17 @@ final class InternalItemDropNSView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        // Accept whenever an internal item is over any sidebar row so drop can re-target by icon center.
         guard ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) else {
             return []
         }
+        // Match highlight: only show move/copy when icon-center targeting has a dest.
+        guard hasValidDestination?() == true else { return [] }
         return NSEvent.modifierFlags.contains(.option) ? .copy : .move
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
         ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard)
+            && hasValidDestination?() == true
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

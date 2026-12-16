@@ -28,7 +28,8 @@ extension WindowBackgroundDragNSView {
         endedAt screenPoint: NSPoint,
         operation: NSDragOperation
     ) {
-        let deletedIDs = (operation == .delete) ? activeItemDragIDs : []
+        let draggedIDs = activeItemDragIDs
+        let deletedIDs = (operation == .delete) ? draggedIDs : []
         activeItemDragIDs = []
         activeItemDragAllowsExternalCopy = false
         if let cleanup = activeDragEndCleanup {
@@ -39,6 +40,11 @@ extension WindowBackgroundDragNSView {
         if !deletedIDs.isEmpty {
             Feedback.draggedToTrash()
             itemDragHandling?.onExternalDelete(deletedIDs)
+        } else if operation.isEmpty, !draggedIDs.isEmpty {
+            // No AppKit destination (cursor in a gap / outside row bounds) while icon-center
+            // highlight may still be valid — especially with a bottom-edge grab.
+            let isCopy = NSEvent.modifierFlags.contains(.option)
+            _ = itemDragHandling?.onSidebarHoverCommit?(draggedIDs, isCopy)
         }
         itemDragHandling?.onSessionEnded()
     }

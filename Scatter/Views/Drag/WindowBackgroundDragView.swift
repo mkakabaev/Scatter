@@ -106,6 +106,9 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var onInternalDrop: (Set<UUID>, CGPoint, Bool /* isCopy */) -> Bool
         /// Session moved (including over the sidebar). `cursorInView` is this canvas view’s coords.
         var onDragMovedInView: (CGPoint) -> Void
+        /// When the session ends with no destination (gaps / Escape not involved): commit the
+        /// highlighted sidebar collection if still set. Return true when a move/copy ran.
+        var onSidebarHoverCommit: ((Set<UUID>, Bool /* isCopy */) -> Bool)?
     }
 
     var onClick: () -> Void

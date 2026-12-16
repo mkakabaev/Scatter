@@ -17,40 +17,50 @@ struct CollectionSidebar: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // Traffic-light / top chrome — not on a collection row.
-                    WindowBackgroundDragView(onClick: {})
-                        .frame(height: 30)
-                        .frame(maxWidth: .infinity)
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Traffic-light / top chrome — window drag when not in an item session.
+                        WindowBackgroundDragView(onClick: {})
+                            .frame(height: 30)
+                            .frame(maxWidth: .infinity)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(store.sortedCollections) { collection in
-                            collectionRow(collection)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .coordinateSpace(name: "collection-sidebar")
-                    .overlay(alignment: .topLeading) { insertionLine }
-                    .onPreferenceChange(CollectionRowFramesKey.self) { frames in
-                        // The dragged row's frame follows the pointer. Ignore that so the gesture is not reset.
-                        if let draggingCollectionID {
-                            var stable = rowFrames
-                            for (id, frame) in frames where id != draggingCollectionID {
-                                stable[id] = frame
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(store.sortedCollections) { collection in
+                                collectionRow(collection)
                             }
-                            if stable != rowFrames { rowFrames = stable }
-                        } else {
-                            rowFrames = frames
                         }
-                    }
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .coordinateSpace(name: "collection-sidebar")
+                        .overlay(alignment: .topLeading) { insertionLine }
+                        .onPreferenceChange(CollectionRowFramesKey.self) { frames in
+                            // The dragged row's frame follows the pointer. Ignore that so the gesture is not reset.
+                            if let draggingCollectionID {
+                                var stable = rowFrames
+                                for (id, frame) in frames where id != draggingCollectionID {
+                                    stable[id] = frame
+                                }
+                                if stable != rowFrames { rowFrames = stable }
+                            } else {
+                                rowFrames = frames
+                            }
+                        }
 
-                    // Fill leftover viewport below the last row (collapses when the list is long).
-                    WindowBackgroundDragView(onClick: {})
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // Fill leftover viewport below the last row (collapses when the list is long).
+                        WindowBackgroundDragView(onClick: {})
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(minHeight: geo.size.height, alignment: .top)
+
+                    // List-wide drop surface: gaps / filler / chrome under the cursor still commit
+                    // when the icon-center highlight is showing (bottom-edge grabs diverge).
+                    SidebarItemDropSurface(
+                        session: itemDragSession,
+                        hasValidDestination: { store.itemDragHoverCollectionID != nil },
+                        onDrop: commitSidebarItemDrop
+                    )
                 }
-                .frame(minHeight: geo.size.height, alignment: .top)
                 .animation(.easeOut(duration: 0.16), value: store.sortedCollections.map(\.id))
             }
         }
@@ -59,6 +69,29 @@ struct CollectionSidebar: View {
         .contextMenu {
             Button("New Collection…") { onRequestNew() }
         }
+    }
+
+    /// Shared with the canvas path: prefer highlight, then icon-center probe.
+    private func commitSidebarItemDrop(
+        itemIDs: Set<UUID>,
+        isCopy: Bool,
+        cursorScreen: CGPoint
+    ) -> Bool {
+        let dest = store.itemDragHoverCollectionID
+            ?? {
+                guard let icon = itemDragSession.iconCenterScreenPoint(
+                    settings: store.state.settings,
+                    cursorScreenPoint: cursorScreen
+                ) else { return nil }
+                return store.itemDragSidebarTarget(atScreenPoint: icon)
+            }()
+        guard let dest else { return false }
+        if isCopy {
+            store.copyItems(itemIDs, toCollection: dest)
+        } else {
+            store.moveItems(itemIDs, toCollection: dest)
+        }
+        return true
     }
 
     /// Sidebar fill over window background — what labels actually sit on.
@@ -107,30 +140,10 @@ struct CollectionSidebar: View {
         }
         .background(rowFrameReader(collection.id))
         .overlay {
-            InternalItemDropTarget(
+            SidebarRowFrameReporter(
                 collectionID: collection.id,
-                session: itemDragSession,
                 onScreenFrameChange: { id, rect in
                     store.updateSidebarRowFrame(id, screenRect: rect)
-                },
-                onDrop: { itemIDs, isCopy, cursorScreen in
-                    // Prefer the highlighted row (same probe as drag-move). Fresh mouse-up
-                    // coordinate conversion can miss even while highlight is still showing.
-                    let dest = store.itemDragHoverCollectionID
-                        ?? {
-                            guard let icon = itemDragSession.iconCenterScreenPoint(
-                                settings: store.state.settings,
-                                cursorScreenPoint: cursorScreen
-                            ) else { return nil }
-                            return store.itemDragSidebarTarget(atScreenPoint: icon)
-                        }()
-                    guard let dest else { return false }
-                    if isCopy {
-                        store.copyItems(itemIDs, toCollection: dest)
-                    } else {
-                        store.moveItems(itemIDs, toCollection: dest)
-                    }
-                    return true
                 }
             )
         }
@@ -230,4 +243,3 @@ private struct CollectionRowFramesKey: PreferenceKey {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
-
