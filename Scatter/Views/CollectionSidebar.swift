@@ -100,22 +100,18 @@ struct CollectionSidebar: View {
             .compositing(over: store.state.settings.backgroundColor.nsColor)
     }
 
-    private var rowPrimaryColor: Color {
-        sidebarSurface.contentInk
-    }
-
     private func collectionRow(_ collection: AppState.Collection) -> some View {
         let isSelected = store.selectedCollection?.id == collection.id
         let isDropTarget = store.itemDragHoverCollectionID == collection.id
-        let primary = rowPrimaryColor
+        let surface = sidebarSurface
         return HStack {
             Text(collection.name)
-                .foregroundStyle(primary.opacity(0.9))
+                .foregroundStyle(surface.primaryContentColor)
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text("\(collection.items.count)")
                 .font(.system(size: 11))
-                .foregroundStyle(primary.opacity(0.35))
+                .foregroundStyle(surface.tertiaryContentColor)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -163,7 +159,7 @@ struct CollectionSidebar: View {
 
     private func rowBackground(isSelected: Bool, isDropTarget: Bool) -> Color {
         if isDropTarget { return Color.accentColor.opacity(0.28) }
-        if isSelected { return rowPrimaryColor.opacity(0.12) }
+        if isSelected { return sidebarSurface.contentSelectionWash }
         return .clear
     }
 

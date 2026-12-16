@@ -3,8 +3,8 @@ import SwiftUI
 
 struct ItemBackgroundPicker: View {
     let selectedColor: HexColor?
-    /// Matches canvas `backgroundColor.nsColor.isLightBackground` (same as gear / drag grid).
-    var canvasIsLight: Bool
+    /// Canvas fill — drives ink / chrome via `SurfaceContrast` (same polarity as gear / drag grid).
+    var canvasSurface: NSColor
     var onChange: (HexColor?) -> Void
     var onPickPreset: () -> Void
 
@@ -15,7 +15,7 @@ struct ItemBackgroundPicker: View {
             HStack(spacing: 8) {
                 Text("Background")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(labelColor)
+                    .foregroundStyle(canvasSurface.primaryContentColor)
                 Spacer(minLength: 0)
                 ColorPicker(
                     "Choose color",
@@ -50,35 +50,19 @@ struct ItemBackgroundPicker: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(borderColor, lineWidth: 1)
+                .stroke(canvasSurface.chromeBorder, lineWidth: 1)
         )
         .shadow(color: shadowColor, radius: 16, y: 6)
     }
 
-    private var labelColor: Color {
-        canvasIsLight ? Color.black.opacity(0.85) : Color.white.opacity(0.9)
-    }
-
     private var panelFill: Color {
-        canvasIsLight
+        canvasSurface.isLightBackground
             ? Color(white: 0.94, opacity: 0.98)
             : Color(white: 0.22, opacity: 0.98)
     }
 
-    private var borderColor: Color {
-        canvasIsLight ? Color.black.opacity(0.12) : Color.white.opacity(0.14)
-    }
-
     private var shadowColor: Color {
-        .black.opacity(canvasIsLight ? 0.22 : 0.4)
-    }
-
-    private var chromeStroke: Color {
-        canvasIsLight ? Color.black.opacity(0.55) : Color.white.opacity(0.75)
-    }
-
-    private var selectionStroke: Color {
-        canvasIsLight ? Color.black.opacity(0.85) : Color.white
+        .black.opacity(canvasSurface.isLightBackground ? 0.22 : 0.4)
     }
 
     static let width: CGFloat = 196
@@ -131,9 +115,9 @@ struct ItemBackgroundPicker: View {
                         .fill(color.color)
                 } else {
                     Circle()
-                        .stroke(chromeStroke, lineWidth: 1.5)
+                        .stroke(canvasSurface.secondaryContentColor, lineWidth: 1.5)
                     Capsule()
-                        .fill(chromeStroke)
+                        .fill(canvasSurface.secondaryContentColor)
                         .frame(width: 18, height: 1.5)
                         .rotationEffect(.degrees(-45))
                 }
@@ -142,7 +126,7 @@ struct ItemBackgroundPicker: View {
             .padding(3)
             .overlay(
                 Circle()
-                    .stroke(on ? selectionStroke : Color.clear, lineWidth: 2)
+                    .stroke(on ? canvasSurface.primaryContentColor : Color.clear, lineWidth: 2)
             )
             .frame(width: 28, height: 28)
             .contentShape(Circle())
@@ -169,7 +153,7 @@ enum ItemColorPanel {
         NSColorPanel.shared.showsAlpha = true
         NSColorPanel.shared.hidesOnDeactivate = false
         let host = activatingHost()
-        if let launcher = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }) {
+        if let launcher = LauncherWindow.visible {
             host.level = max(launcher.level + 1, host.level)
             host.setFrameOrigin(launcher.frame.origin)
         }
@@ -177,7 +161,7 @@ enum ItemColorPanel {
         host.makeKeyAndOrderFront(nil)
         host.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
-        if let launcher = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }) {
+        if let launcher = LauncherWindow.visible {
             host.order(.below, relativeTo: launcher.windowNumber)
         }
     }

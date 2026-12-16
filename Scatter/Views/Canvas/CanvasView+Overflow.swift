@@ -56,7 +56,7 @@ extension CanvasView {
 
     /// How much the canvas can still grow before hitting the screen’s visible frame.
     private func growRoom(for canvasSize: CGSize) -> CGSize {
-        guard let window = launcherWindow(),
+        guard let window = LauncherWindow.shared,
               let screen = window.screen ?? NSScreen.main else {
             return CGSize(width: 10_000, height: 10_000)
         }
@@ -82,7 +82,7 @@ extension CanvasView {
     /// Expand the main window so every visible tile fits (clamped to the display).
     /// Also used after a canvas drop that shifted items past the edge (same as the chevron).
     func expandWindowToFitContent() {
-        guard let window = launcherWindow() else { return }
+        guard let window = LauncherWindow.shared else { return }
         let bounds = SnapToGrid.contentBounds(items: store.visibleItems, settings: store.state.settings)
         guard bounds != .null else { return }
 

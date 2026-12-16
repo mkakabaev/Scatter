@@ -133,17 +133,17 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     var itemContextMenuBlockedRects: [CGRect] = []
     var itemDragHandling: ItemDragHandling? = nil
 
-    func makeNSView(context: Context) -> WindowBackgroundDragNSView {
-        let view = WindowBackgroundDragNSView()
+    func makeNSView(context: Context) -> Host {
+        let view = Host()
         apply(to: view)
         return view
     }
 
-    func updateNSView(_ nsView: WindowBackgroundDragNSView, context: Context) {
+    func updateNSView(_ nsView: Host, context: Context) {
         apply(to: nsView)
     }
 
-    private func apply(to view: WindowBackgroundDragNSView) {
+    private func apply(to view: Host) {
         view.onClick = onClick
         view.contextMenuItems = contextMenuItems
         view.onContextMenuOpen = onContextMenuOpen

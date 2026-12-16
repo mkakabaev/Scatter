@@ -1,6 +1,6 @@
 import AppKit
 
-extension WindowBackgroundDragNSView {
+extension WindowBackgroundDragView.Host {
     // MARK: - Dragging destination
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

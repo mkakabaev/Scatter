@@ -93,14 +93,10 @@ final class ItemDragSessionController: ObservableObject {
         cursorInCanvasView: CGPoint,
         settings: AppState.Settings
     ) -> CGPoint? {
-        guard isActive,
-              let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
-              let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView)
-        else { return nil }
+        guard isActive else { return nil }
         let origin = tileOrigin(forCursorInCanvasView: cursorInCanvasView)
         let iconLocal = SnapToGrid.iconCenter(forTileOrigin: origin, settings: settings)
-        let inWindow = canvas.convert(iconLocal, to: nil)
-        return window.convertPoint(toScreen: inWindow)
+        return WindowBackgroundDragView.convertCanvasPointToScreen(iconLocal)
     }
 
     /// Icon center using the last drag-move cursor (same probe as sidebar highlight).
@@ -112,12 +108,10 @@ final class ItemDragSessionController: ObservableObject {
         if let lastCursorInCanvasView {
             return iconCenterScreenPoint(cursorInCanvasView: lastCursorInCanvasView, settings: settings)
         }
-        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
-              let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView)
-        else { return nil }
         let screen = cursorScreenPoint ?? NSEvent.mouseLocation
-        let windowPoint = window.convertPoint(fromScreen: screen)
-        let cursorInView = canvas.convert(windowPoint, from: nil)
+        guard let cursorInView = WindowBackgroundDragView.convertScreenPointToCanvas(screen) else {
+            return nil
+        }
         return iconCenterScreenPoint(cursorInCanvasView: cursorInView, settings: settings)
     }
 }

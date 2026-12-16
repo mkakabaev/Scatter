@@ -1,6 +1,6 @@
 import AppKit
 
-extension WindowBackgroundDragNSView {
+extension WindowBackgroundDragView.Host {
     // MARK: - NSDraggingSource
 
     func draggingSession(
@@ -50,7 +50,7 @@ extension WindowBackgroundDragNSView {
     }
 
     /// Drop temps from prior sessions before creating new ones.
-    func flushPendingDragTempCleanups() {
+    private func flushPendingDragTempCleanups() {
         pendingDragTempSafetyWorkItem?.cancel()
         pendingDragTempSafetyWorkItem = nil
         let pending = pendingDragTempCleanups
@@ -67,14 +67,7 @@ extension WindowBackgroundDragNSView {
         flushPendingDragTempCleanups()
     }
 
-    /// Walk every launcher window’s canvas drop view and delete deferred paste/webloc temps.
-    static func flushAllDragTempsForTerminate() {
-        for window in NSApp.windows {
-            canvasDropTarget(in: window.contentView)?.flushDragTempsForTerminate()
-        }
-    }
-
-    func schedulePendingDragTempSafetyCleanup() {
+    private func schedulePendingDragTempSafetyCleanup() {
         pendingDragTempSafetyWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.flushPendingDragTempCleanups()
@@ -118,7 +111,7 @@ extension WindowBackgroundDragNSView {
         }
     }
 
-    func beginItemDraggingSession(
+    private func beginItemDraggingSession(
         itemID: UUID,
         event: NSEvent,
         handling: WindowBackgroundDragView.ItemDragHandling

@@ -46,13 +46,46 @@ extension NSColor {
         isLightBackground ? .black : .white
     }
 
-    /// Primary labels on this surface (tile titles, search hit names).
+    /// Black or white `NSColor` ink (AppKit drawing).
+    var contentInkNSColor: NSColor {
+        isLightBackground ? .black : .white
+    }
+
+    /// Primary labels on this surface (tile titles, search hit names, sidebar names).
     var primaryContentColor: Color {
-        contentInk.opacity(isLightBackground ? 0.88 : 0.92)
+        let light = isLightBackground
+        return (light ? Color.black : Color.white).opacity(light ? 0.88 : 0.92)
     }
 
     /// Secondary / muted labels on this surface.
     var secondaryContentColor: Color {
-        contentInk.opacity(isLightBackground ? 0.5 : 0.55)
+        let light = isLightBackground
+        return (light ? Color.black : Color.white).opacity(light ? 0.5 : 0.55)
+    }
+
+    /// Very muted labels (sidebar item counts).
+    var tertiaryContentColor: Color {
+        contentInk.opacity(0.35)
+    }
+
+    /// Soft ink wash for selected rows on this surface.
+    var contentSelectionWash: Color {
+        contentInk.opacity(0.12)
+    }
+
+    /// Pale lattice / hairline strokes on this fill (drag grid).
+    var surfaceHairline: Color {
+        contentInk.opacity(0.08)
+    }
+
+    /// Stronger AppKit divider on this fill (sidebar splitter).
+    var surfaceDividerNSColor: NSColor {
+        contentInkNSColor.withAlphaComponent(0.12)
+    }
+
+    /// Floating panel border on this fill (background picker chrome).
+    var chromeBorder: Color {
+        let light = isLightBackground
+        return (light ? Color.black : Color.white).opacity(light ? 0.12 : 0.14)
     }
 }

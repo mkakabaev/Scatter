@@ -30,7 +30,7 @@ extension NSPasteboard.PasteboardType {
     static let publicFileURL = NSPasteboard.PasteboardType(UTType.fileURL.identifier)
 
     /// Modern file-promise item metadata (`com.apple.NSFilePromiseItemMetaData`).
-    /// Screenshot UI and other promise sources advertise this alongside `.filePromise`.
+    /// Screenshot UI and other promise sources advertise this with promised-file types.
     static let filePromiseItemMetaData = NSPasteboard.PasteboardType(
         "com.apple.NSFilePromiseItemMetaData"
     )

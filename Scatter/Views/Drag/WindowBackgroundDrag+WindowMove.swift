@@ -1,6 +1,6 @@
 import AppKit
 
-extension WindowBackgroundDragNSView {
+extension WindowBackgroundDragView.Host {
     func trackWindowDrag(event: NSEvent) {
         guard let window else { return }
         let start = event.locationInWindow

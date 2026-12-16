@@ -1,6 +1,6 @@
 import AppKit
 
-extension WindowBackgroundDragNSView {
+extension WindowBackgroundDragView.Host {
     func updateItemContextMenuMonitoring() {
         if itemContextMenuItems != nil {
             installItemContextMenuMonitoring()
@@ -143,7 +143,7 @@ extension WindowBackgroundDragNSView {
     }
 }
 
-/// Leaf context-menu action target. Kept alive by `WindowBackgroundDragNSView.menuHandlers`.
+/// Leaf context-menu action target. Kept alive by `WindowBackgroundDragView.Host.menuHandlers`.
 final class ContextMenuHandler: NSObject {
     private let point: CGPoint
     private let isEnabled: Bool

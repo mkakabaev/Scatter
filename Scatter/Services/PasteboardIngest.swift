@@ -45,11 +45,14 @@ enum PasteboardIngest {
     /// Screenshot UI / other file-promise drags. Type names only — no decode or disk write.
     /// Promise sources often also offer a temporary `public.file-url` that can vanish after drop.
     static func containsFilePromise(on pasteboard: NSPasteboard) -> Bool {
-        let markers: [NSPasteboard.PasteboardType] = [
-            .filePromise,
+        // Prefer `NSFilePromiseReceiver.readableDraggedTypes` over deprecated `.filePromise`.
+        var markers: [NSPasteboard.PasteboardType] = NSFilePromiseReceiver.readableDraggedTypes.map {
+            NSPasteboard.PasteboardType($0)
+        }
+        markers.append(contentsOf: [
             .filePromiseItemMetaData,
             .promisedFileContentType,
-        ]
+        ])
         return pasteboard.availableType(from: markers) != nil
     }
 

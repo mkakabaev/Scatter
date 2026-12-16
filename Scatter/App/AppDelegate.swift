@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import QuickLookUI
 import SwiftUI
 
 @MainActor
@@ -49,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         store.flushPendingSave()
-        WindowBackgroundDragNSView.flushAllDragTempsForTerminate()
+        WindowBackgroundDragView.flushAllDragTempsForTerminate()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -491,38 +490,5 @@ extension AppDelegate: NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         windowDidResize(notification)
-    }
-}
-
-/// Nonactivating launcher panel: can be key (type-to-search) without stealing the menu bar.
-/// Swallows Esc / unhandled keys without AppKit’s alert beep.
-final class LauncherWindow: NSPanel {
-    fileprivate var onCancel: (() -> Void)?
-
-    override var canBecomeKey: Bool { true }
-
-    override func cancelOperation(_ sender: Any?) {
-        onCancel?()
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
-            onCancel?()
-            return
-        }
-        // Do not call super — NSWindow.keyDown beeps for keys the first responder ignores.
-    }
-
-    // Quick Look walks the key window’s responder chain when the panel opens.
-    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
-        QuickLookPreview.shared.isSessionActive
-    }
-
-    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        QuickLookPreview.shared.attach(to: panel)
-    }
-
-    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        QuickLookPreview.shared.detach(from: panel)
     }
 }

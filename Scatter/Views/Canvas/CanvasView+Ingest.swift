@@ -55,7 +55,7 @@ extension CanvasView {
         let title = openChoiceTitle
         let icon = openChoiceItemIcon(for: pending)
         let itemDefaultURL = openChoiceItemDefaultURL(for: pending)
-        let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible })
+        let window = LauncherWindow.visible
         Task { @MainActor in
             let choice = await OpenChoiceAlert.run(
                 title: title,
@@ -79,7 +79,7 @@ extension CanvasView {
 
     /// Ends a still-attached Open With sheet when the launcher hides mid-choice.
     func dismissOpenChoiceSheetIfNeeded() {
-        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow }),
+        guard let window = LauncherWindow.shared,
               let sheet = window.attachedSheet else { return }
         window.endSheet(sheet, returnCode: .abort)
     }
@@ -225,16 +225,8 @@ extension CanvasView {
     }
 
     /// Pointer location in the canvas drop view when it sits over that view; else nil (sidebar / outside).
-    /// Uses only a visible `LauncherWindow` — never `keyWindow`, which may be Settings.
     private func canvasPointUnderMouse() -> CGPoint? {
-        guard let window = NSApp.windows.first(where: { $0 is LauncherWindow && $0.isVisible }),
-              let canvas = WindowBackgroundDragNSView.canvasDropTarget(in: window.contentView) else {
-            return nil
-        }
-        let windowPoint = window.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let local = canvas.convert(windowPoint, from: nil)
-        guard canvas.bounds.contains(local) else { return nil }
-        return local
+        WindowBackgroundDragView.canvasPointUnderMouse()
     }
 
     private func ingestPasteboard(

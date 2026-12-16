@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-16
+**Last reviewed:** 2026-12-17
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -83,7 +83,7 @@ Paths below are under `Scatter/` unless noted.
 | Concern | Start here |
 |---------|------------|
 | Identity / Application Support / private drag UTI | `App/AppIdentity.swift` |
-| Windows, status item, visibility | `App/AppDelegate.swift` |
+| Windows, status item, visibility | `App/AppDelegate.swift`, `App/LauncherWindow.swift` (`shared` / `visible` / `isKey`) |
 | State mutations + transient UI session | `App/AppStore*.swift` |
 | In-flight canvas drag chrome (single ghost / multi dim) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
 | Persistence / seed / backups / sidecars | `Services/Persistence/*` |
@@ -92,12 +92,12 @@ Paths below are under `Scatter/` unless noted.
 | Paint contrast / compositing | `Services/SurfaceContrast.swift` |
 | Item create from URL | `Services/LauncherItemFactory.swift` |
 | Launch-only bookmarks (no security scope) | `Services/MinimalBookmark.swift` |
-| Open / reveal / Open With | `Services/Open/*` |
-| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
-| Grid / placement / overflow | `Services/SnapToGrid.swift`, `Views/Canvas/CanvasView+Overflow.swift` |
+| Open / reveal / Open With | `Services/Open/*`, `Views/Canvas/CanvasView+OpenWithContextMenus.swift` |
+| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/Canvas/CanvasView+ContextMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
+| Grid / placement / overflow | `Services/SnapToGrid.swift` (+ `SnapToGrid+Placement.swift`), `Views/Canvas/CanvasView+Overflow.swift` |
 | Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` |
-| Type-to-search | `Views/SearchOverlayView.swift`, `Services/SearchLayoutTranslit.swift` |
-| Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore` QL handlers, `App/AppDelegate` `LauncherWindow` |
+| Type-to-search | `Views/SearchOverlayView.swift`, `App/AppStore+Search.swift`, `Services/SearchLayoutTranslit.swift` |
+| Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore+QuickLook.swift`, `App/LauncherWindow.swift` |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
 | Web favicons | `Services/Web/*`, `Services/Persistence/ItemIconStore.swift` |
@@ -105,7 +105,7 @@ Paths below are under `Scatter/` unless noted.
 | Settings / About | `Views/SettingsView.swift`, `Views/AboutView.swift` (AppKit via `AppDelegate`) |
 | Item Background… / Colors panel | `Views/ItemBackgroundPicker.swift`, `AppStore.backgroundPicker` / `setItemsBackground` |
 | Rename dialogs | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
-| Window / canvas / sidebar drag | `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView` |
+| Window / canvas / sidebar drag | `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/CollectionSidebar+ItemDrop.swift` (`SidebarItemDropSurface`) |
 | Feedback (beep / Trash sound / report) | `Services/Feedback.swift` (`somethingWentWrong`, `draggedToTrash`, `report`) |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `QuickLookUI`, `QuickLookThumbnailing`.
@@ -180,7 +180,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Visual target: dark sidebar + icon tiles. `HexColor` is persistence only.
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
-Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `CollectionSidebar`, `CanvasView+Overflow`.
+Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
 
 ### Launching
 
@@ -196,7 +196,7 @@ Details: `AppDelegate`, `MainWindowView`, `WindowBackgroundDragView`, `Collectio
 
 #### Selection
 
-Canonical rules (do not restate elsewhere):
+Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.swift`.
 
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
 - Multi: open / arrows / Space / type-to-search off. Drag allowed — see [Layout / ingest](#layout--ingest).
