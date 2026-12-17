@@ -59,7 +59,15 @@ extension SnapToGrid {
             items: items,
             settings: settings,
             canvasSize: canvasSize
-        ) else { return items }
+        ) else {
+            // Own-cell / unknown id: preview and move-commit treat this as a no-op.
+            // Finder ingest still needs a snap — it sets a provisional grid matching an
+            // empty landing (so empty-row pitch is right) while `position` is still the
+            // free-form drop point. Without a refresh, the tile sticks between cells.
+            guard items.contains(where: { $0.id == itemID }) else { return items }
+            applyCompressedPositions(items: &result, settings: settings)
+            return result
+        }
 
         var assignments = plan.assignments
         assignments[itemID] = plan.landing
@@ -75,7 +83,8 @@ extension SnapToGrid {
     }
 
     /// Shared drop-target resolution for preview + commit.
-    /// `nil` when `itemID` is unknown or the landing cell is the item’s current cell.
+    /// `nil` when `itemID` is unknown, or the landing is the item’s current cell and no
+    /// other tile claims that cell (true move no-op — no dashed target).
     private static func placementPlan(
         itemID: UUID,
         proposed: CGPoint,
@@ -94,8 +103,14 @@ extension SnapToGrid {
             cell(for: proposed, pitches: pitchesForGeometry, settings: settings, bounds: bounds),
             to: bounds
         )
-        // Same column/row as the source — leave in place (no dashed target / no commit).
-        if target == cell(of: dragging) { return nil }
+        let source = cell(of: dragging)
+        // Same column/row as the source — leave in place (no dashed target / no commit),
+        // unless another item already occupies that cell (Finder ingest provisional grid
+        // on an occupied landing — still need text-insert).
+        if target == source {
+            let occupiedByOther = items.contains { $0.id != itemID && cell(of: $0) == target }
+            if !occupiedByOther { return nil }
+        }
 
         var assignments: [UUID: Cell] = [:]
         for item in items where item.id != itemID {

@@ -274,7 +274,7 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(placed, [a])
     }
 
-    func testPlaceReplacingOntoOwnCellReturnsUnchanged() {
+    func testPlaceReplacingOntoOwnCellKeepsGridAndSnapsPosition() {
         let a = item(column: 1, row: 0, name: "A")
         let proposed = SnapToGrid.positionForGrid(
             row: 0,
@@ -289,7 +289,18 @@ final class SnapToGridTests: XCTestCase {
             settings: settings,
             canvasSize: canvas
         )
-        XCTAssertEqual(placed, [a])
+        XCTAssertEqual(placed.count, 1)
+        XCTAssertEqual(placed[0].gridColumn, 1)
+        XCTAssertEqual(placed[0].gridRow, 0)
+        let expected = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 1,
+            items: placed,
+            settings: settings
+        )
+        XCTAssertEqual(placed[0].position.x, expected.x, accuracy: 0.001)
+        XCTAssertEqual(placed[0].position.y, expected.y, accuracy: 0.001)
+        // Preview still suppresses the dashed target for a true own-cell landing.
         XCTAssertTrue(
             SnapToGrid.previewFrame(
                 itemID: a.id,
@@ -299,6 +310,90 @@ final class SnapToGridTests: XCTestCase {
                 canvasSize: canvas
             ) == .null
         )
+    }
+
+    /// Finder ingest into a 2-cell hole: provisional grid already matches the empty
+    /// landing while `position` is still the free-form drop point (inside that cell).
+    func testPlaceReplacingSnapsFreeFormIngestIntoEmptyHole() {
+        var neighbors = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 1, row: 0, name: "B"),
+            item(column: 2, row: 0, name: "C"),
+            item(column: 5, row: 0, name: "D"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &neighbors, settings: settings)
+        let cell3 = SnapToGrid.positionForGrid(row: 0, column: 3, items: neighbors, settings: settings)
+        let cellW = SnapToGrid.cellWidth(settings: settings)
+        // Still inside pale column 3 for icon-center targeting, but not the snapped origin
+        // (matches Finder drop: provisional grid set, free-form `position` left as-is).
+        let freeForm = CGPoint(x: cell3.x + cellW * 0.35, y: cell3.y)
+        let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: settings)
+        XCTAssertEqual(
+            SnapToGrid.cell(for: freeForm, items: neighbors, settings: settings, bounds: bounds),
+            SnapToGrid.Cell(column: 3, row: 0),
+            "precondition: proposed must resolve to the provisional empty cell"
+        )
+        var incoming = item(column: 3, row: 0, name: "Tauri")
+        incoming.position = freeForm
+        let items = neighbors + [incoming]
+        let placed = SnapToGrid.placeReplacing(
+            itemID: incoming.id,
+            proposed: freeForm,
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        let byName = Dictionary(uniqueKeysWithValues: placed.map { ($0.displayName, $0) })
+        guard let tauri = byName["Tauri"] else {
+            return XCTFail("Tauri missing")
+        }
+        XCTAssertEqual(tauri.gridColumn, 3)
+        XCTAssertEqual(tauri.gridRow, 0)
+        let snapped = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 3,
+            items: placed,
+            settings: settings
+        )
+        XCTAssertEqual(tauri.position.x, snapped.x, accuracy: 0.001)
+        XCTAssertEqual(tauri.position.y, snapped.y, accuracy: 0.001)
+        XCTAssertGreaterThan(abs(tauri.position.x - freeForm.x), 1)
+        // Neighbors in the hole’s bounding row stay put.
+        XCTAssertEqual(byName["C"]?.gridColumn, 2)
+        XCTAssertEqual(byName["D"]?.gridColumn, 5)
+    }
+
+    /// Finder ingest onto an occupied cell with matching provisional grid must still text-insert.
+    func testPlaceReplacingIngestOntoOccupiedWithMatchingProvisional() {
+        var neighbors = [item(column: 1, row: 0, name: "B")]
+        SnapToGrid.applyCompressedPositions(items: &neighbors, settings: settings)
+        let occupant = neighbors[0]
+        let land = SnapToGrid.positionForGrid(row: 0, column: 1, items: neighbors, settings: settings)
+        var incoming = item(column: 1, row: 0, name: "A")
+        // Free-form point that still resolves to column 1 via icon center.
+        incoming.position = CGPoint(x: land.x + 4, y: land.y)
+        let placed = SnapToGrid.placeReplacing(
+            itemID: incoming.id,
+            proposed: incoming.position,
+            items: [occupant, incoming],
+            settings: settings,
+            canvasSize: canvas
+        )
+        let byName = Dictionary(uniqueKeysWithValues: placed.map { ($0.displayName, $0) })
+        guard let a = byName["A"], let b = byName["B"] else {
+            return XCTFail("placed items missing")
+        }
+        XCTAssertEqual(a.gridColumn, 1)
+        XCTAssertEqual(a.gridRow, 0)
+        XCTAssertEqual(b.gridColumn, 2)
+        XCTAssertEqual(b.gridRow, 0)
+        let snappedA = SnapToGrid.positionForGrid(
+            row: 0,
+            column: 1,
+            items: placed,
+            settings: settings
+        )
+        XCTAssertEqual(a.position.x, snappedA.x, accuracy: 0.001)
     }
 
     func testPreviewFrameMatchesPaleCellBounds() {
