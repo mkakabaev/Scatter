@@ -4,7 +4,7 @@ Yet another launch pad for macOS.
 
 I open a lot of folders-as-projects in Cursor and didn’t want to spend time making `.code-workspace` files for each one. Drop the folder once, open it in Cursor forever — that’s why this exists.
 
-It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, About, and Quit.
+It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, About, Save Snapshot…, and Quit.
 
 Inspired by [Overflow 3](https://stuntsoftware.com/overflow/) from Stunt Software.
 

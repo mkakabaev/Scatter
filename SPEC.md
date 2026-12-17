@@ -120,7 +120,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `Qu
 - One bad item or collection shell is skipped (lossy); same backup + launch alert with count. Invalid settings `HexColor` → default background; invalid item hex → clear swatch — neither fails decode / seeds.
 - Launch bootstrap: strip Open With from **app** items; recompute `position` from `gridColumn`/`gridRow`; prune orphan icons / unreferenced pastes only on clean load (skip prune when `loadProblem`).
 - Unknown JSON keys ignored on decode, dropped on next save.
-- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; restore stage-swaps then `StatePersister.reloadFromDisk` (cancel pending save first — never flush stale memory over the restore). Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Option+status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
+- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; restore stage-swaps then `StatePersister.reloadFromDisk` (cancel pending save first — never flush stale memory over the restore). Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
 
 ### Domain model
 
@@ -289,8 +289,7 @@ Canonical rules (do not restate elsewhere):
 - Status symbol `square.grid.2x2` (dev: red non-template).
 - Left click / hotkey: show / hide-if-front / raise-if-buried.
 - If Settings, About, or QL is open, dismiss those and the launcher.
-- Right click: Quick Access (collections by `sortIndex`, items A–Z), Show Scatter, Settings, About, Quit.
-- Option held while opening the status menu: **Save Snapshot…** (flush → `.scatterlib` via `NSSavePanel`). Same for Scatter Dev and Scatter.
+- Right click: Quick Access (collections by `sortIndex`, items A–Z), Show Scatter, Settings, About, **Save Snapshot…** (flush → `.scatterlib` via `NSSavePanel`), Quit. Same for Scatter Dev and Scatter.
 - Default hotkey ⌥⌘Space.
 - Quick Access opens use `alwaysKeep`.
 - Icons: `scripts/generate_icons.swift`.

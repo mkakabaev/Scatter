@@ -227,15 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Show \(AppIdentity.displayName)", action: #selector(showWindow), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: "About \(AppIdentity.displayName)", action: #selector(showAbout), keyEquivalent: "")
-        // Option held while opening the menu: Save Snapshot… (dev + prod).
-        if NSEvent.modifierFlags.contains(.option) {
-            menu.addItem(.separator())
-            menu.addItem(
-                withTitle: "Save Snapshot…",
-                action: #selector(saveSnapshot(_:)),
-                keyEquivalent: ""
-            )
-        }
+        menu.addItem(.separator())
+        menu.addItem(
+            withTitle: "Save Snapshot…",
+            action: #selector(saveSnapshot(_:)),
+            keyEquivalent: ""
+        )
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(AppIdentity.displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
