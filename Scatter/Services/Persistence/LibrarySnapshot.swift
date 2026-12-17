@@ -1,0 +1,287 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// Zip-based point-in-time copy of Application Support (`state.json` + icon/paste sidecars).
+/// File extension `.scatterlib` (zip bytes). Export/restore for the running identity only.
+enum LibrarySnapshot {
+    static let fileExtension = "scatterlib"
+    static let formatVersion = 1
+
+    static var contentType: UTType {
+        UTType(filenameExtension: fileExtension) ?? .zip
+    }
+
+    struct Manifest: Codable, Equatable {
+        var format: Int
+        /// `"dev"` or `"prod"` — which identity created the archive (not a hard restore gate).
+        var source: String
+        var createdAt: String
+    }
+
+    enum SnapshotError: Error, LocalizedError, Equatable {
+        case missingStateJSON
+        case invalidManifest
+        case undecodableState
+        case zipFailed(String)
+        case stagingFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .missingStateJSON:
+                return "The snapshot has no state.json."
+            case .invalidManifest:
+                return "The snapshot manifest is missing or unsupported."
+            case .undecodableState:
+                return "The snapshot’s state.json could not be read."
+            case .zipFailed(let detail):
+                let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? "Could not read or write the snapshot archive." : trimmed
+            case .stagingFailed:
+                return "Could not replace the on-disk library."
+            }
+        }
+    }
+
+    static func isSnapshotURL(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == fileExtension
+    }
+
+    /// Sole dropped/pasted file when it is a `.scatterlib`; otherwise `nil`.
+    static func soleSnapshotURL(in contents: PasteboardContents) -> URL? {
+        guard contents.items.count == 1,
+              let url = contents.items.first?.url,
+              url.isFileURL,
+              isSnapshotURL(url)
+        else { return nil }
+        return url
+    }
+
+    static func defaultFileName(date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let stamp = formatter.string(from: date)
+        let base = AppIdentity.isDevelopmentBuild ? "Scatter-Dev" : "Scatter"
+        return "\(base)-snapshot-\(stamp).\(fileExtension)"
+    }
+
+    /// Zip `supportDirectory` into `destination` (must end in `.scatterlib` or will be written as given).
+    static func export(from supportDirectory: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        let staging = try temporaryDirectory(prefix: "scatter-snap-export-")
+        defer { try? fm.removeItem(at: staging) }
+
+        let manifest = Manifest(
+            format: formatVersion,
+            source: AppIdentity.isDevelopmentBuild ? "dev" : "prod",
+            createdAt: ISO8601DateFormatter().string(from: Date())
+        )
+        let manifestData = try JSONEncoder().encode(manifest)
+        try manifestData.write(to: staging.appendingPathComponent("manifest.json"), options: [.atomic])
+
+        let stateSrc = supportDirectory.appendingPathComponent("state.json")
+        guard fm.fileExists(atPath: stateSrc.path) else {
+            throw SnapshotError.missingStateJSON
+        }
+        try fm.copyItem(at: stateSrc, to: staging.appendingPathComponent("state.json"))
+
+        try copySidecarDirectory(named: "icons", from: supportDirectory, to: staging)
+        try copySidecarDirectory(named: "pasted-images", from: supportDirectory, to: staging)
+
+        let zipURL = staging.deletingLastPathComponent()
+            .appendingPathComponent("\(UUID().uuidString).\(fileExtension)")
+        defer { try? fm.removeItem(at: zipURL) }
+        try zipContents(of: staging, to: zipURL)
+
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.copyItem(at: zipURL, to: destination)
+    }
+
+    /// Validate archive, then stage-swap `state.json` / `icons` / `pasted-images` under `supportDirectory`.
+    /// Leaves `state.json.bak*` untouched. On failure, attempts to leave the previous library intact.
+    static func restore(from snapshotURL: URL, into supportDirectory: URL) throws {
+        let fm = FileManager.default
+        let unpack = try temporaryDirectory(prefix: "scatter-snap-unpack-")
+        defer { try? fm.removeItem(at: unpack) }
+
+        try unzip(snapshotURL, to: unpack)
+        let root = try resolvedArchiveRoot(in: unpack)
+        try validateArchive(at: root)
+
+        try fm.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
+
+        let incoming = try temporaryDirectory(prefix: "scatter-snap-incoming-")
+        defer { try? fm.removeItem(at: incoming) }
+
+        try fm.copyItem(
+            at: root.appendingPathComponent("state.json"),
+            to: incoming.appendingPathComponent("state.json")
+        )
+        try copySidecarDirectory(named: "icons", from: root, to: incoming)
+        try copySidecarDirectory(named: "pasted-images", from: root, to: incoming)
+
+        let backup = try temporaryDirectory(prefix: "scatter-snap-backup-")
+        defer { try? fm.removeItem(at: backup) }
+
+        do {
+            try moveAsideLiveLibrary(from: supportDirectory, into: backup)
+            try installIncoming(from: incoming, into: supportDirectory)
+        } catch {
+            // Best-effort rollback so a half-applied restore does not strand the user.
+            try? removeLiveLibraryFiles(in: supportDirectory)
+            try? installIncoming(from: backup, into: supportDirectory)
+            throw error
+        }
+    }
+
+    // MARK: - Private
+
+    private static func temporaryDirectory(prefix: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(prefix)\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private static func copySidecarDirectory(
+        named name: String,
+        from sourceParent: URL,
+        to destinationParent: URL
+    ) throws {
+        let fm = FileManager.default
+        let source = sourceParent.appendingPathComponent(name, isDirectory: true)
+        guard fm.fileExists(atPath: source.path) else { return }
+        let destination = destinationParent.appendingPathComponent(name, isDirectory: true)
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.copyItem(at: source, to: destination)
+    }
+
+    private static func resolvedArchiveRoot(in unpack: URL) throws -> URL {
+        let fm = FileManager.default
+        let direct = unpack.appendingPathComponent("state.json")
+        if fm.fileExists(atPath: direct.path) {
+            return unpack
+        }
+        let children = try fm.contentsOfDirectory(
+            at: unpack,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        let dirs = children.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        if dirs.count == 1 {
+            let nested = dirs[0].appendingPathComponent("state.json")
+            if fm.fileExists(atPath: nested.path) {
+                return dirs[0]
+            }
+        }
+        throw SnapshotError.missingStateJSON
+    }
+
+    private static func validateArchive(at root: URL) throws {
+        let fm = FileManager.default
+        let stateURL = root.appendingPathComponent("state.json")
+        guard fm.fileExists(atPath: stateURL.path) else {
+            throw SnapshotError.missingStateJSON
+        }
+        let data = try Data(contentsOf: stateURL)
+        guard (try? JSONDecoder().decode(AppState.self, from: data)) != nil else {
+            throw SnapshotError.undecodableState
+        }
+
+        let manifestURL = root.appendingPathComponent("manifest.json")
+        guard fm.fileExists(atPath: manifestURL.path) else {
+            throw SnapshotError.invalidManifest
+        }
+        let manifestData = try Data(contentsOf: manifestURL)
+        guard let manifest = try? JSONDecoder().decode(Manifest.self, from: manifestData),
+              manifest.format == formatVersion
+        else {
+            throw SnapshotError.invalidManifest
+        }
+    }
+
+    private static func moveAsideLiveLibrary(from support: URL, into backup: URL) throws {
+        let fm = FileManager.default
+        for name in ["state.json", "icons", "pasted-images"] {
+            let src = support.appendingPathComponent(name)
+            guard fm.fileExists(atPath: src.path) else { continue }
+            try fm.moveItem(at: src, to: backup.appendingPathComponent(name))
+        }
+    }
+
+    private static func removeLiveLibraryFiles(in support: URL) throws {
+        let fm = FileManager.default
+        for name in ["state.json", "icons", "pasted-images"] {
+            let url = support.appendingPathComponent(name)
+            if fm.fileExists(atPath: url.path) {
+                try fm.removeItem(at: url)
+            }
+        }
+    }
+
+    private static func installIncoming(from incoming: URL, into support: URL) throws {
+        let fm = FileManager.default
+        for name in ["state.json", "icons", "pasted-images"] {
+            let src = incoming.appendingPathComponent(name)
+            guard fm.fileExists(atPath: src.path) else { continue }
+            let dest = support.appendingPathComponent(name)
+            if fm.fileExists(atPath: dest.path) {
+                try fm.removeItem(at: dest)
+            }
+            try fm.moveItem(at: src, to: dest)
+        }
+        guard fm.fileExists(atPath: support.appendingPathComponent("state.json").path) else {
+            throw SnapshotError.stagingFailed
+        }
+    }
+
+    private static func zipContents(of directory: URL, to zipURL: URL) throws {
+        // Flat archive root (no nested folder): zip from inside `directory`.
+        var arguments = ["-r", "-X", "-q", zipURL.path]
+        let fm = FileManager.default
+        let names = try fm.contentsOfDirectory(atPath: directory.path)
+        guard !names.isEmpty else {
+            throw SnapshotError.missingStateJSON
+        }
+        arguments.append(contentsOf: names)
+        try run("/usr/bin/zip", arguments: arguments, currentDirectory: directory)
+    }
+
+    private static func unzip(_ archive: URL, to directory: URL) throws {
+        try run(
+            "/usr/bin/unzip",
+            arguments: ["-q", "-o", archive.path, "-d", directory.path],
+            currentDirectory: nil
+        )
+    }
+
+    private static func run(
+        _ executable: String,
+        arguments: [String],
+        currentDirectory: URL?
+    ) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.currentDirectoryURL = currentDirectory
+        let err = Pipe()
+        process.standardError = err
+        process.standardOutput = Pipe()
+        do {
+            try process.run()
+        } catch {
+            throw SnapshotError.zipFailed(error.localizedDescription)
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let detail = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            throw SnapshotError.zipFailed(detail)
+        }
+    }
+}

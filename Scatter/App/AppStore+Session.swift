@@ -117,6 +117,7 @@ extension AppStore {
         isPresentingItemOpenChoice = false
         isPresentingItemRename = false
         isPresentingCollectionAlert = false
+        isPresentingSnapshotRestore = false
     }
 
     /// An alert or dialog owns the main window. Launcher keys, the collection wheel, Escape-hide,
@@ -129,6 +130,7 @@ extension AppStore {
             || isPresentingItemOpenChoice
             || isPresentingItemRename
             || isPresentingCollectionAlert
+            || isPresentingSnapshotRestore
     }
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.

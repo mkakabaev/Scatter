@@ -2,6 +2,19 @@ import AppKit
 import SwiftUI
 
 extension CanvasView {
+    /// Confirm + apply a dropped `.scatterlib` without restarting.
+    private func presentSnapshotRestore(from snapshotURL: URL) {
+        store.showMainWindow()
+        store.isPresentingSnapshotRestore = true
+        let window = LauncherWindow.visible
+        Task { @MainActor in
+            let confirmed = await SnapshotRestoreAlert.confirm(sheetOn: window)
+            store.isPresentingSnapshotRestore = false
+            guard confirmed else { return }
+            store.restoreSnapshot(from: snapshotURL)
+        }
+    }
+
     /// Dialog title — prefer on-disk last path component so file extensions stay visible.
     private var openChoiceTitle: String {
         guard let pending = pendingDrop, let first = pending.openChoiceItems.first else {
@@ -145,7 +158,12 @@ extension CanvasView {
 
     /// AppKit canvas drop: `location` is in the empty-canvas view (flipped).
     /// URL drops from a non-default browser pre-set Always Open in that browser (frontmost heuristic).
+    /// A sole `.scatterlib` file restores the library (confirm first) instead of ingesting a tile.
     func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) {
+        if let snapshotURL = LibrarySnapshot.soleSnapshotURL(in: contents) {
+            presentSnapshotRestore(from: snapshotURL)
+            return
+        }
         let dropPoint = CGPoint(
             x: max(0, location.x - tileWidth / 2),
             y: max(0, location.y - tileHeight / 2)

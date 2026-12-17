@@ -110,6 +110,18 @@ final class StatePersister {
         _ = persistImmediately(state, reportFailure: false)
     }
 
+    /// Drop a pending debounced write without flushing memory (e.g. before snapshot restore).
+    func cancelPendingSave() {
+        saveTask?.cancel()
+        saveTask = nil
+    }
+
+    /// Re-read Application Support after an on-disk library replace. Clears prior `loadProblem`.
+    func reloadFromDisk() -> AppState {
+        loadProblem = nil
+        return bootstrap()
+    }
+
     @discardableResult
     private func persistImmediately(_ state: AppState, reportFailure: Bool = true) -> Bool {
         do {

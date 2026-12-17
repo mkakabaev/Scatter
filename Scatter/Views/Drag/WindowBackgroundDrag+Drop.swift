@@ -14,7 +14,9 @@ extension WindowBackgroundDragView.Host {
             return updateInternalDrag(sender, itemIDs: itemIDs)
         }
         let operation: NSDragOperation = canAcceptExternal(sender) ? .copy : []
-        setExternalDragActive(operation == .copy)
+        // Snapshot restore is not tile ingest — keep the pale lattice off.
+        let showLattice = operation == .copy && !isLibrarySnapshotDrag(sender)
+        setExternalDragActive(showLattice)
         setInternalDragActive(false)
         return operation
     }
@@ -136,8 +138,23 @@ extension WindowBackgroundDragView.Host {
         return acceptCacheResult
     }
 
+    /// Sole `.scatterlib` — accepted for restore, but not a placement drag.
+    private func isLibrarySnapshotDrag(_ sender: NSDraggingInfo) -> Bool {
+        let changeCount = sender.draggingPasteboard.changeCount
+        if snapshotDragCacheChangeCount == changeCount {
+            return snapshotDragCacheResult
+        }
+        snapshotDragCacheChangeCount = changeCount
+        snapshotDragCacheResult = LibrarySnapshot.soleSnapshotURL(
+            in: PasteboardIngest.read(from: sender.draggingPasteboard)
+        ) != nil
+        return snapshotDragCacheResult
+    }
+
     private func clearAcceptCache() {
         acceptCacheChangeCount = nil
         acceptCacheResult = false
+        snapshotDragCacheChangeCount = nil
+        snapshotDragCacheResult = false
     }
 }

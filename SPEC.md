@@ -86,7 +86,7 @@ Paths below are under `Scatter/` unless noted.
 | Windows, status item, visibility | `App/AppDelegate.swift`, `App/LauncherWindow.swift` (`shared` / `visible` / `isKey`) |
 | State mutations + transient UI session | `App/AppStore*.swift` |
 | In-flight canvas drag chrome (single ghost / multi dim) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
-| Persistence / seed / backups / sidecars | `Services/Persistence/*` |
+| Persistence / seed / backups / sidecars / `.scatterlib` | `Services/Persistence/*` (`LibrarySnapshot`, `SnapshotRestoreAlert`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Color persistence (hex DTO) | `Models/HexColor.swift` (codec: `Services/Persistence/NSColor+Hex.swift`) |
 | Paint contrast / compositing | `Services/SurfaceContrast.swift` |
@@ -120,6 +120,7 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `Qu
 - One bad item or collection shell is skipped (lossy); same backup + launch alert with count. Invalid settings `HexColor` → default background; invalid item hex → clear swatch — neither fails decode / seeds.
 - Launch bootstrap: strip Open With from **app** items; recompute `position` from `gridColumn`/`gridRow`; prune orphan icons / unreferenced pastes only on clean load (skip prune when `loadProblem`).
 - Unknown JSON keys ignored on decode, dropped on next save.
+- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; restore stage-swaps then `StatePersister.reloadFromDisk` (cancel pending save first — never flush stale memory over the restore). Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Option+status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
 
 ### Domain model
 
@@ -258,6 +259,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
 - Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
 - Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved). Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
+- Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `isPresentingSnapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no pale drag lattice while hovering.
 - Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
@@ -288,6 +290,7 @@ Canonical rules (do not restate elsewhere):
 - Left click / hotkey: show / hide-if-front / raise-if-buried.
 - If Settings, About, or QL is open, dismiss those and the launcher.
 - Right click: Quick Access (collections by `sortIndex`, items A–Z), Show Scatter, Settings, About, Quit.
+- Option held while opening the status menu: **Save Snapshot…** (flush → `.scatterlib` via `NSSavePanel`). Same for Scatter Dev and Scatter.
 - Default hotkey ⌥⌘Space.
 - Quick Access opens use `alwaysKeep`.
 - Icons: `scripts/generate_icons.swift`.
@@ -309,7 +312,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `AppStatePersistTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), and editor eligibility (`EditorOpenableDetectorTests`). Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), and editor eligibility (`EditorOpenableDetectorTests`). Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 
@@ -327,7 +330,7 @@ When changing behavior:
 Cross-cutting traps only — local workarounds live as comments on the code.
 
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate`).
-- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert half of that gate: `AppStore.isPresentingBlockingUI` — add new alerts there.
+- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert half of that gate: `AppStore.isPresentingBlockingUI` — add new alerts there (includes `isPresentingSnapshotRestore`).
 - Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop.

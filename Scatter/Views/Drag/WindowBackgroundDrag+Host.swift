@@ -35,6 +35,9 @@ extension WindowBackgroundDragView {
         /// Cache `PasteboardIngest.read` across `draggingUpdated` for the same pasteboard generation.
         var acceptCacheChangeCount: Int?
         var acceptCacheResult = false
+        /// Cache sole-`.scatterlib` detection with the same pasteboard generation.
+        var snapshotDragCacheChangeCount: Int?
+        var snapshotDragCacheResult = false
         /// Last value sent to `onExternalDragChanged`, so `draggingUpdated` does not republish.
         var externalDragActive = false
         /// True while an accepted internal item drag is over this canvas (snap UI).

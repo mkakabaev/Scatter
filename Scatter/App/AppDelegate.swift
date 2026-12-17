@@ -227,11 +227,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Show \(AppIdentity.displayName)", action: #selector(showWindow), keyEquivalent: "")
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: "About \(AppIdentity.displayName)", action: #selector(showAbout), keyEquivalent: "")
+        // Option held while opening the menu: Save Snapshot… (dev + prod).
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(.separator())
+            menu.addItem(
+                withTitle: "Save Snapshot…",
+                action: #selector(saveSnapshot(_:)),
+                keyEquivalent: ""
+            )
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(AppIdentity.displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         statusItem?.menu = nil
+    }
+
+    @objc private func saveSnapshot(_ sender: Any?) {
+        store.flushPendingSave()
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [LibrarySnapshot.contentType]
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue = LibrarySnapshot.defaultFileName()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try LibrarySnapshot.export(
+                from: AppIdentity.applicationSupportDirectory,
+                to: url
+            )
+        } catch {
+            Feedback.report("snapshot export failed", error: error)
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t Save Snapshot"
+            alert.informativeText = error.localizedDescription
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            if let window = mainWindow, window.isVisible {
+                alert.beginSheetModal(for: window)
+            } else {
+                alert.runModal()
+            }
+        }
     }
 
     @objc private func quickOpen(_ sender: NSMenuItem) {
@@ -433,6 +470,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak self] _ in
                 self?.showSettingsWindow()
+            }
+            .store(in: &storeCancellables)
+
+        store.$libraryRestoreID
+            .receive(on: DispatchQueue.main)
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                guard let self, let window = self.mainWindow else { return }
+                self.applyRestoredContentSize(to: window)
             }
             .store(in: &storeCancellables)
     }

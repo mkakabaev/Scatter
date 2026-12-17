@@ -67,6 +67,10 @@ final class AppStore: ObservableObject {
     @Published var saveFailureMessage: String?
     /// Launch found `state.json` unusable or partly undecodable. Shown once as an alert; not persisted.
     @Published var loadFailureMessage: String?
+    /// Snapshot restore confirm sheet is up. Suppresses launcher key handling.
+    @Published var isPresentingSnapshotRestore = false
+    /// Bumped after a successful drop-restore so `AppDelegate` can reapply window content size.
+    @Published private(set) var libraryRestoreID: Int = 0
     /// AppKit screen frames for sidebar collection rows (item-drag icon-center hit-testing). Not published.
     var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
     /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
@@ -142,6 +146,55 @@ final class AppStore: ObservableObject {
     /// Cancel any pending debounce and write `state.json` now (e.g. on quit).
     func flushPendingSave() {
         persister.flush(state)
+    }
+
+    /// Replace the on-disk library from a `.scatterlib` and reload into memory (no process restart).
+    /// Cancels any pending save first so stale memory cannot overwrite the restore.
+    @discardableResult
+    func restoreSnapshot(from snapshotURL: URL) -> Bool {
+        persister.cancelPendingSave()
+        do {
+            try LibrarySnapshot.restore(
+                from: snapshotURL,
+                into: AppIdentity.applicationSupportDirectory
+            )
+        } catch {
+            Feedback.report("snapshot restore failed", error: error)
+            reportIngestFailure(
+                error.localizedDescription.isEmpty
+                    ? "Couldn’t restore that snapshot."
+                    : error.localizedDescription
+            )
+            return false
+        }
+        applyReloadedLibrary(persister.reloadFromDisk())
+        return true
+    }
+
+    /// After disk replace: adopt new state, clear session chrome, bump `libraryRestoreID`.
+    private func applyReloadedLibrary(_ newState: AppState) {
+        QuickLookPreview.shared.close()
+        clearSearch()
+        clearCanvasSelection()
+        clearItemDragHover()
+        backgroundPicker = nil
+        ItemColorPanel.dismiss()
+        openFailure = nil
+        ingestFailureMessage = nil
+        saveFailureMessage = nil
+        loadFailureMessage = nil
+        isPresentingItemOpenChoice = false
+        isPresentingItemRename = false
+        isPresentingCollectionAlert = false
+        isPresentingSnapshotRestore = false
+        webLinkEnricher.cancelAll()
+        fileThumbnailEnricher.cancelAll()
+        state = newState
+        if let problem = persister.loadProblem {
+            loadFailureMessage = problem.message
+        }
+        libraryRestoreID &+= 1
+        showMainWindow()
     }
 
     func mutate(_ body: (inout AppState) -> Void) {
