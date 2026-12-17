@@ -54,17 +54,6 @@ enum CodeWorkspaceAppLocator {
         installedApplications.first(where: \.isDefault)
     }
 
-    /// Whether `url` is the current `.code-workspace` default handler.
-    static func matchesApplication(at url: URL) -> Bool {
-        guard let app = application else { return false }
-        if let bid = Bundle(url: url)?.bundleIdentifier,
-           let expected = app.bundleIdentifier {
-            return bid == expected
-        }
-        return url.resolvingSymlinksInPath().standardizedFileURL
-            == app.url.resolvingSymlinksInPath().standardizedFileURL
-    }
-
     private static func scanInstalledApplications() -> [App] {
         let probe = probeURL()
         let defaultURL = NSWorkspace.shared.urlForApplication(toOpen: probe)?.standardizedFileURL

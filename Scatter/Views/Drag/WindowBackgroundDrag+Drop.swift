@@ -83,7 +83,7 @@ extension WindowBackgroundDragView.Host {
         return true
     }
 
-    func updateInternalDrag(_ sender: NSDraggingInfo, itemIDs: Set<UUID>) -> NSDragOperation {
+    private func updateInternalDrag(_ sender: NSDraggingInfo, itemIDs: Set<UUID>) -> NSDragOperation {
         guard let handling = itemDragHandling else {
             setInternalDragActive(false)
             return []
@@ -97,21 +97,21 @@ extension WindowBackgroundDragView.Host {
         return isCopy ? .copy : .move
     }
 
-    func setExternalDragActive(_ active: Bool) {
+    private func setExternalDragActive(_ active: Bool) {
         guard externalDragActive != active else { return }
         externalDragActive = active
         onExternalDragChanged?(active)
     }
 
-    func setInternalDragActive(_ active: Bool) {
+    private func setInternalDragActive(_ active: Bool) {
         internalDragActive = active
     }
 
     /// One Finder/browser drop must ingest once even if two registered canvas views are asked.
-    static var lastDropPasteboardChangeCount: Int?
-    static var lastDropUptime: TimeInterval = 0
+    private static var lastDropPasteboardChangeCount: Int?
+    private static var lastDropUptime: TimeInterval = 0
 
-    static func claimDrop(changeCount: Int) -> Bool {
+    private static func claimDrop(changeCount: Int) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
         if lastDropPasteboardChangeCount == changeCount, now - lastDropUptime < 0.4 {
             return false
@@ -121,7 +121,7 @@ extension WindowBackgroundDragView.Host {
         return true
     }
 
-    func canAcceptExternal(_ sender: NSDraggingInfo) -> Bool {
+    private func canAcceptExternal(_ sender: NSDraggingInfo) -> Bool {
         guard onURLsDropped != nil else { return false }
         // Internal item drags must not fall through to Finder ingest.
         if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
@@ -136,7 +136,7 @@ extension WindowBackgroundDragView.Host {
         return acceptCacheResult
     }
 
-    func clearAcceptCache() {
+    private func clearAcceptCache() {
         acceptCacheChangeCount = nil
         acceptCacheResult = false
     }

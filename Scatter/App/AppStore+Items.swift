@@ -69,11 +69,6 @@ extension AppStore {
         }
     }
 
-    /// Option-drag copy onto another collection: clone into the target; original stays put.
-    func copyItem(_ itemID: UUID, toCollection collectionID: UUID) {
-        copyItems([itemID], toCollection: collectionID)
-    }
-
     /// Option-drag copy of one or more tiles onto another collection. Atomic: if any managed-paste
     /// clone fails, discard partial sidecars/pastes and leave the store unchanged.
     func copyItems(_ itemIDs: Set<UUID>, toCollection collectionID: UUID) {
@@ -430,10 +425,6 @@ extension AppStore {
         }
         // Destination switch clears canvas selection / multi-select (same as a sidebar click).
         selectCollection(collectionID)
-    }
-
-    func setItemBackground(_ itemID: UUID, color: HexColor?) {
-        setItemsBackground([itemID], color: color)
     }
 
     /// Apply the same tile background to every id (mass edit from multi-select Background…).

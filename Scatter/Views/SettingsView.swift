@@ -5,7 +5,7 @@ import KeyboardShortcuts
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
 
-    static let contentWidth: CGFloat = 480
+    private static let contentWidth: CGFloat = 480
     /// Soft cap for the AppKit window; also clamped to the visible screen in `presentAuxiliaryWindow`.
     static let maxContentHeight: CGFloat = 720
 

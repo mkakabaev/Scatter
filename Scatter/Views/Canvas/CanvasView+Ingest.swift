@@ -3,7 +3,7 @@ import SwiftUI
 
 extension CanvasView {
     /// Dialog title — prefer on-disk last path component so file extensions stay visible.
-    var openChoiceTitle: String {
+    private var openChoiceTitle: String {
         guard let pending = pendingDrop, let first = pending.openChoiceItems.first else {
             return "Open With"
         }

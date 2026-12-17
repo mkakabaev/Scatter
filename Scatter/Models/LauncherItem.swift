@@ -96,7 +96,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         self.iconPNGData = iconPNGData
     }
 
-    enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey {
         case id, kind, bookmarkData, urlString, displayName
         case gridColumn, gridRow
         case openWithBookmarkData, openWithBundleIdentifier

@@ -50,7 +50,7 @@ final class SidebarRowFrameNSView: NSView {
         }
     }
 
-    func reportScreenFrame() {
+    fileprivate func reportScreenFrame() {
         guard let window else { return }
         let rectInWindow = convert(bounds, to: nil)
         onScreenFrameChange?(collectionID, window.convertToScreen(rectInWindow))

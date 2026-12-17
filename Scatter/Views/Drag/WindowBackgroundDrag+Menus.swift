@@ -9,7 +9,7 @@ extension WindowBackgroundDragView.Host {
         }
     }
 
-    func installItemContextMenuMonitoring() {
+    private func installItemContextMenuMonitoring() {
         guard rightMouseMonitor == nil else { return }
         rightMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self else { return event }
@@ -34,7 +34,7 @@ extension WindowBackgroundDragView.Host {
         }
     }
 
-    func itemIDAtEvent(_ event: NSEvent) -> UUID? {
+    private func itemIDAtEvent(_ event: NSEvent) -> UUID? {
         guard let window, event.window === window else { return nil }
         return itemID(at: convert(event.locationInWindow, from: nil))
     }
@@ -48,7 +48,7 @@ extension WindowBackgroundDragView.Host {
         return itemFrames.last(where: { $0.frame.contains(point) })?.id
     }
 
-    nonisolated func tearDownItemContextMenuMonitoring() {
+    nonisolated private func tearDownItemContextMenuMonitoring() {
         if let rightMouseMonitor {
             NSEvent.removeMonitor(rightMouseMonitor)
         }
@@ -72,7 +72,7 @@ extension WindowBackgroundDragView.Host {
         return buildMenu(from: contextMenuItems, point: lastMenuPoint)
     }
 
-    func buildMenu(
+    private func buildMenu(
         from items: [WindowBackgroundDragView.MenuItem],
         point: CGPoint
     ) -> NSMenu {
@@ -120,14 +120,14 @@ extension WindowBackgroundDragView.Host {
     }
 
     /// macOS 26+ may hide menu images unless visibility is forced (SwiftUI Label never reaches here).
-    static func forceMenuImageVisible(_ item: NSMenuItem) {
+    private static func forceMenuImageVisible(_ item: NSMenuItem) {
         let key = "preferredImageVisibility"
         guard item.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) else { return }
         // `NSImageVisibility.visible` / UIKit equivalent raw value is 1.
         item.setValue(1, forKey: key)
     }
 
-    func hasEnabledLeaf(
+    private func hasEnabledLeaf(
         in items: [WindowBackgroundDragView.MenuItem],
         point: CGPoint
     ) -> Bool {
@@ -155,7 +155,7 @@ final class ContextMenuHandler: NSObject {
         self.run = run
     }
 
-    @objc func invoke(_ sender: Any?) {
+    @objc fileprivate func invoke(_ sender: Any?) {
         guard isEnabled else { return }
         run(point)
     }

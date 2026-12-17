@@ -107,11 +107,6 @@ enum ItemDragPasteboard {
         return ids
     }
 
-    /// First private id (primary / single-item path). Prefer `itemIDs(from:)` for multi.
-    static func itemID(from pasteboard: NSPasteboard) -> UUID? {
-        itemIDs(from: pasteboard).first
-    }
-
     static func containsInternalItem(_ pasteboard: NSPasteboard) -> Bool {
         !itemIDs(from: pasteboard).isEmpty
     }

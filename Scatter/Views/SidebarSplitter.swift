@@ -41,11 +41,8 @@ final class SidebarSplitterView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.setFill()
-        bounds.fill()
         edgeSurface.surfaceDividerNSColor.setFill()
-        let lineWidth: CGFloat = 0.5
-        NSRect(x: 0, y: 0, width: lineWidth, height: bounds.height).fill()
+        NSRect(x: 0, y: 0, width: 0.5, height: bounds.height).fill()
     }
 
     override func mouseDown(with event: NSEvent) {

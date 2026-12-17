@@ -80,12 +80,12 @@ extension CanvasView {
         return [pressedID] + ordered.filter { $0 != pressedID }
     }
 
-    func tileOrigin(forCursor cursorInView: CGPoint) -> CGPoint {
+    private func tileOrigin(forCursor cursorInView: CGPoint) -> CGPoint {
         itemDragSession.tileOrigin(forCursorInCanvasView: cursorInView)
     }
 
     /// Sidebar hover follows the icon center (same probe as canvas cell targeting).
-    func syncItemDragSidebarHover(cursorInView: CGPoint) {
+    private func syncItemDragSidebarHover(cursorInView: CGPoint) {
         itemDragSession.noteCursorInCanvasView(cursorInView)
         guard itemDragSession.isActive,
               let icon = itemDragSession.iconCenterScreenPoint(
@@ -101,7 +101,7 @@ extension CanvasView {
     }
 
     /// Prefer the highlighted collection (matches what the user sees) over a fresh probe.
-    func sidebarDropDestination(
+    private func sidebarDropDestination(
         cursorInView: CGPoint? = nil,
         cursorScreenPoint: CGPoint? = nil
     ) -> UUID? {
@@ -126,7 +126,7 @@ extension CanvasView {
 
     /// Single-item: snap UI when the icon center is in the lattice (and not over another collection).
     /// Multi-item: sidebar collection only — no pale grid / canvas reposition.
-    func updateInternalCanvasDrag(itemIDs: Set<UUID>, cursorInView: CGPoint) -> Bool {
+    private func updateInternalCanvasDrag(itemIDs: Set<UUID>, cursorInView: CGPoint) -> Bool {
         syncItemDragSidebarHover(cursorInView: cursorInView)
         let proposed = tileOrigin(forCursor: cursorInView)
         if let icon = itemDragSession.iconCenterScreenPoint(
@@ -165,7 +165,7 @@ extension CanvasView {
         return frame != .null
     }
 
-    func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
+    private func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
         let proposed = tileOrigin(forCursor: cursorInView)
         if let dest = sidebarDropDestination(cursorInView: cursorInView) {
             if isCopy {
@@ -203,7 +203,7 @@ extension CanvasView {
     private static let dropTargetAnimation = Animation.easeInOut(duration: 0.15)
 
     /// Drag tracking runs in `.eventTracking` — schedule UI so the pale grid paints mid-drag.
-    func publishDropTarget(_ frame: CGRect?) {
+    private func publishDropTarget(_ frame: CGRect?) {
         let apply = {
             dropTargetFrame = frame
             if let frame, frame != .null {
@@ -258,7 +258,7 @@ extension CanvasView {
         }
     }
 
-    func isIconCenterInGrid(forTileOrigin topLeft: CGPoint) -> Bool {
+    private func isIconCenterInGrid(forTileOrigin topLeft: CGPoint) -> Bool {
         let settings = store.state.settings
         let frame = SnapToGrid.dragGridFrame(
             items: store.selectedCollection?.items ?? [],

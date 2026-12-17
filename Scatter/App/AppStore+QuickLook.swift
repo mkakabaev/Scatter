@@ -85,5 +85,5 @@ private struct FileQuickLookTarget: QuickLookTarget {
 }
 
 extension ItemURLWebloc: QuickLookTarget {
-    var previewFileURL: URL { weblocFileURL }
+    fileprivate var previewFileURL: URL { weblocFileURL }
 }

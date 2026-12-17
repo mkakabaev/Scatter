@@ -32,7 +32,7 @@ extension AppStore {
     /// Sidebar collection under `point` in AppKit screen coordinates, if any.
     /// Vertical gaps between rows are assigned to the nearer neighbor so drop-hover doesn’t flicker.
     /// Empty chrome above/below the list stays a miss.
-    func collectionID(atScreenPoint point: CGPoint) -> UUID? {
+    private func collectionID(atScreenPoint point: CGPoint) -> UUID? {
         let frames: [(id: UUID, frame: CGRect)] = sortedCollections.compactMap { collection in
             guard let frame = sidebarRowFramesGlobal[collection.id] else { return nil }
             return (collection.id, frame)
@@ -153,7 +153,7 @@ extension AppStore {
     /// Closes the shared Colors window and the tile palette. Returns true if either was up.
     /// Suppresses a follow-up `cancelOperation` on the same Escape so the launcher stays visible.
     @discardableResult
-    func dismissItemColorPanelAndPalette() -> Bool {
+    private func dismissItemColorPanelAndPalette() -> Bool {
         let panelUp = NSColorPanel.shared.isVisible
         let paletteUp = backgroundPicker != nil
         guard panelUp || paletteUp else { return false }

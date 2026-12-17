@@ -24,7 +24,7 @@ enum SnapToGrid {
     /// Occupied rows use max painted tile height in that row; empty rows use
     /// `emptyRowHeightFactor ×` max-reserved full pitch.
     struct RowPitches {
-        let emptyPitch: CGFloat
+        private let emptyPitch: CGFloat
         let columnWidth: CGFloat
         /// Row index → pitch (tile + vertical spacing). Missing → `emptyPitch`.
         private let occupied: [Int: CGFloat]
@@ -33,11 +33,7 @@ enum SnapToGrid {
             occupied[row] ?? emptyPitch
         }
 
-        func isOccupied(_ row: Int) -> Bool {
-            occupied[row] != nil
-        }
-
-        func yOrigin(row: Int) -> CGFloat {
+        private func yOrigin(row: Int) -> CGFloat {
             var y = SnapToGrid.origin.y
             if row > 0 {
                 for r in 0..<row {

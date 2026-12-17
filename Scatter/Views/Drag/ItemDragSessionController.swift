@@ -23,12 +23,12 @@ final class ItemDragSessionController: ObservableObject {
     nonisolated(unsafe) private var cancelMonitor: Any?
 
     /// Shared dim for drag sources left on the canvas (single-move ghost + multi).
-    static let sourceGhostOpacity: Double = 0.4
+    private static let sourceGhostOpacity: Double = 0.4
 
     /// True while a canvas item drag session is live (sidebar drop overlay hit-tests only then).
     var isActive: Bool { !draggingItemIDs.isEmpty }
 
-    var isMulti: Bool { draggingItemIDs.count >= 2 }
+    private var isMulti: Bool { draggingItemIDs.count >= 2 }
 
     func begin(itemIDs: Set<UUID>, primaryID: UUID, hideSource: Bool, grabOffset: CGSize) {
         removeCancelMonitor()

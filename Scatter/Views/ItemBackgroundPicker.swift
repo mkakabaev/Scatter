@@ -46,23 +46,13 @@ struct ItemBackgroundPicker: View {
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(panelFill)
+                .fill(canvasSurface.windowBackground)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(canvasSurface.chromeBorder, lineWidth: 1)
+                .stroke(canvasSurface.windowBorder, lineWidth: 1)
         )
-        .shadow(color: shadowColor, radius: 16, y: 6)
-    }
-
-    private var panelFill: Color {
-        canvasSurface.isLightBackground
-            ? Color(white: 0.94, opacity: 0.98)
-            : Color(white: 0.22, opacity: 0.98)
-    }
-
-    private var shadowColor: Color {
-        .black.opacity(canvasSurface.isLightBackground ? 0.22 : 0.4)
+        .shadow(color: canvasSurface.windowShadow, radius: 16, y: 6)
     }
 
     static let width: CGFloat = 196
@@ -149,7 +139,7 @@ enum ItemColorPanel {
         NSColorPanel.shared.isVisible || host?.isVisible == true
     }
 
-    static func prepareActivation() {
+    fileprivate static func prepareActivation() {
         NSColorPanel.shared.showsAlpha = true
         NSColorPanel.shared.hidesOnDeactivate = false
         let host = activatingHost()

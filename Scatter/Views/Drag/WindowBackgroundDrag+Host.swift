@@ -4,7 +4,7 @@ extension WindowBackgroundDragView {
     /// AppKit backing view for `WindowBackgroundDragView` (events, drag session, hit-testing).
     final class Host: NSView, NSDraggingSource {
         /// Stable lookup for ⌘V placement — avoids ambiguous walks when multiple drag views exist.
-        static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
+        private static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
 
         var onClick: (() -> Void)?
         var contextMenuItems: [WindowBackgroundDragView.MenuItem] = []

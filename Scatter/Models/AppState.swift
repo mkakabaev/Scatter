@@ -11,7 +11,7 @@ struct AppState: Codable, Equatable {
         self.settings = settings
     }
 
-    enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey {
         case collections, settings
     }
 
@@ -51,7 +51,7 @@ struct AppState: Codable, Equatable {
             self.items = items
         }
 
-        enum CodingKeys: String, CodingKey {
+        private enum CodingKeys: String, CodingKey {
             case id, name, sortIndex, items
         }
 
@@ -116,7 +116,7 @@ struct AppState: Codable, Equatable {
 }
 
 extension AppState.Settings: Codable {
-    enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey {
         case backgroundColor, sidebarColor, iconSize, labelSize, titleLineLimit
         case gridSpacingHorizontal, gridSpacingVertical, emptyRowHeightFactor
         case selectedCollectionID, sidebarWidth, windowWidth, windowHeight

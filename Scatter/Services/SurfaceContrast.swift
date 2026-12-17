@@ -3,19 +3,6 @@ import SwiftUI
 
 /// Label ink and fill compositing for painted surfaces (tiles, search rows, sidebar).
 extension NSColor {
-    /// Black text contrasts better than white above this sRGB relative luminance.
-    var isLightBackground: Bool {
-        guard let rgb = usingColorSpace(.sRGB) else { return false }
-        func linear(_ channel: CGFloat) -> CGFloat {
-            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
-        }
-        let luminance = 0.2126 * linear(rgb.redComponent)
-            + 0.7152 * linear(rgb.greenComponent)
-            + 0.0722 * linear(rgb.blueComponent)
-        // 0.179 is the WCAG equal black/white contrast crossover; 0.185 is a product
-        // choice that keeps white ink a bit longer on mid-dark fills.
-        return luminance > 0.185
-    }
 
     /// Porter-Duff source-over; result RGB is unpremultiplied.
     func compositing(over background: NSColor) -> NSColor {
@@ -41,13 +28,21 @@ extension NSColor {
         swatch.map { $0.compositing(over: base) } ?? base
     }
 
-    /// Black or white ink for labels on this fill (caller picks opacity).
-    var contentInk: Color {
-        isLightBackground ? .black : .white
+    private var isLightBackground: Bool {
+        guard let rgb = usingColorSpace(.sRGB) else { return false }
+        func linear(_ channel: CGFloat) -> CGFloat {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(rgb.redComponent)
+            + 0.7152 * linear(rgb.greenComponent)
+            + 0.0722 * linear(rgb.blueComponent)
+        // 0.179 is the WCAG equal black/white contrast crossover; 0.185 is a product
+        // choice that keeps white ink a bit longer on mid-dark fills.
+        return luminance > 0.185
     }
-
-    /// Black or white `NSColor` ink (AppKit drawing).
-    var contentInkNSColor: NSColor {
+    
+    /// Black or white ink for labels on this fill (caller picks opacity).
+    private var contentInk: Color {
         isLightBackground ? .black : .white
     }
 
@@ -78,14 +73,19 @@ extension NSColor {
         contentInk.opacity(0.08)
     }
 
-    /// Stronger AppKit divider on this fill (sidebar splitter).
     var surfaceDividerNSColor: NSColor {
-        contentInkNSColor.withAlphaComponent(0.12)
+        isLightBackground ? .black.withAlphaComponent(0.12) : .white.withAlphaComponent(0.12)
     }
 
-    /// Floating panel border on this fill (background picker chrome).
-    var chromeBorder: Color {
-        let light = isLightBackground
-        return (light ? Color.black : Color.white).opacity(light ? 0.12 : 0.14)
+    var windowBorder: Color {
+        contentInk.opacity(0.12)
+    }
+        
+    var windowBackground: Color {
+        isLightBackground ? .white : Color(white: 0.1176, opacity: 1)
+    }
+    
+    var windowShadow: Color {
+        .black.opacity(isLightBackground ? 0.22 : 0.4)
     }
 }

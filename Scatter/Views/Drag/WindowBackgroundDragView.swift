@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Empty-area hit target: click runs `onClick`; drag past a small threshold moves the window.
 /// Uses AppKit so `performDrag(with:)` receives the original mouse-down event.

@@ -239,12 +239,12 @@ struct CanvasView: View {
         }
     }
 
-    func itemIsSelected(_ item: LauncherItem) -> Bool {
+    private func itemIsSelected(_ item: LauncherItem) -> Bool {
         store.selectedItemIDs.contains(item.id)
     }
 
     /// Lowest tile in the set (largest SwiftUI Y; leftmost on a tie) — picker centers below it.
-    func backgroundPickerLayoutAnchor(for ids: Set<UUID>) -> LauncherItem? {
+    private func backgroundPickerLayoutAnchor(for ids: Set<UUID>) -> LauncherItem? {
         store.visibleItems
             .filter { ids.contains($0.id) }
             .max { a, b in
@@ -254,7 +254,7 @@ struct CanvasView: View {
     }
 
     /// Shared swatch when every target matches; nil when mixed (or all clear).
-    func sharedBackgroundColor(for ids: Set<UUID>) -> HexColor? {
+    private func sharedBackgroundColor(for ids: Set<UUID>) -> HexColor? {
         let colors = store.visibleItems.filter { ids.contains($0.id) }.map(\.backgroundColor)
         guard let first = colors.first else { return nil }
         return colors.allSatisfy { $0 == first } ? first : nil
@@ -299,7 +299,7 @@ struct CanvasView: View {
         ]
     }
 
-    func pickerOffset(for item: LauncherItem) -> CGSize {
+    private func pickerOffset(for item: LauncherItem) -> CGSize {
         // Keep the soft shadow inside the canvas: `.clipped()` + the sidebar/splitter
         // siblings would otherwise shear it off at the left/right edge.
         let shadowBleed: CGFloat = 20

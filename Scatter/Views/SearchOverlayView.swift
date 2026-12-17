@@ -267,7 +267,7 @@ private struct SearchTextField: NSViewRepresentable {
         }
 
         @MainActor
-        func focusCaretAtEnd(in field: SearchNSTextField) {
+        fileprivate func focusCaretAtEnd(in field: SearchNSTextField) {
             guard let window = field.window else { return }
             window.makeFirstResponder(field)
         }
