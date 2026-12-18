@@ -39,7 +39,7 @@ enum OpenWithResolver {
             return true
         }
         return NSWorkspace.shared.isFilePackage(atPath: url.path)
-            && url.pathExtension.lowercased() == "app"
+            && url.hasPathExtension(.app)
     }
 
     private static func resolved(_ url: URL) -> Resolved {

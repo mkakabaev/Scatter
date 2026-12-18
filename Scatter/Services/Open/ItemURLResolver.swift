@@ -58,15 +58,21 @@ enum ItemURLResolver {
     }
 
     static func isCodeWorkspace(_ item: LauncherItem) -> Bool {
+        guard item.kind == .file, let ext = pathExtension(of: item) else { return false }
+        return FileExtension.codeWorkspace.matches(ext)
+    }
+
+    private static func pathExtension(of item: LauncherItem) -> String? {
         if let url = resolve(item) {
-            return url.pathExtension.lowercased() == "code-workspace"
+            return url.pathExtension
         }
-        if let urlString = item.urlString, let url = URL(string: urlString) {
-            return url.pathExtension.lowercased() == "code-workspace"
+        guard let urlString = item.urlString else { return nil }
+        if let url = URL(string: urlString) {
+            return url.pathExtension
         }
-        if let urlString = item.urlString, urlString.hasPrefix("/") {
-            return (urlString as NSString).pathExtension.lowercased() == "code-workspace"
+        if urlString.hasPrefix("/") {
+            return (urlString as NSString).pathExtension
         }
-        return false
+        return nil
     }
 }

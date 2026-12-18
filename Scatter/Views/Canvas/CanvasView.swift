@@ -5,13 +5,8 @@ struct CanvasView: View {
     @EnvironmentObject var store: AppStore
     /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
     @EnvironmentObject var itemDragSession: ItemDragSessionController
-    @State var dropTargetFrame: CGRect?
-    /// Last non-null landing cell — kept while fading out so the dashed chrome can animate.
-    @State var animatedDropTargetFrame: CGRect?
-    @State var dropTargetVisible = false
-    /// Finder/browser drags over this canvas. A depth covers the back drop view and the
-    /// pass-through overlay both reporting enter/exit for one drag.
-    @State var externalDropDepth = 0
+    /// Isolated `@Observable` chrome so drag-target / lattice updates do not re-evaluate `CanvasView.body`.
+    @State var dragOverlay = CanvasDragOverlayModel()
     @State var renameItemID: UUID?
     @State var renameText: String = ""
     /// New identity each Rename… so the alert `TextField` is recreated.
@@ -114,26 +109,19 @@ struct CanvasView: View {
                 .allowsHitTesting(false)
                 .zIndex(2_000)
 
-                dragGridOverlay
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                    .opacity(showsDragGrid ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.15), value: showsDragGrid)
-                    .allowsHitTesting(false)
-                    .zIndex(400)
+                CanvasDragGridOverlayView(
+                    model: dragOverlay,
+                    items: orderedItems,
+                    settings: store.state.settings,
+                    canvasSize: geo.size
+                )
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .allowsHitTesting(false)
+                .zIndex(400)
 
-                if let animatedDropTargetFrame {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.14))
-                        )
-                        .frame(width: animatedDropTargetFrame.width, height: animatedDropTargetFrame.height)
-                        .offset(x: animatedDropTargetFrame.minX, y: animatedDropTargetFrame.minY)
-                        .opacity(dropTargetVisible ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .zIndex(500)
-                }
+                CanvasDropTargetOverlayView(model: dragOverlay)
+                    .allowsHitTesting(false)
+                    .zIndex(500)
 
                 ForEach(orderedItems) { item in
                     let origin = item.position
@@ -229,13 +217,13 @@ struct CanvasView: View {
             if !visible {
                 dismissOpenChoiceSheetIfNeeded()
                 pendingDrop = nil
-                externalDropDepth = 0
+                dragOverlay.resetExternalDrag()
             }
         }
         .onDisappear {
             store.isPresentingItemOpenChoice = false
             store.isPresentingItemRename = false
-            externalDropDepth = 0
+            dragOverlay.resetExternalDrag()
         }
     }
 

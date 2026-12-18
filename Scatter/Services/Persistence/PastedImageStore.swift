@@ -138,11 +138,11 @@ enum PastedImageStore {
 
     private static func uniquePNGURL() -> URL {
         let stamp = Self.fileNameDateFormatter.string(from: Date())
-        var candidate = directory.appendingPathComponent("Pasted Image \(stamp).png", isDirectory: false)
+        var candidate = directory.appendingPathComponent("Pasted Image \(stamp)\(FileExtension.png.dotted)", isDirectory: false)
         var suffix = 2
         while FileManager.default.fileExists(atPath: candidate.path) {
             candidate = directory.appendingPathComponent(
-                "Pasted Image \(stamp) \(suffix).png",
+                "Pasted Image \(stamp) \(suffix)\(FileExtension.png.dotted)",
                 isDirectory: false
             )
             suffix += 1

@@ -15,7 +15,7 @@ extension SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> CGRect {
-        guard let plan = placementPlan(
+        guard let resolved = resolveLanding(
             itemID: itemID,
             proposed: proposed,
             items: items,
@@ -23,10 +23,10 @@ extension SnapToGrid {
             canvasSize: canvasSize
         ) else { return .null }
 
-        let geometry = plan.pitchesForGeometry
-        let top = geometry.position(row: plan.landing.row, column: plan.landing.column)
+        let geometry = resolved.pitches
+        let top = geometry.position(row: resolved.landing.row, column: resolved.landing.column)
         // Pale cell height from current lattice (empty strips stay empty-height).
-        let rowH = geometry.height(row: plan.landing.row)
+        let rowH = geometry.height(row: resolved.landing.row)
         let cellW = geometry.columnWidth
         guard cellW > 0, rowH > 0 else { return .null }
 
@@ -75,32 +75,37 @@ extension SnapToGrid {
         return result
     }
 
+    private struct LandingResolution {
+        var landing: Cell
+        var bounds: Cell
+        /// On-screen geometry while dragging (origin row still occupied).
+        var pitches: RowPitches
+    }
+
     private struct PlacementPlan {
         var landing: Cell
         var assignments: [UUID: Cell] // others only
-        /// On-screen geometry while dragging (origin row still occupied).
-        var pitchesForGeometry: RowPitches
     }
 
-    /// Shared drop-target resolution for preview + commit.
-    /// `nil` when `itemID` is unknown, or the landing is the item’s current cell and no
-    /// other tile claims that cell (true move no-op — no dashed target).
-    private static func placementPlan(
+    /// Lightweight landing cell resolution shared by `previewFrame` (every drag-move) and
+    /// `placementPlan` (drop commit). Returns `nil` when `itemID` is unknown, or the landing
+    /// is the item’s current cell and no other tile claims that cell (true move no-op).
+    private static func resolveLanding(
         itemID: UUID,
         proposed: CGPoint,
         items: [LauncherItem],
         settings: AppState.Settings,
         canvasSize: CGSize
-    ) -> PlacementPlan? {
+    ) -> LandingResolution? {
         guard let dragging = items.first(where: { $0.id == itemID }) else { return nil }
 
         let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
         // Geometry while dragging: items as laid out (origin row still occupied).
         // Uses stored `paintedHeight` — no title remeasure.
-        let pitchesForGeometry = RowPitches.make(items: items, settings: settings)
+        let pitches = RowPitches.make(items: items, settings: settings)
 
         let target = clamp(
-            cell(for: proposed, pitches: pitchesForGeometry, settings: settings, bounds: bounds),
+            cell(for: proposed, pitches: pitches, settings: settings, bounds: bounds),
             to: bounds
         )
         let source = cell(of: dragging)
@@ -112,21 +117,37 @@ extension SnapToGrid {
             if !occupiedByOther { return nil }
         }
 
+        return LandingResolution(landing: target, bounds: bounds, pitches: pitches)
+    }
+
+    /// Full drop-commit plan (including text-insert shifts for other tiles).
+    private static func placementPlan(
+        itemID: UUID,
+        proposed: CGPoint,
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> PlacementPlan? {
+        guard let resolved = resolveLanding(
+            itemID: itemID,
+            proposed: proposed,
+            items: items,
+            settings: settings,
+            canvasSize: canvasSize
+        ) else { return nil }
+
         var assignments: [UUID: Cell] = [:]
         for item in items where item.id != itemID {
             assignments[item.id] = cell(of: item)
         }
-        resolveDuplicateAssignments(bounds: bounds, assignments: &assignments)
-        if assignments.values.contains(target) {
-            insertOpeningOneCell(at: target, assignments: &assignments)
+        resolveDuplicateAssignments(bounds: resolved.bounds, assignments: &assignments)
+        if assignments.values.contains(resolved.landing) {
+            insertOpeningOneCell(at: resolved.landing, assignments: &assignments)
         }
 
-        // Do NOT merge the landing into pitches for preview — an empty half-height
-        // strip must stay half-height so the dashed target matches that shorter cell.
         return PlacementPlan(
-            landing: target,
-            assignments: assignments,
-            pitchesForGeometry: pitchesForGeometry
+            landing: resolved.landing,
+            assignments: assignments
         )
     }
 

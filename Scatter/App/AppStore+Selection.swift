@@ -30,6 +30,7 @@ extension AppStore {
     }
 
     func clearCanvasSelection() {
+        guard !selectedItemIDs.isEmpty else { return }
         selectedItemIDs = []
     }
 

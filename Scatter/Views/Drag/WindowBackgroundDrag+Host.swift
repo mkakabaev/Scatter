@@ -35,6 +35,9 @@ extension WindowBackgroundDragView {
         /// Cache `PasteboardIngest.read` across `draggingUpdated` for the same pasteboard generation.
         var acceptCacheChangeCount: Int?
         var acceptCacheResult = false
+        /// Cache internal drag item IDs across `draggingUpdated` (avoids repeated pasteboard XPC).
+        var internalItemIDsCacheChangeCount: Int?
+        var internalItemIDsCacheResult: Set<UUID> = []
         /// Cache sole-`.scatterlib` detection with the same pasteboard generation.
         var snapshotDragCacheChangeCount: Int?
         var snapshotDragCacheResult = false
@@ -114,7 +117,9 @@ extension WindowBackgroundDragView {
             if itemDragHandling != nil {
                 types.append(.internalItem)
             }
-            registerForDraggedTypes(types)
+            if registeredDraggedTypes != types {
+                registerForDraggedTypes(types)
+            }
         }
 
         deinit {

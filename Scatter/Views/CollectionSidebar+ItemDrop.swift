@@ -80,7 +80,10 @@ struct SidebarItemDropSurface: NSViewRepresentable {
         view.session = session
         view.hasValidDestination = hasValidDestination
         view.onDrop = onDrop
-        view.registerForDraggedTypes([.internalItem])
+        let types: [NSPasteboard.PasteboardType] = [.internalItem]
+        if view.registeredDraggedTypes != types {
+            view.registerForDraggedTypes(types)
+        }
     }
 }
 
@@ -88,6 +91,8 @@ final class SidebarItemDropNSView: NSView {
     weak var session: ItemDragSessionController?
     var hasValidDestination: (() -> Bool)?
     var onDrop: ((Set<UUID>, Bool, CGPoint) -> Bool)?
+    private var internalDragCacheChangeCount: Int?
+    private var internalDragCacheResult = false
 
     override var isFlipped: Bool { true }
 
@@ -103,12 +108,29 @@ final class SidebarItemDropNSView: NSView {
         return window.convertPoint(toScreen: inWindow)
     }
 
+    private func containsInternalItem(in sender: NSDraggingInfo) -> Bool {
+        let changeCount = sender.draggingPasteboard.changeCount
+        if internalDragCacheChangeCount == changeCount {
+            return internalDragCacheResult
+        }
+        let result = ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard)
+        internalDragCacheChangeCount = changeCount
+        internalDragCacheResult = result
+        return result
+    }
+
+    private func clearCache() {
+        internalDragCacheChangeCount = nil
+        internalDragCacheResult = false
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        draggingUpdated(sender)
+        clearCache()
+        return draggingUpdated(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) else {
+        guard containsInternalItem(in: sender) else {
             return []
         }
         // Match highlight: only show move/copy when icon-center targeting has a dest.
@@ -116,12 +138,25 @@ final class SidebarItemDropNSView: NSView {
         return NSEvent.modifierFlags.contains(.option) ? .copy : .move
     }
 
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        clearCache()
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        clearCache()
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        clearCache()
+    }
+
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard)
+        containsInternalItem(in: sender)
             && hasValidDestination?() == true
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { clearCache() }
         let ids = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
         guard !ids.isEmpty else { return false }
         let isCopy = NSEvent.modifierFlags.contains(.option)

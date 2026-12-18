@@ -2,9 +2,20 @@ import SwiftUI
 
 /// Main item icon with optional Open With app badge (bottom-trailing).
 /// System app/folder icons keep their baked-in shadow; custom favicon / media PNGs get a matching soft shadow via `IconProvider`.
-struct LauncherItemIconView: View {
+struct LauncherItemIconView: View, Equatable {
     let item: LauncherItem
     let size: CGFloat
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.size == rhs.size
+            && lhs.item.id == rhs.item.id
+            && lhs.item.kind == rhs.item.kind
+            && lhs.item.bookmarkData == rhs.item.bookmarkData
+            && lhs.item.urlString == rhs.item.urlString
+            && lhs.item.openWithBookmarkData == rhs.item.openWithBookmarkData
+            && lhs.item.openWithBundleIdentifier == rhs.item.openWithBundleIdentifier
+            && lhs.item.iconPNGData == rhs.item.iconPNGData
+    }
 
     private var badgeSize: CGFloat { max(16, size * 0.38) }
 

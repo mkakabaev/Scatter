@@ -31,7 +31,7 @@ enum CodeWorkspaceAppLocator {
     /// Launch Services needs an on-disk file; a missing path returns nil even when a handler exists.
     private static func probeURL() -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("scatter-probe.code-workspace")
+            .appendingPathComponent("scatter-probe\(FileExtension.codeWorkspace.dotted)")
         if !FileManager.default.fileExists(atPath: url.path) {
             try? Data("{}\n".utf8).write(to: url)
         }
@@ -92,7 +92,7 @@ enum CodeWorkspaceAppLocator {
         }
         for type in types {
             let exts = type["CFBundleTypeExtensions"] as? [String] ?? []
-            if exts.contains(where: { $0.caseInsensitiveCompare("code-workspace") == .orderedSame }) {
+            if exts.contains(where: { FileExtension.codeWorkspace.matches($0) }) {
                 return true
             }
         }

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// Zip-based point-in-time copy of Application Support (`state.json` + icon/paste sidecars).
 /// File extension `.scatterlib` (zip bytes). Export/restore for the running identity only.
 enum LibrarySnapshot {
-    static let fileExtension = "scatterlib"
+    static let fileExtension = FileExtension.scatterlib.rawValue
     static let formatVersion = 1
 
     static var contentType: UTType {
@@ -43,7 +43,7 @@ enum LibrarySnapshot {
     }
 
     static func isSnapshotURL(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == fileExtension
+        url.hasPathExtension(.scatterlib)
     }
 
     /// Sole dropped/pasted file when it is a `.scatterlib`; otherwise `nil`.

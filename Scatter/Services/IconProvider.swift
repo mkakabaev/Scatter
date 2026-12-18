@@ -4,8 +4,14 @@ import UniformTypeIdentifiers
 
 enum IconProvider {
     /// Custom PNG ImageRenderer results keyed by PNG bytes + point size + backing scale.
+    /// Bounded via `NSCache` so Settings icon-size scrubbing and removed items don't grow memory unboundedly.
     @MainActor
-    private static var faviconCache: [FaviconCacheKey: NSImage] = [:]
+    private static let faviconCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 256
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
 
     /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing
     /// plus a soft drop shadow tuned to sit beside system app icons.
@@ -16,10 +22,10 @@ enum IconProvider {
         let image: NSImage
         if ItemURLResolver.isCodeWorkspace(item), let handler = workspaceHandlerURL(for: item) {
             image = NSWorkspace.shared.icon(forFile: handler.path)
-        } else if let data = item.iconPNGData, let custom = NSImage(data: data) {
+        } else if let data = item.iconPNGData,
+                  let rendered = insetLikeMacOSIcon(pngData: data, pointSize: size) {
             // URL favicons and image/video ingest thumbnails share the same squircle + shadow.
-            custom.isTemplate = false
-            return insetLikeMacOSIcon(custom, pngData: data, pointSize: size)
+            return rendered
         } else if item.kind == .url {
             image = NSWorkspace.shared.icon(for: UTType.html)
         } else if let url = ItemURLResolver.resolve(item) {
@@ -39,7 +45,7 @@ enum IconProvider {
     /// reflects Scatter Open With or the Finder/LS handler for that file).
     @MainActor
     static func openWithBadgeIcon(for item: LauncherItem, size: CGFloat) -> NSImage? {
-        guard item.supportsOpenWith else { return nil }
+        guard item.supportsOpenWith, item.hasOpenWith else { return nil }
         guard let resolved = OpenWithResolver.resolve(for: item) else {
             return nil
         }
@@ -62,19 +68,23 @@ enum IconProvider {
         return CodeWorkspaceAppLocator.application?.url
     }
 
-    /// Draw `image` at the icon-grid body size so a full-bleed favicon matches neighboring app icons.
+    /// Draw `pngData` at the icon-grid body size so a full-bleed favicon matches neighboring app icons.
+    /// Checks `faviconCache` before decoding PNG bytes.
     /// Web icons get a continuous (squircle) clip via SwiftUI `RoundedRectangle(..., style: .continuous)`.
     @MainActor
     private static func insetLikeMacOSIcon(
-        _ image: NSImage,
         pngData: Data,
         pointSize: CGFloat
-    ) -> NSImage {
+    ) -> NSImage? {
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let key = FaviconCacheKey(pngData: pngData, pointSize: pointSize, scale: scale)
-        if let cached = faviconCache[key] {
+        let key = faviconCacheKey(pngData: pngData, pointSize: pointSize, scale: scale)
+        if let cached = faviconCache.object(forKey: key) {
             return cached
         }
+        guard let image = NSImage(data: pngData) else {
+            return nil
+        }
+        image.isTemplate = false
         let renderer = ImageRenderer(
             content: WebIconCanvas(image: image, pointSize: pointSize)
         )
@@ -83,8 +93,19 @@ enum IconProvider {
             return scaled(image, to: pointSize)
         }
         rendered.isTemplate = false
-        faviconCache[key] = rendered
+        let pixelSide = max(1, Int((pointSize * scale).rounded(.up)))
+        faviconCache.setObject(rendered, forKey: key, cost: pixelSide * pixelSide * 4)
         return rendered
+    }
+
+    private static func faviconCacheKey(
+        pngData: Data,
+        pointSize: CGFloat,
+        scale: CGFloat
+    ) -> NSString {
+        var hasher = Hasher()
+        hasher.combine(pngData)
+        return "\(hasher.finalize()):\(pngData.count):\(pointSize.bitPattern):\(scale.bitPattern)" as NSString
     }
 
     /// Never mutate `NSWorkspace` / shared icon instances — always draw into a fresh image.
@@ -99,23 +120,6 @@ enum IconProvider {
             )
             return true
         }
-    }
-}
-
-@MainActor
-private struct FaviconCacheKey: Hashable {
-    let pngHash: Int
-    let pngCount: Int
-    let pointSize: CGFloat
-    let scale: CGFloat
-
-    init(pngData: Data, pointSize: CGFloat, scale: CGFloat) {
-        var hasher = Hasher()
-        hasher.combine(pngData)
-        pngHash = hasher.finalize()
-        pngCount = pngData.count
-        self.pointSize = pointSize
-        self.scale = scale
     }
 }
 

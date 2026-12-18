@@ -118,9 +118,10 @@ final class ItemURLWebloc: NSObject {
         if base.count > 200 {
             base = String(base.prefix(200))
         }
-        if base.lowercased().hasSuffix(".webloc") {
+        let suffix = FileExtension.webloc.dotted
+        if base.lowercased().hasSuffix(suffix) {
             return base
         }
-        return base + ".webloc"
+        return base + suffix
     }
 }

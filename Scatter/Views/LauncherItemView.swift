@@ -27,6 +27,7 @@ struct LauncherItemView: View {
     var body: some View {
         VStack(spacing: TileMetrics.iconTitleSpacing) {
             LauncherItemIconView(item: item, size: iconSize)
+                .equatable()
 
             Text(item.displayName)
                 .font(.system(size: labelSize))

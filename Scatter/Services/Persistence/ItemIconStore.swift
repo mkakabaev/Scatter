@@ -8,7 +8,7 @@ enum ItemIconStore {
     }
 
     private static func fileURL(for itemID: UUID) -> URL {
-        directory.appendingPathComponent("\(itemID.uuidString).png", isDirectory: false)
+        directory.appendingPathComponent("\(itemID.uuidString)\(FileExtension.png.dotted)", isDirectory: false)
     }
 
     private static func ensureDirectory() {
@@ -49,7 +49,7 @@ enum ItemIconStore {
             options: [.skipsHiddenFiles]
         ) else { return }
         for url in files {
-            guard url.pathExtension.lowercased() == "png" else { continue }
+            guard url.hasPathExtension(.png) else { continue }
             let stem = url.deletingPathExtension().lastPathComponent
             guard let id = UUID(uuidString: stem), !itemIDs.contains(id) else { continue }
             try? fm.removeItem(at: url)

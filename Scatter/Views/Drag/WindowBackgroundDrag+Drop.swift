@@ -9,7 +9,7 @@ extension WindowBackgroundDragView.Host {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let itemIDs = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        let itemIDs = cachedInternalItemIDs(for: sender)
         if !itemIDs.isEmpty {
             return updateInternalDrag(sender, itemIDs: itemIDs)
         }
@@ -123,10 +123,21 @@ extension WindowBackgroundDragView.Host {
         return true
     }
 
+    private func cachedInternalItemIDs(for sender: NSDraggingInfo) -> Set<UUID> {
+        let changeCount = sender.draggingPasteboard.changeCount
+        if internalItemIDsCacheChangeCount == changeCount {
+            return internalItemIDsCacheResult
+        }
+        let ids = Set(ItemDragPasteboard.itemIDs(from: sender.draggingPasteboard))
+        internalItemIDsCacheChangeCount = changeCount
+        internalItemIDsCacheResult = ids
+        return ids
+    }
+
     private func canAcceptExternal(_ sender: NSDraggingInfo) -> Bool {
         guard onURLsDropped != nil else { return false }
         // Internal item drags must not fall through to Finder ingest.
-        if ItemDragPasteboard.containsInternalItem(sender.draggingPasteboard) {
+        if !cachedInternalItemIDs(for: sender).isEmpty {
             return false
         }
         let changeCount = sender.draggingPasteboard.changeCount
@@ -154,6 +165,8 @@ extension WindowBackgroundDragView.Host {
     private func clearAcceptCache() {
         acceptCacheChangeCount = nil
         acceptCacheResult = false
+        internalItemIDsCacheChangeCount = nil
+        internalItemIDsCacheResult = []
         snapshotDragCacheChangeCount = nil
         snapshotDragCacheResult = false
     }

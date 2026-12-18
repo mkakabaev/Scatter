@@ -84,6 +84,7 @@ extension AppStore {
 
     /// Clears sidebar drop-hover for an in-progress canvas item drag.
     func clearItemDragHover() {
+        guard itemDragHoverCollectionID != nil else { return }
         itemDragHoverCollectionID = nil
     }
 
