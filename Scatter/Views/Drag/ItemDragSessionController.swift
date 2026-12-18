@@ -1,26 +1,31 @@
 import AppKit
-import SwiftUI
+import Observation
 
 /// Chrome for an in-flight canvas item `NSDraggingSession`.
 /// Kept off `AppStore` so Option / pointer updates do not invalidate every subscriber.
 @MainActor
-final class ItemDragSessionController: ObservableObject {
+@Observable
+final class ItemDragSessionController {
     /// All tiles participating in the session (1 = single-item drag).
-    @Published private(set) var draggingItemIDs: Set<UUID> = []
+    private(set) var draggingItemIDs: Set<UUID> = []
     /// Tile under the pointer at drag start (sidebar icon-center probe).
-    @Published private(set) var primaryItemID: UUID?
+    private(set) var primaryItemID: UUID?
     /// Single-item only: true for move (leave a dim ghost); false while Option-copy so the source stays full.
     /// Multi-item drags always keep sources visible (semitransparent) — this stays false.
-    @Published private(set) var hidesSource = false
+    private(set) var hidesSource = false
+    /// Sidebar collection under an in-progress item drag (drop hover). Transient; not persisted.
+    private(set) var hoverCollectionID: UUID?
+    /// AppKit screen frames for sidebar collection rows (icon-center hit-testing).
+    @ObservationIgnored private var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
     /// Mouse position relative to the primary tile origin at drag start (flipped view coords).
-    private(set) var grabOffset: CGSize = .zero
+    @ObservationIgnored private(set) var grabOffset: CGSize = .zero
     /// Last cursor in canvas drop-view coords from `draggingSession:movedTo:` (sidebar drop must
     /// reuse this — `NSEvent.mouseLocation` at mouse-up can disagree with the highlight probe).
-    private(set) var lastCursorInCanvasView: CGPoint?
+    @ObservationIgnored private(set) var lastCursorInCanvasView: CGPoint?
     /// Escape (or other cancel) during the session — blocks `endedAt` hover commit.
-    private(set) var wasCancelled = false
+    @ObservationIgnored private(set) var wasCancelled = false
     /// Local Escape monitor for the in-flight session (`nonisolated(unsafe)` for `end` cleanup).
-    nonisolated(unsafe) private var cancelMonitor: Any?
+    @ObservationIgnored nonisolated(unsafe) private var cancelMonitor: Any?
 
     /// Shared dim for drag sources left on the canvas (single-move ghost + multi).
     private static let sourceGhostOpacity: Double = 0.4
@@ -36,6 +41,7 @@ final class ItemDragSessionController: ObservableObject {
         primaryItemID = primaryID
         // Multi: never use the single-item ghost flag — originals stay put at reduced opacity.
         hidesSource = itemIDs.count >= 2 ? false : hideSource
+        hoverCollectionID = nil
         self.grabOffset = grabOffset
         lastCursorInCanvasView = nil
         wasCancelled = false
@@ -63,9 +69,82 @@ final class ItemDragSessionController: ObservableObject {
         draggingItemIDs = []
         primaryItemID = nil
         hidesSource = false
+        hoverCollectionID = nil
         grabOffset = .zero
         lastCursorInCanvasView = nil
         wasCancelled = false
+    }
+
+    func updateSidebarRowFrame(_ id: UUID, screenRect: CGRect?) {
+        if let screenRect {
+            sidebarRowFramesGlobal[id] = screenRect
+        } else {
+            sidebarRowFramesGlobal.removeValue(forKey: id)
+        }
+    }
+
+    /// Cross-collection sidebar destination under `point` in AppKit screen coordinates (never `openCollectionID`).
+    /// Vertical gaps between rows are assigned to the nearer neighbor so drop-hover doesn’t flicker.
+    /// Empty chrome above/below the list stays a miss.
+    func sidebarTarget(
+        atScreenPoint point: CGPoint,
+        orderedCollectionIDs: [UUID],
+        excluding openCollectionID: UUID?
+    ) -> UUID? {
+        guard let id = collectionID(atScreenPoint: point, orderedCollectionIDs: orderedCollectionIDs),
+              id != openCollectionID
+        else { return nil }
+        return id
+    }
+
+    private func collectionID(atScreenPoint point: CGPoint, orderedCollectionIDs: [UUID]) -> UUID? {
+        let frames: [(id: UUID, frame: CGRect)] = orderedCollectionIDs.compactMap { id in
+            guard let frame = sidebarRowFramesGlobal[id] else { return nil }
+            return (id, frame)
+        }
+        guard !frames.isEmpty else { return nil }
+
+        for entry in frames where entry.frame.contains(point) {
+            return entry.id
+        }
+
+        guard let minX = frames.map(\.frame.minX).min(),
+              let maxX = frames.map(\.frame.maxX).max(),
+              point.x >= minX, point.x <= maxX
+        else { return nil }
+
+        // AppKit screen Y grows upward — “above” a row is larger Y.
+        for index in frames.indices {
+            let frame = frames[index].frame
+            let top = index == 0
+                ? frame.maxY
+                : (frames[index - 1].frame.minY + frame.maxY) / 2
+            let bottom = index == frames.count - 1
+                ? frame.minY
+                : (frame.minY + frames[index + 1].frame.maxY) / 2
+            if point.y <= top, point.y >= bottom {
+                return frames[index].id
+            }
+        }
+        return nil
+    }
+
+    /// Updates the hovered sidebar collection. Returns `true` when the value changed.
+    @discardableResult
+    func setHoverCollection(_ id: UUID?) -> Bool {
+        guard hoverCollectionID != id else { return false }
+        hoverCollectionID = id
+        return true
+    }
+
+    func clearHoverCollection() {
+        guard hoverCollectionID != nil else { return }
+        hoverCollectionID = nil
+    }
+
+    func pruneHoverCollection(validIDs: Set<UUID>) {
+        guard let id = hoverCollectionID, !validIDs.contains(id) else { return }
+        hoverCollectionID = nil
     }
 
     private func removeCancelMonitor() {

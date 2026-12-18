@@ -133,8 +133,9 @@ extension MainWindowView {
             store.handleMainWindowCancel()
             return nil
         case .return, .keypadEnter: // ⌘ reveals (same as ⌘-click); plain opens and always hides
-            store.ensureCanvasSelectionFromPointer()
-            guard let id = store.selectedItemID, let item = store.findItem(id) else {
+            guard let item = store.ensureCanvasSelection(fallbackItemID: {
+                WindowBackgroundDragView.itemIDUnderMouse()
+            }) else {
                 Feedback.somethingWentWrong()
                 return nil
             }
@@ -148,7 +149,9 @@ extension MainWindowView {
         case .space: // Quick Look (arm on down; keyUp commits or dismisses)
             if Self.isPlainSpace(event) {
                 if !event.isARepeat {
-                    store.handleSpacePreviewKeyDown()
+                    store.handleSpacePreviewKeyDown(fallbackItemID: {
+                        WindowBackgroundDragView.itemIDUnderMouse()
+                    })
                 }
                 return nil
             }
@@ -178,7 +181,6 @@ extension MainWindowView {
 
     /// Finish a Space preview hold. Does not require the launcher to be key — QL steals key on show.
     private func handleKeyUp(_ event: NSEvent) -> NSEvent? {
-        guard event.keyCode == KeyCode.space.rawValue else { return event }
         guard Self.isPlainSpace(event) else { return event }
         guard QuickLookPreview.shared.isAwaitingSpaceKeyUp else { return event }
         store.handleSpacePreviewKeyUp()
@@ -186,6 +188,7 @@ extension MainWindowView {
     }
 
     private static func isPlainSpace(_ event: NSEvent) -> Bool {
+        guard event.keyCode == KeyCode.space.rawValue else { return false }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function, .shift])
         return mods.isEmpty
@@ -197,7 +200,7 @@ extension MainWindowView {
             store.clearSearch()
             return nil
         case .return, .keypadEnter: // open selected hit (TextField onSubmit also handles this)
-            if let id = store.searchSelectedItemID,
+            if let id = store.searchSession?.selectedItemID,
                let hit = store.searchResults.first(where: { $0.item.id == id }) {
                 let keepOpen = event.modifierFlags.contains(.option)
                 if event.modifierFlags.contains(.command) {

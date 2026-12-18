@@ -60,6 +60,7 @@
 		811C710973765477CE972091 /* CanvasView+Overflow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102453D91F0824B7823BAD3B /* CanvasView+Overflow.swift */; };
 		8700E5646BA872218FA2936D /* StatePersisterLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD550F3115ECC9FCD97B175 /* StatePersisterLogicTests.swift */; };
 		8848FCCE69DA1B8682BE91FF /* CanvasView+Ingest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406A94872CF301CF0ED2B0B3 /* CanvasView+Ingest.swift */; };
+		89DAA8AF5FF4D3E18B08B5C0 /* KeyMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B755EE0A507A329F4B1F30 /* KeyMonitorTests.swift */; };
 		8DF8CBC9693C9C952DE807E7 /* WindowBackgroundDragView+CanvasLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AA88305391FE97B3DBE651 /* WindowBackgroundDragView+CanvasLookup.swift */; };
 		907EFDC3E3ED3A891BBEE417 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBC7706031E3C496AD80F5F /* MainWindowView.swift */; };
 		92B20238159EA5862AD379F7 /* CodeWorkspaceAppLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01C7F7EB4316B9D3FD49C53 /* CodeWorkspaceAppLocator.swift */; };
@@ -122,6 +123,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		07B755EE0A507A329F4B1F30 /* KeyMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMonitorTests.swift; sourceTree = "<group>"; };
 		0AE9B77184B0D4F34091611D /* ItemOpenerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemOpenerTests.swift; sourceTree = "<group>"; };
 		0C807438B944E2034BC97989 /* WindowBackgroundDrag+ItemSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowBackgroundDrag+ItemSession.swift"; sourceTree = "<group>"; };
 		0C9D64F513EE877ECEF7463B /* ItemDragSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDragSessionController.swift; sourceTree = "<group>"; };
@@ -374,6 +376,7 @@
 				4734908691D501E42B75FC71 /* EditorOpenableDetectorTests.swift */,
 				0AE9B77184B0D4F34091611D /* ItemOpenerTests.swift */,
 				618F570B81956B9BFF1AF99F /* ItemURLResolverTests.swift */,
+				07B755EE0A507A329F4B1F30 /* KeyMonitorTests.swift */,
 				E02E9B0AC76D9DD2DDD88904 /* LibrarySnapshotTests.swift */,
 				510110F90FCB2265FD807D2A /* OpenWithResolverTests.swift */,
 				72AE66ABD2AF1A1E2B558D6D /* PasteboardIngestTests.swift */,
@@ -577,6 +580,7 @@
 				F3B0026F739769458D1A03F4 /* EditorOpenableDetectorTests.swift in Sources */,
 				54267E44AEAD62E400972147 /* ItemOpenerTests.swift in Sources */,
 				27C958C2A05CF80B5469A83B /* ItemURLResolverTests.swift in Sources */,
+				89DAA8AF5FF4D3E18B08B5C0 /* KeyMonitorTests.swift in Sources */,
 				F29DA52CCF6664E96D183C79 /* LibrarySnapshotTests.swift in Sources */,
 				0AE004D905CAF32DDC604147 /* OpenWithResolverTests.swift in Sources */,
 				36C1A3E51BF40C897F338C02 /* PasteboardIngestTests.swift in Sources */,
@@ -700,7 +704,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 42;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -721,7 +725,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 42;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -992,7 +996,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 42;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;

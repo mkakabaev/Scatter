@@ -1,16 +1,26 @@
 import Foundation
 
 extension AppStore {
+    var sortedCollections: [AppState.Collection] {
+        state.collections.sorted { $0.sortIndex < $1.sortIndex }
+    }
+
+    var selectedCollection: AppState.Collection? {
+        guard let id = state.settings.selectedCollectionID else {
+            return sortedCollections.first
+        }
+        return state.collections.first { $0.id == id } ?? sortedCollections.first
+    }
+
     func selectCollection(_ id: UUID) {
         mutate { $0.settings.selectedCollectionID = id }
         clearCollectionSwitchTransients()
     }
 
-    /// Canvas selection, search, drag hover, background picker — cleared on
+    /// Canvas selection, search, background picker — cleared on
     /// collection switch and when deleting the open collection (same as a switch).
     private func clearCollectionSwitchTransients() {
         clearCanvasSelection()
-        clearItemDragHover()
         clearSearch()
         backgroundPicker = nil
     }
@@ -78,8 +88,6 @@ extension AppStore {
         }
         if deletingSelected {
             clearCollectionSwitchTransients()
-        } else if itemDragHoverCollectionID == id {
-            clearItemDragHover()
         }
     }
 

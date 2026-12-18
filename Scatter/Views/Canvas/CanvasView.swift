@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 
 struct CanvasView: View {
-    @EnvironmentObject var store: AppStore
+    @Environment(AppStore.self) var store
     /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
-    @EnvironmentObject var itemDragSession: ItemDragSessionController
+    @Environment(ItemDragSessionController.self) var itemDragSession
     /// Isolated `@Observable` chrome so drag-target / lattice updates do not re-evaluate `CanvasView.body`.
     @State var dragOverlay = CanvasDragOverlayModel()
     @State var renameItemID: UUID?
@@ -204,10 +204,10 @@ struct CanvasView: View {
             }
         }
         .onChange(of: renameItemID) { _, id in
-            store.isPresentingItemRename = id != nil
+            store.setBlockingModal(.itemRename, active: id != nil)
         }
         .onChange(of: pendingDrop?.id) { _, id in
-            store.isPresentingItemOpenChoice = id != nil
+            store.setBlockingModal(.itemOpenChoice, active: id != nil)
             guard id != nil else { return }
             // Sheet on `LauncherWindow` (same display; no extra run-loop defer / runModal lag).
             presentOpenChoiceAlertIfNeeded()
@@ -221,8 +221,8 @@ struct CanvasView: View {
             }
         }
         .onDisappear {
-            store.isPresentingItemOpenChoice = false
-            store.isPresentingItemRename = false
+            store.setBlockingModal(.itemOpenChoice, active: false)
+            store.setBlockingModal(.itemRename, active: false)
             dragOverlay.resetExternalDrag()
         }
     }

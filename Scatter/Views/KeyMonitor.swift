@@ -44,7 +44,8 @@ struct KeyMonitor: NSViewRepresentable {
             self.handler = handler
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-                self?.handler?(event) ?? event
+                guard let self, let handler = self.handler else { return event }
+                return handler(event)
             }
         }
 

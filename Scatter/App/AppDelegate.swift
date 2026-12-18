@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 @MainActor
@@ -11,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Dedicated clear field editor for `SearchNSTextField` (avoids default glass chrome).
     private var searchFieldEditor: NSTextView?
     private var store: AppStore!
-    private var storeCancellables = Set<AnyCancellable>()
     /// True while the launcher is key/front. Cleared on resign only after the current
     /// run-loop turn so status-item clicks (which resign key before the action) still
     /// see “was front” and can hide instead of re-raising.
@@ -294,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupMainWindow() {
         let root = MainWindowView()
-            .environmentObject(store)
+            .environment(store)
         let hosting = NSHostingController(rootView: root)
         let window = LauncherWindow(
             contentRect: NSRect(x: 0, y: 0, width: store.state.settings.windowWidth, height: store.state.settings.windowHeight),
@@ -367,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showSettingsWindow() {
         if settingsWindow == nil {
             let root = SettingsView()
-                .environmentObject(store)
+                .environment(store)
             let hosting = NSHostingController(rootView: root)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 512, height: 572),
@@ -445,40 +443,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func observeStore() {
-        storeCancellables.removeAll()
-
-        store.$isMainWindowVisible
-            .receive(on: DispatchQueue.main)
-            .removeDuplicates()
-            .sink { [weak self] visible in
-                guard let self else { return }
-                if visible {
-                    self.mainWindow?.backgroundColor = .clear
-                    self.presentMainWindow()
-                } else {
-                    self.mainWindow?.orderOut(nil)
-                }
+        store.onMainWindowVisibilityChanged = { [weak self] visible in
+            guard let self else { return }
+            if visible {
+                self.mainWindow?.backgroundColor = .clear
+                self.presentMainWindow()
+            } else {
+                self.mainWindow?.orderOut(nil)
             }
-            .store(in: &storeCancellables)
+        }
 
-        store.$settingsRequestID
-            .receive(on: DispatchQueue.main)
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.showSettingsWindow()
-            }
-            .store(in: &storeCancellables)
+        store.onRequestSettings = { [weak self] in
+            self?.showSettingsWindow()
+        }
 
-        store.$libraryRestoreID
-            .receive(on: DispatchQueue.main)
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                guard let self, let window = self.mainWindow else { return }
-                self.applyRestoredContentSize(to: window)
+        store.onLibraryRestored = { [weak self] in
+            guard let self, let window = self.mainWindow else { return }
+            self.applyRestoredContentSize(to: window)
+        }
+
+        // Launch loadProblem sets `isMainWindowVisible` during `AppStore.init` before callbacks are wired.
+        if store.isMainWindowVisible {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.store.isMainWindowVisible else { return }
+                self.mainWindow?.backgroundColor = .clear
+                self.presentMainWindow()
             }
-            .store(in: &storeCancellables)
+        }
     }
 }
 

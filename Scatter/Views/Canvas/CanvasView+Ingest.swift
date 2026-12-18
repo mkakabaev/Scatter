@@ -5,11 +5,11 @@ extension CanvasView {
     /// Confirm + apply a dropped `.scatterlib` without restarting.
     private func presentSnapshotRestore(from snapshotURL: URL) {
         store.showMainWindow()
-        store.isPresentingSnapshotRestore = true
+        store.setBlockingModal(.snapshotRestore, active: true)
         let window = LauncherWindow.visible
         Task { @MainActor in
             let confirmed = await SnapshotRestoreAlert.confirm(sheetOn: window)
-            store.isPresentingSnapshotRestore = false
+            store.setBlockingModal(.snapshotRestore, active: false)
             guard confirmed else { return }
             store.restoreSnapshot(from: snapshotURL)
         }

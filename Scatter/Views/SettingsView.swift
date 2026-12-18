@@ -3,7 +3,7 @@ import AppKit
 import KeyboardShortcuts
 
 struct SettingsView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store
 
     private static let contentWidth: CGFloat = 480
     /// Soft cap for the AppKit window; also clamped to the visible screen in `presentAuxiliaryWindow`.

@@ -1,33 +1,39 @@
 import Foundation
-import Combine
+import Observation
 import AppKit
 import SwiftUI
 
 @MainActor
-final class AppStore: ObservableObject {
-    @Published private(set) var state: AppState
-    @Published var searchQuery: String = ""
-    /// True while the type-to-search overlay session is open (may have an empty query).
-    /// Set via AppStore session APIs (extensions live in sibling files).
-    @Published var isSearchSessionActive = false
-    /// Highlight in the search overlay results list only — never drives canvas selection.
-    @Published var searchSelectedItemID: UUID?
+@Observable
+final class AppStore {
+    private(set) var state: AppState
+
+    /// Active type-to-search overlay session (non-nil iff the overlay is open; query may be empty).
+    /// `@Observable` class (not struct) so keystrokes and ↑/↓ highlights only invalidate `SearchOverlayView`.
+    @MainActor
+    @Observable
+    final class SearchSession {
+        var query: String = ""
+        /// Highlight in the search overlay results list only — never drives canvas selection.
+        var selectedItemID: UUID?
+    }
+
+    var searchSession: SearchSession?
+    
     /// Canvas selection for the open collection. Transient; not persisted.
     /// Cardinality drives UI: 0 none, 1 single (keyboard / open / drag), 2+ multi chrome.
-    @Published var selectedItemIDs: Set<UUID> = []
+    var selectedItemIDs: Set<UUID> = []
 
     /// Sole selected tile when `selectedItemIDs.count == 1` (Return / arrows / Space).
     var selectedItemID: UUID? { selectedItemIDs.count == 1 ? selectedItemIDs.first : nil }
 
     /// Two or more tiles selected (multi context menu; no open / arrows / Space).
     var isMultiSelecting: Bool { selectedItemIDs.count >= 2 }
-    @Published var isMainWindowVisible: Bool = false
-    /// Incremented each time Settings should be shown (edge-trigger-safe reopen).
-    @Published var settingsRequestID: Int = 0
+    
+    var isMainWindowVisible: Bool = false
+
     /// Incremented each time the canvas should paste from the clipboard (⌘V).
-    @Published var pasteRequestID: Int = 0
-    /// Open tile Background… palette. Owns the target ID set (snapshotted at open). Transient; not persisted.
-    @Published var backgroundPicker: BackgroundPickerSession?
+    var pasteRequestID: Int = 0
 
     /// Non-empty set of item IDs the Background… palette is editing.
     struct BackgroundPickerSession: Equatable {
@@ -39,42 +45,71 @@ final class AppStore: ObservableObject {
         }
     }
     
-    struct OpenFailure: Equatable {
-        var itemName: String
-        var message: String
+    /// Open tile Background… palette. Owns the target ID set (snapshotted at open). Transient; not persisted.
+    var backgroundPicker: BackgroundPickerSession?
+    
+    /// Transient error alert shown on the main window. Not persisted.
+    enum MainWindowAlert: Equatable {
+        case openFailure(itemName: String, message: String, recoveryCommand: String? = nil)
+        case saveFailure(message: String)
+        case loadFailure(message: String)
+        case ingestFailure(message: String)
+
+        var title: String {
+            switch self {
+            case .openFailure(let itemName, _, _):
+                "Couldn’t Open \(itemName)"
+            case .saveFailure:
+                "Couldn’t Save Layout"
+            case .loadFailure:
+                "Couldn’t Load Layout"
+            case .ingestFailure:
+                "Couldn’t Add Items"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .openFailure(_, let message, _),
+                 .saveFailure(let message),
+                 .loadFailure(let message),
+                 .ingestFailure(let message):
+                message
+            }
+        }
+
         /// Terminal command the user can run to clear blocking xattrs. Not executed by this app.
-        var recoveryCommand: String? = nil
+        var recoveryCommand: String? {
+            if case .openFailure(_, _, let command) = self { return command }
+            return nil
+        }
     }
-    
-    /// Transient launch failure shown as an alert on the main window. Not persisted.
-    @Published var openFailure: OpenFailure?
-    
-    /// Transient ingest failure (e.g. workspace-handler app missing on drop). Not persisted.
-    @Published var ingestFailureMessage: String?
+
+    /// Active transient error alert shown on the main window. Not persisted.
+    var mainWindowAlert: MainWindowAlert?
+
+    /// View-owned modal sheets/alerts that block launcher keys, wheel, and canvas menus.
+    enum BlockingModal: Hashable {
+        case itemOpenChoice
+        case itemRename
+        case collectionAlert
+        case snapshotRestore
+    }
+
+    /// Active view-owned blocking modals. Transient; not persisted.
+    var activeBlockingModals: Set<BlockingModal> = []
+
     /// True while an external app launch is in flight. Suppresses main-panel raise on `applicationDidBecomeActive`.
-    @Published var isLaunchingExternalApp = false
+    @ObservationIgnored var isLaunchingExternalApp = false
     /// Nested launch depth behind `isLaunchingExternalApp` (overlapping opens must not clear the guard early).
-    var externalLaunchDepth = 0
-    /// After ending search, field-editor teardown can re-enter `cancelOperation` in the same turn — ignore hide.
-    var suppressHideFromCancel = false
-    /// Finder-drop “Default / Open With {App}” dialog is up. Suppresses launcher key handling.
-    @Published var isPresentingItemOpenChoice = false
-    /// Item Rename… alert is up. Suppresses launcher key handling (same as collection rename).
-    @Published var isPresentingItemRename = false
-    /// New Collection / Rename Collection / Delete Collection alert is up. Suppresses Escape-hide via `handleMainWindowCancel`.
-    @Published var isPresentingCollectionAlert = false
-    /// Transient save failure shown as an alert on the main window. Not persisted.
-    @Published var saveFailureMessage: String?
-    /// Launch found `state.json` unusable or partly undecodable. Shown once as an alert; not persisted.
-    @Published var loadFailureMessage: String?
-    /// Snapshot restore confirm sheet is up. Suppresses launcher key handling.
-    @Published var isPresentingSnapshotRestore = false
-    /// Bumped after a successful drop-restore so `AppDelegate` can reapply window content size.
-    @Published private(set) var libraryRestoreID: Int = 0
-    /// AppKit screen frames for sidebar collection rows (item-drag icon-center hit-testing). Not published.
-    var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
-    /// Collection under an in-progress normal-mode item drag (sidebar drop hover). Transient; not persisted.
-    @Published var itemDragHoverCollectionID: UUID?
+    @ObservationIgnored var externalLaunchDepth = 0
+    /// Swallows a duplicate AppKit `cancelOperation` in the same run-loop turn after closing search or Colors/palette.
+    @ObservationIgnored var suppressHideFromCancel = false
+
+    // AppKit window lifecycle hooks wired by `AppDelegate`.
+    @ObservationIgnored var onMainWindowVisibilityChanged: ((Bool) -> Void)?
+    @ObservationIgnored var onRequestSettings: (() -> Void)?
+    @ObservationIgnored var onLibraryRestored: (() -> Void)?
 
     private let persister: StatePersister
 
@@ -84,24 +119,10 @@ final class AppStore: ObservableObject {
 
     static let layoutAnimation: Animation = .spring(response: 0.32, dampingFraction: 0.86)
 
-    var sortedCollections: [AppState.Collection] {
-        state.collections.sorted { $0.sortIndex < $1.sortIndex }
-    }
-
-    var selectedCollection: AppState.Collection? {
-        guard let id = state.settings.selectedCollectionID else {
-            return sortedCollections.first
-        }
-        return state.collections.first { $0.id == id } ?? sortedCollections.first
-    }
-
     /// Items on the active collection canvas (never filtered by search — search uses overlay).
     var visibleItems: [LauncherItem] {
         selectedCollection?.items ?? []
     }
-
-    /// Overlay session is open (query may be empty).
-    var isSearching: Bool { isSearchSessionActive }
 
     init() {
         let persister = StatePersister()
@@ -109,7 +130,7 @@ final class AppStore: ObservableObject {
         state = persister.bootstrap()
         if let problem = persister.loadProblem {
             // The layout on screen is not the one that was saved — say so instead of starting hidden.
-            loadFailureMessage = problem.message
+            mainWindowAlert = .loadFailure(message: problem.message)
             isMainWindowVisible = true
         }
         persister.onSaveFailure = { [weak self] _ in
@@ -117,21 +138,6 @@ final class AppStore: ObservableObject {
                 "Couldn’t save your layout. Check disk space and permissions for Application Support."
             )
         }
-    }
-
-    /// Canvas size implied by persisted window + sidebar (for placement without a live GeometryReader).
-    func canvasSizeFromWindowSettings() -> CGSize {
-        let sidebar = WindowMetrics.clampedSidebarWidth(
-            state.settings.sidebarWidth,
-            containerWidth: state.settings.windowWidth
-        )
-        return CGSize(
-            width: max(
-                WindowMetrics.minCanvasWidth,
-                state.settings.windowWidth - sidebar - WindowMetrics.splitterThickness
-            ),
-            height: state.settings.windowHeight
-        )
     }
 
     func findItem(_ id: UUID) -> LauncherItem? {
@@ -171,29 +177,14 @@ final class AppStore: ObservableObject {
         return true
     }
 
-    /// After disk replace: adopt new state, clear session chrome, bump `libraryRestoreID`.
+    /// After disk replace: adopt new state, clear session chrome, notify window size restore.
     private func applyReloadedLibrary(_ newState: AppState) {
-        QuickLookPreview.shared.close()
-        clearSearch()
-        clearCanvasSelection()
-        clearItemDragHover()
-        backgroundPicker = nil
-        ItemColorPanel.dismiss()
-        openFailure = nil
-        ingestFailureMessage = nil
-        saveFailureMessage = nil
-        loadFailureMessage = nil
-        isPresentingItemOpenChoice = false
-        isPresentingItemRename = false
-        isPresentingCollectionAlert = false
-        isPresentingSnapshotRestore = false
-        webLinkEnricher.cancelAll()
-        fileThumbnailEnricher.cancelAll()
+        resetTransientSession(preserveSingletonSelection: false)
         state = newState
         if let problem = persister.loadProblem {
-            loadFailureMessage = problem.message
+            mainWindowAlert = .loadFailure(message: problem.message)
         }
-        libraryRestoreID &+= 1
+        onLibraryRestored?()
         showMainWindow()
     }
 

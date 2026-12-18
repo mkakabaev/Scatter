@@ -56,7 +56,8 @@ struct CollectionWheelMonitor: NSViewRepresentable {
             self.onStep = onStep
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                self?.handle(event) ?? event
+                guard let self else { return event }
+                return self.handle(event)
             }
         }
 

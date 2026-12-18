@@ -184,7 +184,6 @@ extension CanvasView {
             },
             onSessionEnded: {
                 publishDropTarget(nil)
-                store.clearItemDragHover()
                 itemDragSession.end()
             },
             onExternalDelete: { itemIDs in
@@ -204,7 +203,7 @@ extension CanvasView {
             },
             onSidebarHoverCommit: { itemIDs, isCopy in
                 guard !itemDragSession.wasCancelled,
-                      let dest = store.itemDragHoverCollectionID else { return false }
+                      let dest = itemDragSession.hoverCollectionID else { return false }
                 if isCopy {
                     store.copyItems(itemIDs, toCollection: dest)
                 } else {
@@ -236,12 +235,19 @@ extension CanvasView {
                 cursorInCanvasView: cursorInView,
                 settings: store.state.settings
               ),
-              let dest = store.itemDragSidebarTarget(atScreenPoint: icon)
+              let dest = itemDragSession.sidebarTarget(
+                atScreenPoint: icon,
+                orderedCollectionIDs: store.sortedCollections.map(\.id),
+                excluding: store.selectedCollection?.id
+              )
         else {
-            store.clearItemDragHover()
+            itemDragSession.clearHoverCollection()
             return nil
         }
-        store.setItemDragHoverCollection(dest)
+        if itemDragSession.setHoverCollection(dest) {
+            // Crossing into another collection clears canvas selection (same as a collection switch).
+            store.clearCanvasSelection()
+        }
         return dest
     }
 
@@ -250,7 +256,7 @@ extension CanvasView {
         cursorInView: CGPoint? = nil,
         cursorScreenPoint: CGPoint? = nil
     ) -> UUID? {
-        if let highlighted = store.itemDragHoverCollectionID {
+        if let highlighted = itemDragSession.hoverCollectionID {
             return highlighted
         }
         let icon: CGPoint?
@@ -266,7 +272,11 @@ extension CanvasView {
             )
         }
         guard let icon else { return nil }
-        return store.itemDragSidebarTarget(atScreenPoint: icon)
+        return itemDragSession.sidebarTarget(
+            atScreenPoint: icon,
+            orderedCollectionIDs: store.sortedCollections.map(\.id),
+            excluding: store.selectedCollection?.id
+        )
     }
 
     /// Single-item: snap UI when the icon center is in the lattice (and not over another collection).

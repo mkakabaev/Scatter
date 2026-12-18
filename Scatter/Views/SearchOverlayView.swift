@@ -2,8 +2,10 @@ import SwiftUI
 import AppKit
 
 struct SearchOverlayView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+
+    let session: AppStore.SearchSession
 
     private let cornerRadius: CGFloat = 24
 
@@ -21,7 +23,7 @@ struct SearchOverlayView: View {
                         .foregroundStyle(.secondary)
                     SearchTextField(
                         text: Binding(
-                            get: { store.searchQuery },
+                            get: { session.query },
                             set: { store.setSearchQuery($0) }
                         ),
                         onSubmit: openSelected
@@ -47,7 +49,7 @@ struct SearchOverlayView: View {
                                 ForEach(store.searchResults) { hit in
                                     SearchResultRow(
                                         hit: hit,
-                                        isSelected: store.searchSelectedItemID == hit.item.id
+                                        isSelected: session.selectedItemID == hit.item.id
                                     )
                                     .id(hit.item.id)
                                     .onTapGesture { open(hit) }
@@ -57,7 +59,7 @@ struct SearchOverlayView: View {
                             .padding(.top, 8)
                             .padding(.bottom, 14)
                         }
-                        .onChange(of: store.searchSelectedItemID) { _, newID in
+                        .onChange(of: session.selectedItemID) { _, newID in
                             guard let newID else { return }
                             withAnimation(.easeOut(duration: 0.12)) {
                                 // nil anchor = scroll the least amount to keep the row visible
@@ -86,12 +88,12 @@ struct SearchOverlayView: View {
     }
 
     private var emptyMessage: String {
-        let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = session.query.trimmingCharacters(in: .whitespacesAndNewlines)
         return q.isEmpty ? "Type to search" : "No matches for “\(q)”"
     }
 
     private func openSelected() {
-        guard let id = store.searchSelectedItemID,
+        guard let id = session.selectedItemID,
               let hit = store.searchResults.first(where: { $0.item.id == id }) else { return }
         open(hit)
     }

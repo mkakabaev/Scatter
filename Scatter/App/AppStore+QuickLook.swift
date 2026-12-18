@@ -4,7 +4,7 @@ import AppKit
 extension AppStore {
     /// Space preview: keyDown shows non-key peek immediately; keyUp commits sticky or dismisses.
     /// Sticky panel + Space keyDown closes. Beep when the selection is not previewable.
-    func handleSpacePreviewKeyDown() {
+    func handleSpacePreviewKeyDown(fallbackItemID: () -> UUID? = { nil }) {
         if QuickLookPreview.shared.isSticky {
             QuickLookPreview.shared.close()
             return
@@ -12,9 +12,7 @@ extension AppStore {
         if QuickLookPreview.shared.isAwaitingSpaceKeyUp {
             return
         }
-        ensureCanvasSelectionFromPointer()
-        guard let id = selectedItemID,
-              let item = findItem(id),
+        guard let item = ensureCanvasSelection(fallbackItemID: fallbackItemID),
               let target = quickLookTarget(for: item)
         else {
             Feedback.somethingWentWrong()

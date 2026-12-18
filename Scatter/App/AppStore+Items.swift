@@ -427,6 +427,22 @@ extension AppStore {
         selectCollection(collectionID)
     }
 
+
+    /// Canvas size implied by persisted window + sidebar (for placement without a live GeometryReader).
+    private func canvasSizeFromWindowSettings() -> CGSize {
+        let sidebar = WindowMetrics.clampedSidebarWidth(
+            state.settings.sidebarWidth,
+            containerWidth: state.settings.windowWidth
+        )
+        return CGSize(
+            width: max(
+                WindowMetrics.minCanvasWidth,
+                state.settings.windowWidth - sidebar - WindowMetrics.splitterThickness
+            ),
+            height: state.settings.windowHeight
+        )
+    }
+
     /// Apply the same tile background to every id (mass edit from multi-select Background…).
     func setItemsBackground(_ itemIDs: Set<UUID>, color: HexColor?) {
         guard !itemIDs.isEmpty else { return }

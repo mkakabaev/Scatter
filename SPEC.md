@@ -69,7 +69,7 @@ Do not treat as end-user documentation.
 
 ```txt
 AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
-  └─ AppStore (@MainActor ObservableObject) — single source of truth
+  └─ AppStore (@MainActor @Observable) — single source of truth
        ├─ Services/Persistence (state.json + icon/paste sidecars)
        ├─ Services/Web (favicon + title enrichment)
        ├─ Services/Open (LauncherOpen facade → ItemOpener / resolvers)
@@ -85,7 +85,7 @@ Paths below are under `Scatter/` unless noted.
 | Identity / Application Support / private drag UTI | `App/AppIdentity.swift` |
 | Windows, status item, visibility | `App/AppDelegate.swift`, `App/LauncherWindow.swift` (`shared` / `visible` / `isKey`) |
 | State mutations + transient UI session | `App/AppStore*.swift` |
-| In-flight canvas drag chrome (single ghost / multi dim) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
+| In-flight canvas drag session (ghost/dim, sidebar row frames, hit-testing, hover) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
 | Persistence / seed / backups / sidecars / `.scatterlib` | `Services/Persistence/*` (`LibrarySnapshot`, `SnapshotRestoreAlert`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Color persistence (hex DTO) | `Models/HexColor.swift` (codec: `Services/Persistence/NSColor+Hex.swift`) |
@@ -206,7 +206,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Also clear multi on Escape / search start / Settings.
 - Selected tiles: accent ring only (no fill wash).
 - Click / arrows set membership; drag and item context menus do not — menu target is the tile under the pointer.
-- Return / Space with missing/stale singleton → `ensureCanvasSelectionFromPointer` or beep. Off while multi.
+- Return / Space with missing/stale singleton → `ensureCanvasSelection(fallbackItemID:)` (pointer hit supplied by `MainWindowView+Keys`) or beep. Off while multi.
 
 | Input | Contract |
 |-------|----------|
@@ -231,7 +231,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Explicit session; empty query keeps overlay.
 - Results A–Z across collections; canvas underneath unfiltered.
 - Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
-- Highlight: `searchSelectedItemID` — Finder list selection colors.
+- Highlight: `searchSession.selectedItemID` — Finder list selection colors.
 - Unselected painted rows use item swatch + content ink.
 - Exit: Escape / dim click / hide / collection switch / Settings (starting search clears multi).
 
@@ -244,7 +244,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - **Option evaluated at drop.**
 - **Multi drag** (pressed tile ∈ `selectedItemIDs`, count ≥ 2): drag the whole selection. Internal accept = sidebar collection only (no canvas `placeReplacing`, no pale grid). External = one `NSDraggingItem` per tile (same kind rules as single). Sources stay put at reduced opacity (`ItemDragSessionController`). Option-copy → `copyItems` (atomic; managed-paste failure aborts batch).
 - Single-item drag: source stays put as a dim ghost (`ItemDragSessionController.sourceGhostOpacity`) unless Option (full). Dropping on the item’s own column/row is rejected (no dashed target, no `placeReplacing` / Option-copy).
-- Sidebar cross-collection: list-wide `SidebarItemDropSurface` + per-row frame reporters; target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `itemDragHoverCollectionID`. If AppKit finds no destination (cursor in gap/filler while highlight shows), `draggingSession:endedAt` still commits that hover.
+- Sidebar cross-collection: list-wide `SidebarItemDropSurface` + per-row frame reporters; target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `ItemDragSessionController.hoverCollectionID`. If AppKit finds no destination (cursor in gap/filler while highlight shows), `draggingSession:endedAt` still commits that hover.
 - Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
 - Crossing a collection clears selection; drop calls `selectCollection`.
 - Single-item drop target only while icon center is in the snap lattice, not over another collection, and not the source cell — else leave in place (no nearest-cell snap).
@@ -259,7 +259,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
 - Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
 - Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved). Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
-- Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `isPresentingSnapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no pale drag lattice while hovering.
+- Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `BlockingModal.snapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no pale drag lattice while hovering.
 - Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
@@ -329,7 +329,7 @@ When changing behavior:
 Cross-cutting traps only — local workarounds live as comments on the code.
 
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate`).
-- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert half of that gate: `AppStore.isPresentingBlockingUI` — add new alerts there (includes `isPresentingSnapshotRestore`).
+- Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert / modal half of that gate: `AppStore.isPresentingBlockingUI` (`mainWindowAlert` + `activeBlockingModals`).
 - Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop.

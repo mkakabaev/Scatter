@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct CollectionSidebar: View {
-    @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var itemDragSession: ItemDragSessionController
+    @Environment(AppStore.self) private var store
+    @Environment(ItemDragSessionController.self) private var itemDragSession
     var onRequestNew: () -> Void
     var onRequestRename: (AppState.Collection) -> Void
     /// The owner confirms before deleting a collection that still has items.
@@ -57,7 +57,7 @@ struct CollectionSidebar: View {
                     // when the icon-center highlight is showing (bottom-edge grabs diverge).
                     SidebarItemDropSurface(
                         session: itemDragSession,
-                        hasValidDestination: { store.itemDragHoverCollectionID != nil },
+                        hasValidDestination: { itemDragSession.hoverCollectionID != nil },
                         onDrop: commitSidebarItemDrop
                     )
                 }
@@ -77,13 +77,17 @@ struct CollectionSidebar: View {
         isCopy: Bool,
         cursorScreen: CGPoint
     ) -> Bool {
-        let dest = store.itemDragHoverCollectionID
+        let dest = itemDragSession.hoverCollectionID
             ?? {
                 guard let icon = itemDragSession.iconCenterScreenPoint(
                     settings: store.state.settings,
                     cursorScreenPoint: cursorScreen
                 ) else { return nil }
-                return store.itemDragSidebarTarget(atScreenPoint: icon)
+                return itemDragSession.sidebarTarget(
+                    atScreenPoint: icon,
+                    orderedCollectionIDs: store.sortedCollections.map(\.id),
+                    excluding: store.selectedCollection?.id
+                )
             }()
         guard let dest else { return false }
         if isCopy {
@@ -102,7 +106,7 @@ struct CollectionSidebar: View {
 
     private func collectionRow(_ collection: AppState.Collection) -> some View {
         let isSelected = store.selectedCollection?.id == collection.id
-        let isDropTarget = store.itemDragHoverCollectionID == collection.id
+        let isDropTarget = itemDragSession.hoverCollectionID == collection.id
         let surface = sidebarSurface
         return HStack {
             Text(collection.name)
@@ -139,7 +143,7 @@ struct CollectionSidebar: View {
             SidebarRowFrameReporter(
                 collectionID: collection.id,
                 onScreenFrameChange: { id, rect in
-                    store.updateSidebarRowFrame(id, screenRect: rect)
+                    itemDragSession.updateSidebarRowFrame(id, screenRect: rect)
                 }
             )
         }

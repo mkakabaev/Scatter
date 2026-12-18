@@ -10,7 +10,6 @@ extension AppStore {
     func toggleItemSelection(_ itemID: UUID) {
         guard visibleItems.contains(where: { $0.id == itemID }) else { return }
         backgroundPicker = nil
-        clearItemDragHover()
         clearSearch()
         if selectedItemIDs.contains(itemID) {
             selectedItemIDs.remove(itemID)
@@ -34,14 +33,20 @@ extension AppStore {
         selectedItemIDs = []
     }
 
-    /// When keyboard focus is missing (or stale), adopt the tile under the pointer if any.
-    /// No-op while multi-selecting (Return / Space are gated off separately).
-    func ensureCanvasSelectionFromPointer() {
-        guard !isMultiSelecting else { return }
-        if let id = selectedItemID, findItem(id) != nil { return }
+    /// Returns the sole selected item in the open collection; when missing or stale, adopts
+    /// `fallbackItemID` if it belongs to the open collection. Returns `nil` while multi-selecting.
+    func ensureCanvasSelection(fallbackItemID: () -> UUID?) -> LauncherItem? {
+        guard !isMultiSelecting else { return nil }
+        if let id = selectedItemID,
+           let item = visibleItems.first(where: { $0.id == id }) {
+            return item
+        }
         selectedItemIDs = []
-        guard let id = WindowBackgroundDragView.itemIDUnderMouse(),
-              visibleItems.contains(where: { $0.id == id }) else { return }
+        guard let id = fallbackItemID(),
+              let item = visibleItems.first(where: { $0.id == id }) else {
+            return nil
+        }
         setCanvasSelection(id)
+        return item
     }
 }

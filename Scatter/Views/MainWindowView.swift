@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 
 struct MainWindowView: View {
-    @EnvironmentObject var store: AppStore
+    @Environment(AppStore.self) var store
     /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
-    @StateObject private var itemDragSession = ItemDragSessionController()
+    @State private var itemDragSession = ItemDragSessionController()
     @State private var renameText: String = ""
     /// New identity each Rename… so the alert `TextField` is recreated.
     /// Clear-on-dismiss alone fails: `""` → name runs before the field is on-screen, so SwiftUI
@@ -79,14 +79,14 @@ struct MainWindowView: View {
             .padding(.trailing, 8)
             .opacity(store.isSearching ? 0.35 : 1)
 
-            if store.isSearching {
+            if let session = store.searchSession {
                 // No opacity transition on the overlay: animating an NSTextField
                 // (field editor) on first focus flashes a small frosted “ghost” window.
-                SearchOverlayView()
+                SearchOverlayView(session: session)
                     .zIndex(10)
             }
         }
-        .environmentObject(itemDragSession)
+        .environment(itemDragSession)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: WindowMetrics.minWidth, minHeight: WindowMetrics.minHeight)
         .background(KeyMonitor(handler: handleKey))
@@ -97,55 +97,23 @@ struct MainWindowView: View {
             )
         )
         .alert(
-            store.openFailure.map { "Couldn’t Open \($0.itemName)" } ?? "Couldn’t Open Item",
+            store.mainWindowAlert?.title ?? "",
             isPresented: Binding(
-                get: { store.openFailure != nil },
-                set: { if !$0 { store.clearOpenFailure() } }
-            )
-        ) {
-            Button("OK", role: .cancel) { store.clearOpenFailure() }
-            if let command = store.openFailure?.recoveryCommand {
+                get: { store.mainWindowAlert != nil },
+                set: { if !$0 { store.clearMainWindowAlert() } }
+            ),
+            presenting: store.mainWindowAlert
+        ) { alert in
+            Button("OK", role: .cancel) { store.clearMainWindowAlert() }
+            if let command = alert.recoveryCommand {
                 Button("Copy Command") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(command, forType: .string)
-                    store.clearOpenFailure()
+                    store.clearMainWindowAlert()
                 }
             }
-        } message: {
-            Text(store.openFailure?.message ?? "")
-        }
-        .alert(
-            "Couldn’t Save Layout",
-            isPresented: Binding(
-                get: { store.saveFailureMessage != nil },
-                set: { if !$0 { store.clearSaveFailure() } }
-            )
-        ) {
-            Button("OK", role: .cancel) { store.clearSaveFailure() }
-        } message: {
-            Text(store.saveFailureMessage ?? "")
-        }
-        .alert(
-            "Couldn’t Load Layout",
-            isPresented: Binding(
-                get: { store.loadFailureMessage != nil },
-                set: { if !$0 { store.clearLoadFailure() } }
-            )
-        ) {
-            Button("OK", role: .cancel) { store.clearLoadFailure() }
-        } message: {
-            Text(store.loadFailureMessage ?? "")
-        }
-        .alert(
-            "Couldn’t Add Items",
-            isPresented: Binding(
-                get: { store.ingestFailureMessage != nil },
-                set: { if !$0 { store.clearIngestFailure() } }
-            )
-        ) {
-            Button("OK", role: .cancel) { store.clearIngestFailure() }
-        } message: {
-            Text(store.ingestFailureMessage ?? "")
+        } message: { alert in
+            Text(alert.message)
         }
         .alert("New Collection", isPresented: $showNewCollection) {
             TextField("Name", text: $newCollectionName)
@@ -191,6 +159,15 @@ struct MainWindowView: View {
         .onChange(of: showNewCollection) { _, _ in syncCollectionAlertFlag() }
         .onChange(of: renameCollectionID) { _, _ in syncCollectionAlertFlag() }
         .onChange(of: deleteCollectionID) { _, _ in syncCollectionAlertFlag() }
+        .onChange(of: store.isMainWindowVisible) { _, visible in
+            if !visible { itemDragSession.clearHoverCollection() }
+        }
+        .onChange(of: store.selectedCollection?.id) { _, _ in
+            itemDragSession.clearHoverCollection()
+        }
+        .onChange(of: store.sortedCollections.map(\.id)) { _, ids in
+            itemDragSession.pruneHoverCollection(validIDs: Set(ids))
+        }
         // Accept keyboard focus for type-to-search / arrows; no system focus ring
         // (that blue rect flashes around the content, especially during live resize).
         .focusable()
@@ -198,9 +175,10 @@ struct MainWindowView: View {
     }
 
     private func syncCollectionAlertFlag() {
-        store.isPresentingCollectionAlert = showNewCollection
-            || renameCollectionID != nil
-            || deleteCollectionID != nil
+        store.setBlockingModal(
+            .collectionAlert,
+            active: showNewCollection || renameCollectionID != nil || deleteCollectionID != nil
+        )
     }
 
     private var collectionPendingDelete: AppState.Collection? {
