@@ -2,7 +2,6 @@ import Foundation
 
 /// Launcher window shell: content-size mins and sidebar | splitter | canvas partition.
 enum WindowMetrics {
-    // MARK: Content size
 
     /// Matches SwiftUI `.frame(minWidth:minHeight:)` on the main window.
     static let minWidth: Double = 640
@@ -20,9 +19,7 @@ enum WindowMetrics {
 
     private static let minSidebarWidth: Double = 140
     private static let maxSidebarWidth: Double = 420
-    static let defaultSidebarWidth: Double = 206
 
-    /// Floor for the icon canvas when the window is narrow (sidebar clamp leaves this much).
     static let minCanvasWidth: Double = 280
     static let splitterThickness: Double = 8
 

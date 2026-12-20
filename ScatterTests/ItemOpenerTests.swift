@@ -79,4 +79,70 @@ final class ItemOpenerTests: XCTestCase {
             "The Open With application could not be found."
         )
     }
+
+    // MARK: - prepareOpen / prepareReveal
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-item-opener-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    private func failureMessage<T>(_ result: Result<T, ItemOpener.Failure>?) -> String? {
+        guard case .failure(let failure)? = result else { return nil }
+        return failure.message
+    }
+
+    func testPrepareOpenFailsWhenLocationUnresolvable() throws {
+        let missing = try makeTempDir().appendingPathComponent("gone.txt")
+        let item = LauncherItem(kind: .file, urlString: missing.path, displayName: "gone", position: .zero)
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)
+        XCTAssertEqual(failureMessage(result), ItemOpener.unresolvedLocationMessage)
+    }
+
+    func testPrepareOpenFailsWhenOneShotOpenWithAppMissing() throws {
+        let dir = try makeTempDir()
+        let file = dir.appendingPathComponent("doc.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc.txt", position: .zero)
+        let helper = dir.appendingPathComponent("Missing Helper.app", isDirectory: true)
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: helper, settings: .default)
+        XCTAssertEqual(failureMessage(result), ItemOpener.missingOpenWithMessage(applicationURL: helper))
+    }
+
+    func testPrepareOpenSucceedsForExistingFileWithSystemDefault() throws {
+        let file = try makeTempDir().appendingPathComponent("doc.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc.txt", position: .zero)
+        let plan = try ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default).get()
+        XCTAssertEqual(plan.url.path, file.path)
+        XCTAssertFalse(plan.isApp)
+        XCTAssertNil(plan.openWithURL)
+        XCTAssertNil(plan.refreshedItemBookmark)
+        XCTAssertNil(plan.refreshedOpenWithBookmark)
+    }
+
+    func testPrepareOpenIgnoresOpenWithForApps() throws {
+        let dir = try makeTempDir()
+        let app = dir.appendingPathComponent("Fake.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let item = LauncherItem(kind: .app, urlString: app.path, displayName: "Fake", position: .zero)
+        let helper = dir.appendingPathComponent("Missing Helper.app", isDirectory: true)
+        let plan = try ItemOpener.prepareOpen(item, withApplicationAt: helper, settings: .default).get()
+        XCTAssertTrue(plan.isApp)
+        XCTAssertNil(plan.openWithURL)
+    }
+
+    func testPrepareRevealSkipsURLItems() {
+        let item = LauncherItem(kind: .url, urlString: "https://example.com", displayName: "Example", position: .zero)
+        XCTAssertNil(ItemOpener.prepareReveal(item))
+    }
+
+    func testPrepareRevealFailsWhenLocationUnresolvable() throws {
+        let missing = try makeTempDir().appendingPathComponent("gone.txt")
+        let item = LauncherItem(kind: .file, urlString: missing.path, displayName: "gone", position: .zero)
+        XCTAssertEqual(failureMessage(ItemOpener.prepareReveal(item)), ItemOpener.unresolvedLocationMessage)
+    }
 }

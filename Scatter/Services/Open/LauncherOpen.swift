@@ -1,6 +1,7 @@
 import AppKit
 
-/// Single place for open / reveal window-dismiss policy (Option keep-window, always dismiss, always keep).
+/// Single place for open / reveal window-dismiss policy (Option keep-window, always dismiss, always keep)
+/// and for applying `ItemOpener` outcomes to the store (stale bookmarks, launch gate, hide, alerts).
 enum LauncherOpen {
     enum WindowPolicy {
         /// Keep the launcher open when Option is held (click / search).
@@ -19,13 +20,38 @@ enum LauncherOpen {
         policy: WindowPolicy = .respectOption,
         applicationURL: URL? = nil
     ) {
-        ItemOpener.open(
-            item,
-            withApplicationAt: applicationURL,
-            settings: store.state.settings,
-            keepWindowOpen: keepWindowOpen(policy),
-            store: store
+        let hideOnSuccess = !keepWindowOpen(policy)
+        let plan: ItemOpener.OpenPlan
+        switch ItemOpener.prepareOpen(item, withApplicationAt: applicationURL, settings: store.state.settings) {
+        case .failure(let failure):
+            report(failure, for: item, store: store)
+            return
+        case .success(let prepared):
+            plan = prepared
+        }
+
+        store.refreshStaleBookmarks(
+            for: item.id,
+            itemBookmark: plan.refreshedItemBookmark,
+            openWithBookmark: plan.refreshedOpenWithBookmark
         )
+        // Gate before handing off to LS so focus steal never races the launch. Stay visible until
+        // LS accepts — hiding an LSUIElement app first can abort or bounce-then-kill some targets.
+        store.beginExternalLaunch()
+        let itemName = item.displayName
+        ItemOpener.launch(plan) { result in
+            store.endExternalLaunch()
+            switch result {
+            case .success:
+                if hideOnSuccess { store.hideMainWindow() }
+            case .failure(let failure):
+                store.reportOpenFailure(
+                    itemName: itemName,
+                    message: failure.message,
+                    recoveryCommand: failure.recoveryCommand
+                )
+            }
+        }
     }
 
     @MainActor
@@ -34,7 +60,41 @@ enum LauncherOpen {
         store: AppStore,
         policy: WindowPolicy = .respectOption
     ) {
-        ItemOpener.reveal(item, keepWindowOpen: keepWindowOpen(policy), store: store)
+        let hideOnSuccess = !keepWindowOpen(policy)
+        let plan: ItemOpener.RevealPlan
+        switch ItemOpener.prepareReveal(item) {
+        case nil:
+            return
+        case .failure(let failure):
+            report(failure, for: item, store: store)
+            return
+        case .success(let prepared):
+            plan = prepared
+        }
+
+        store.refreshStaleBookmarks(for: item.id, itemBookmark: plan.refreshedItemBookmark, openWithBookmark: nil)
+        // Nest the launch gate so Finder activation does not re-raise the launcher mid-handoff.
+        store.beginExternalLaunch()
+        ItemOpener.reveal(plan)
+        if hideOnSuccess {
+            store.hideMainWindow()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            store.endExternalLaunch()
+        }
+    }
+
+    /// Pre-launch failure; raised after the triggering click, key, or menu action finishes handling.
+    @MainActor
+    private static func report(_ failure: ItemOpener.Failure, for item: LauncherItem, store: AppStore) {
+        let itemName = item.displayName
+        Task { @MainActor in
+            store.reportOpenFailure(
+                itemName: itemName,
+                message: failure.message,
+                recoveryCommand: failure.recoveryCommand
+            )
+        }
     }
 
     private static func keepWindowOpen(_ policy: WindowPolicy) -> Bool {

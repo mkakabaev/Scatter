@@ -80,15 +80,15 @@ struct ItemBackgroundPicker: View {
 
         var color: HexColor {
             switch self {
-            case .red: return HexColor(rawValue: "#9E2B2B")!
-            case .orange: return HexColor(rawValue: "#A85B12")!
-            case .gold: return HexColor(rawValue: "#7A5E12")!
-            case .green: return HexColor(rawValue: "#1E7A45")!
-            case .teal: return HexColor(rawValue: "#0E6E74")!
-            case .blue: return HexColor(rawValue: "#2458A6")!
-            case .purple: return HexColor(rawValue: "#5C3D8A")!
-            case .pink: return HexColor(rawValue: "#9A3D66")!
-            case .slate: return HexColor(rawValue: "#4A5160")!
+            case .red: return HexColor(rawValue: "#9E2B2B")
+            case .orange: return HexColor(rawValue: "#A85B12")
+            case .gold: return HexColor(rawValue: "#7A5E12")
+            case .green: return HexColor(rawValue: "#1E7A45")
+            case .teal: return HexColor(rawValue: "#0E6E74")
+            case .blue: return HexColor(rawValue: "#2458A6")
+            case .purple: return HexColor(rawValue: "#5C3D8A")
+            case .pink: return HexColor(rawValue: "#9A3D66")
+            case .slate: return HexColor(rawValue: "#4A5160")
             }
         }
     }

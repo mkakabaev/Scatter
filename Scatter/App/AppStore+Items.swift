@@ -2,6 +2,9 @@ import Foundation
 import SwiftUI
 
 extension AppStore {
+    
+    static let layoutAnimation: Animation = .spring(response: 0.32, dampingFraction: 0.86)
+    
     /// Persist refreshed `.minimalBookmark` bytes after a stale resolve (item target and/or Open With).
     func refreshStaleBookmarks(for itemID: UUID, itemBookmark: Data?, openWithBookmark: Data?) {
         guard itemBookmark != nil || openWithBookmark != nil else { return }

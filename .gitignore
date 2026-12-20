@@ -4,3 +4,6 @@ build/
 xcuserdata/
 .DS_Store
 .swiftpm/
+docs/architecture/.structurizr
+docs/architecture/workspace.json
+docs/architecture/workspace.layout.json

@@ -67,6 +67,10 @@ Useful when you want one app to behave as if it’s in another city without chan
 
 - macOS 14+
 
+## Architecture
+
+C4 diagrams live in [`docs/architecture/workspace.dsl`](docs/architecture/workspace.dsl). See [`docs/architecture/README.md`](docs/architecture/README.md) to render them.
+
 ## Build
 
 Xcode builds Scatter Dev (`com.kakabaev.scatter.dev`). The daily app is a separate identity built by `scripts/build.sh` and installed by `scripts/install.sh`.

@@ -67,6 +67,8 @@ Do not treat as end-user documentation.
 
 ## Architecture
 
+C4 diagrams (Structurizr DSL): [`docs/architecture/workspace.dsl`](docs/architecture/workspace.dsl). Render notes: [`docs/architecture/README.md`](docs/architecture/README.md). Contracts below still win if a diagram drifts.
+
 ```txt
 AppDelegate (NSStatusItem, nonactivating NSPanel main window, hotkey)
   └─ AppStore (@MainActor @Observable) — single source of truth
@@ -185,7 +187,8 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 
 ### Launching
 
-- Open via `ItemOpener` / `ItemURLResolver` only. Bookmarks via `MinimalBookmark` (no security scope — see [Must never](#must-never)).
+- Open via `LauncherOpen` → `ItemOpener` / `ItemURLResolver` only. Bookmarks via `MinimalBookmark` (no security scope — see [Must never](#must-never)).
+- `ItemOpener` never touches `AppStore`: it returns a plan or `Failure` (`prepareOpen` / `prepareReveal`) and one launch result. `LauncherOpen` applies them (stale bookmarks, launch gate, hide, alerts).
 - Prefer bookmark over `urlString` when the bookmark target still exists; else fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Stale bookmarks: `AppStore.refreshStaleBookmarks`.
 - **Apps:** no Open With; always open the app itself. Launch / TZ env merge: `ItemOpener` (never replace the whole environment with `["TZ": …]` alone).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal.

@@ -7,7 +7,6 @@ enum SnapToGrid {
     /// Settings empty-row height factor bounds (fraction of a max-reserved occupied row pitch).
     static let minEmptyRowHeightFactor: Double = 0.1
     static let maxEmptyRowHeightFactor: Double = 1.0
-    static let defaultEmptyRowHeightFactor: Double = 0.5
 
     /// Clamp to `minEmptyRowHeightFactor...maxEmptyRowHeightFactor`, rounded to one decimal.
     static func clampedEmptyRowHeightFactor(_ value: Double) -> Double {

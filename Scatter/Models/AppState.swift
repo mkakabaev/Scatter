@@ -97,16 +97,16 @@ struct AppState: Codable, Equatable {
         var launchAtLogin: Bool
 
         static let `default` = Settings(
-            backgroundColor: HexColor(rawValue: "#F21E1E1E")!,
-            sidebarColor: HexColor(rawValue: "#59000000")!, // was Color.black.opacity(0.35)
+            backgroundColor: HexColor(rawValue: "#F21E1E1E"),
+            sidebarColor: HexColor(rawValue: "#59000000"), // was Color.black.opacity(0.35)
             iconSize: 64,
             labelSize: 12,
             titleLineLimit: 2,
             gridSpacingHorizontal: 6,
             gridSpacingVertical: 2,
-            emptyRowHeightFactor: SnapToGrid.defaultEmptyRowHeightFactor,
+            emptyRowHeightFactor: 0.5,
             selectedCollectionID: nil,
-            sidebarWidth: WindowMetrics.defaultSidebarWidth,
+            sidebarWidth: 206,
             windowWidth: 730,
             windowHeight: 470,
             timeZoneIdentifier: nil,

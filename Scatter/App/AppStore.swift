@@ -117,8 +117,6 @@ final class AppStore {
     
     let fileThumbnailEnricher = FileThumbnailEnricher()
 
-    static let layoutAnimation: Animation = .spring(response: 0.32, dampingFraction: 0.86)
-
     /// Items on the active collection canvas (never filtered by search — search uses overlay).
     var visibleItems: [LauncherItem] {
         selectedCollection?.items ?? []
@@ -156,8 +154,7 @@ final class AppStore {
 
     /// Replace the on-disk library from a `.scatterlib` and reload into memory (no process restart).
     /// Cancels any pending save first so stale memory cannot overwrite the restore.
-    @discardableResult
-    func restoreSnapshot(from snapshotURL: URL) -> Bool {
+    func restoreSnapshot(from snapshotURL: URL) {
         persister.cancelPendingSave()
         do {
             try LibrarySnapshot.restore(
@@ -171,10 +168,8 @@ final class AppStore {
                     ? "Couldn’t restore that snapshot."
                     : error.localizedDescription
             )
-            return false
         }
         applyReloadedLibrary(persister.reloadFromDisk())
-        return true
     }
 
     /// After disk replace: adopt new state, clear session chrome, notify window size restore.

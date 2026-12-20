@@ -367,8 +367,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let root = SettingsView()
                 .environment(store)
             let hosting = NSHostingController(rootView: root)
+            // Placeholder; `presentAuxiliaryWindow` resizes to SwiftUI fitting size.
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 512, height: 572),
+                contentRect: NSRect(x: 0, y: 0, width: 500, height: 700),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false

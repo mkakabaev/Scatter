@@ -28,7 +28,7 @@ struct SidebarSplitter: NSViewRepresentable {
 
 final class SidebarSplitterView: NSView {
     var edgeSurface: NSColor = .black
-    var currentWidth: CGFloat = WindowMetrics.defaultSidebarWidth
+    var currentWidth: CGFloat = 0
     var containerWidth: CGFloat = 900
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?

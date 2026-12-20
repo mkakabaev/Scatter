@@ -1,43 +1,51 @@
 import AppKit
 import Darwin
 
+/// Resolves, validates, and hands items to Launch Services / Finder. Store-free: callers apply
+/// bookmark refreshes, the external-launch gate, window hiding, and alerts (`LauncherOpen`).
 enum ItemOpener {
-    /// Launch only — never modifies, updates, or deletes the target app/file/folder.
-    /// Uses the item’s saved Open With app when set; otherwise the system default.
-    static func open(_ item: LauncherItem, settings: AppState.Settings, keepWindowOpen: Bool, store: AppStore) {
-        open(item, withApplicationAt: nil, settings: settings, keepWindowOpen: keepWindowOpen, store: store)
+    struct Failure: Error, Equatable {
+        let message: String
+        var recoveryCommand: String? = nil
     }
 
-    /// Open with an explicit app (one-shot or after Always Open in). `nil` uses saved Open With / system default.
-    /// Hides the launcher only after a successful open when `keepWindowOpen` is false. Failures keep/show the window with an alert.
-    static func open(
+    typealias LaunchResult = Result<Void, Failure>
+
+    /// Validated open; nothing has been handed to Launch Services yet.
+    struct OpenPlan {
+        let url: URL
+        let isApp: Bool
+        let openWithURL: URL?
+        let refreshedItemBookmark: Data?
+        let refreshedOpenWithBookmark: Data?
+        let configuration: NSWorkspace.OpenConfiguration
+        let injectsTimeZone: Bool
+    }
+
+    /// Validated reveal; Finder has not been asked yet.
+    struct RevealPlan {
+        let url: URL
+        let refreshedItemBookmark: Data?
+    }
+
+    static let unresolvedLocationMessage = "The item’s location could not be resolved."
+
+    /// Launch only — never modifies, updates, or deletes the target app/file/folder.
+    /// `applicationURL` is a one-shot Open With; `nil` uses the saved Open With or the system default.
+    static func prepareOpen(
         _ item: LauncherItem,
         withApplicationAt applicationURL: URL?,
-        settings: AppState.Settings,
-        keepWindowOpen: Bool,
-        store: AppStore
-    ) {
+        settings: AppState.Settings
+    ) -> Result<OpenPlan, Failure> {
         guard let target = ItemURLResolver.resolveDetailed(item) else {
-            Task { @MainActor in
-                store.reportOpenFailure(
-                    itemName: item.displayName,
-                    message: "The item’s location could not be resolved."
-                )
-            }
-            return
+            return .failure(Failure(message: unresolvedLocationMessage))
         }
         let url = target.url
 
         // Missing targets / Open With apps: do not call NSWorkspace — Launch Services often returns
         // a misleading error (blames the wrong side) and may also surface a Finder alert.
         if item.kind != .url, !FileManager.default.fileExists(atPath: url.path) {
-            Task { @MainActor in
-                store.reportOpenFailure(
-                    itemName: item.displayName,
-                    message: item.kind.missingTargetMessage
-                )
-            }
-            return
+            return .failure(Failure(message: item.kind.missingTargetMessage))
         }
 
         // Apps never use Open With — ignore any explicit helper URL.
@@ -51,112 +59,73 @@ enum ItemOpener {
             resolvedOpenWith = OpenWithResolver.resolve(for: item)
         }
         if wantsOpenWith, resolvedOpenWith == nil {
-            Task { @MainActor in
-                store.reportOpenFailure(
-                    itemName: item.displayName,
-                    message: missingOpenWithMessage(applicationURL: applicationURL)
-                )
-            }
-            return
+            return .failure(Failure(message: missingOpenWithMessage(applicationURL: applicationURL)))
         }
 
-        let configuration = openConfiguration(item: item, settings: settings)
-        let hideOnSuccess = !keepWindowOpen
-        let injectsTimeZone = item.applyTimeZone
-            && !launchEnvironment(timeZoneIdentifier: settings.timeZoneIdentifier).isEmpty
+        return .success(OpenPlan(
+            url: url,
+            isApp: item.kind == .app,
+            openWithURL: resolvedOpenWith?.url,
+            refreshedItemBookmark: target.refreshedBookmarkData,
+            refreshedOpenWithBookmark: resolvedOpenWith?.refreshedBookmarkData,
+            configuration: openConfiguration(item: item, settings: settings),
+            injectsTimeZone: item.applyTimeZone
+                && !launchEnvironment(timeZoneIdentifier: settings.timeZoneIdentifier).isEmpty
+        ))
+    }
 
-        let finish: @Sendable (Error?) -> Void = { error in
-            Task { @MainActor in
-                store.endExternalLaunch()
-                if let error {
-                    store.reportOpenFailure(
-                        itemName: item.displayName,
-                        message: error.localizedDescription
-                    )
-                } else if hideOnSuccess {
-                    store.hideMainWindow()
-                }
-            }
+    /// `completion` runs once on the main actor: success when LS / `open` accepted the launch.
+    @MainActor
+    static func launch(_ plan: OpenPlan, completion: @escaping @MainActor @Sendable (LaunchResult) -> Void) {
+        let finish: @Sendable (LaunchResult) -> Void = { result in
+            Task { @MainActor in completion(result) }
         }
-
-        // Prepare on the main actor *before* calling LS so we never race focus steal vs launch.
-        // Stay visible/active until LS accepts the handoff — hiding an LSUIElement app first can
-        // abort or bounce-then-kill some target apps.
-        Task { @MainActor in
-            store.refreshStaleBookmarks(
-                for: item.id,
-                itemBookmark: target.refreshedBookmarkData,
-                openWithBookmark: resolvedOpenWith?.refreshedBookmarkData
+        if let openWithURL = plan.openWithURL {
+            NSWorkspace.shared.open([plan.url], withApplicationAt: openWithURL, configuration: plan.configuration) { _, error in
+                finish(launchResult(error))
+            }
+        } else if plan.isApp {
+            launchApp(
+                at: plan.url,
+                configuration: plan.configuration,
+                injectsTimeZone: plan.injectsTimeZone,
+                finish: finish
             )
-            store.beginExternalLaunch()
-
-            if let openWithURL = resolvedOpenWith?.url {
-                NSWorkspace.shared.open([url], withApplicationAt: openWithURL, configuration: configuration) { _, error in
-                    finish(error)
-                }
-            } else if item.kind == .app {
-                launchApp(
-                    at: url,
-                    itemName: item.displayName,
-                    configuration: configuration,
-                    injectsTimeZone: injectsTimeZone,
-                    hideOnSuccess: hideOnSuccess,
-                    store: store
-                )
-            } else {
-                NSWorkspace.shared.open(url, configuration: configuration) { _, error in
-                    finish(error)
-                }
+        } else {
+            NSWorkspace.shared.open(plan.url, configuration: plan.configuration) { _, error in
+                finish(launchResult(error))
             }
         }
+    }
+
+    private static func launchResult(_ error: Error?) -> LaunchResult {
+        if let error { return .failure(Failure(message: error.localizedDescription)) }
+        return .success(())
     }
 
     /// Apps without TZ use `/usr/bin/open` (Finder’s launcher). TZ needs `OpenConfiguration.environment`, so that path stays on NSWorkspace.
     private static func launchApp(
         at url: URL,
-        itemName: String,
         configuration: NSWorkspace.OpenConfiguration,
         injectsTimeZone: Bool,
-        hideOnSuccess: Bool,
-        store: AppStore
+        finish: @escaping @Sendable (LaunchResult) -> Void
     ) {
         if injectsTimeZone {
             NSWorkspace.shared.open(url, configuration: configuration) { app, error in
                 if let error {
-                    reportAppLaunchFailure(
-                        bundleURL: url,
-                        itemName: itemName,
-                        fallbackMessage: error.localizedDescription,
-                        store: store
-                    )
+                    finish(.failure(appLaunchFailure(bundleURL: url, fallbackMessage: error.localizedDescription)))
                     return
                 }
-                finishAcceptedAppLaunch(
-                    bundleURL: url,
-                    launched: app,
-                    itemName: itemName,
-                    hideOnSuccess: hideOnSuccess,
-                    store: store
-                )
+                finishAcceptedAppLaunch(bundleURL: url, launched: app, finish: finish)
             }
             return
         }
 
-        openAppViaOpenCommand(
-            url: url,
-            itemName: itemName,
-            hideOnSuccess: hideOnSuccess,
-            store: store
-        )
+        openAppViaOpenCommand(url: url, finish: finish)
     }
 
     /// Spawn `/usr/bin/open` so the target is not launched as a subordinate of our LSUIElement process.
-    private static func openAppViaOpenCommand(
-        url: URL,
-        itemName: String,
-        hideOnSuccess: Bool,
-        store: AppStore
-    ) {
+    private static func openAppViaOpenCommand(url: URL, finish: @escaping @Sendable (LaunchResult) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -165,28 +134,15 @@ enum ItemOpener {
                 try process.run()
                 process.waitUntilExit()
                 if process.terminationStatus != 0 {
-                    reportAppLaunchFailure(
+                    finish(.failure(appLaunchFailure(
                         bundleURL: url,
-                        itemName: itemName,
-                        fallbackMessage: "“open” failed with status \(process.terminationStatus).",
-                        store: store
-                    )
+                        fallbackMessage: "“open” failed with status \(process.terminationStatus)."
+                    )))
                     return
                 }
-                finishAcceptedAppLaunch(
-                    bundleURL: url,
-                    launched: nil,
-                    itemName: itemName,
-                    hideOnSuccess: hideOnSuccess,
-                    store: store
-                )
+                finishAcceptedAppLaunch(bundleURL: url, launched: nil, finish: finish)
             } catch {
-                reportAppLaunchFailure(
-                    bundleURL: url,
-                    itemName: itemName,
-                    fallbackMessage: error.localizedDescription,
-                    store: store
-                )
+                finish(.failure(appLaunchFailure(bundleURL: url, fallbackMessage: error.localizedDescription)))
             }
         }
     }
@@ -198,24 +154,13 @@ enum ItemOpener {
     private static func finishAcceptedAppLaunch(
         bundleURL: URL,
         launched: NSRunningApplication?,
-        itemName: String,
-        hideOnSuccess: Bool,
-        store: AppStore
+        finish: @escaping @Sendable (LaunchResult) -> Void
     ) {
         guard hasUnapprovedQuarantine(at: bundleURL) else {
-            Task { @MainActor in
-                store.endExternalLaunch()
-                if hideOnSuccess { store.hideMainWindow() }
-            }
+            finish(.success(()))
             return
         }
-        confirmAppStillRunning(
-            bundleURL: bundleURL,
-            launched: launched,
-            itemName: itemName,
-            hideOnSuccess: hideOnSuccess,
-            store: store
-        )
+        confirmAppStillRunning(bundleURL: bundleURL, launched: launched, finish: finish)
     }
 
     /// How long to wait for a cold-start app to appear in `NSRunningApplication`.
@@ -229,9 +174,7 @@ enum ItemOpener {
     private static func confirmAppStillRunning(
         bundleURL: URL,
         launched: NSRunningApplication?,
-        itemName: String,
-        hideOnSuccess: Bool,
-        store: AppStore
+        finish: @escaping @Sendable (LaunchResult) -> Void
     ) {
         let started = Date()
         @Sendable func isRunning() -> Bool {
@@ -242,19 +185,14 @@ enum ItemOpener {
         }
 
         @Sendable func finishSuccess() {
-            Task { @MainActor in
-                store.endExternalLaunch()
-                if hideOnSuccess { store.hideMainWindow() }
-            }
+            finish(.success(()))
         }
 
         @Sendable func finishFailure() {
-            reportAppLaunchFailure(
+            finish(.failure(appLaunchFailure(
                 bundleURL: bundleURL,
-                itemName: itemName,
-                fallbackMessage: "The application quit immediately after launching.",
-                store: store
-            )
+                fallbackMessage: "The application quit immediately after launching."
+            )))
         }
 
         @Sendable func scheduleStabilityCheck() {
@@ -286,19 +224,14 @@ enum ItemOpener {
         }
     }
 
-    private static func reportAppLaunchFailure(
-        bundleURL: URL,
-        itemName: String,
-        fallbackMessage: String,
-        store: AppStore
-    ) {
-        let message: String
-        let command: String?
-        if hasUnapprovedQuarantine(at: bundleURL) {
-            // Quarantine often lives on Contents/MacOS/executable, not the .app root — clear recursively.
-            let clearCommand = "xattr -cr \(shellSingleQuoted(bundleURL.path))"
-            command = clearCommand
-            message = """
+    private static func appLaunchFailure(bundleURL: URL, fallbackMessage: String) -> Failure {
+        guard hasUnapprovedQuarantine(at: bundleURL) else {
+            return Failure(message: fallbackMessage)
+        }
+        // Quarantine often lives on Contents/MacOS/executable, not the .app root — clear recursively.
+        let clearCommand = "xattr -cr \(shellSingleQuoted(bundleURL.path))"
+        return Failure(
+            message: """
             \(fallbackMessage)
 
             A quarantine flag that macOS has not approved (\(quarantineAttributeName)) was found inside the app bundle (not only on the .app icon).
@@ -306,15 +239,9 @@ enum ItemOpener {
             Clear it recursively in Terminal (\(AppIdentity.displayName) will not modify other apps), then try again:
 
             \(clearCommand)
-            """
-        } else {
-            message = fallbackMessage
-            command = nil
-        }
-        Task { @MainActor in
-            store.endExternalLaunch()
-            store.reportOpenFailure(itemName: itemName, message: message, recoveryCommand: command)
-        }
+            """,
+            recoveryCommand: clearCommand
+        )
     }
 
     /// The only attribute treated as launch-blocking. `com.apple.provenance` and an approved
@@ -412,40 +339,20 @@ enum ItemOpener {
         return configuration
     }
 
-    /// Shows the item in Finder. No-op for URL items (nothing on disk to reveal).
-    /// Hides the launcher after a successful reveal when `keepWindowOpen` is false — same as Open.
-    static func reveal(_ item: LauncherItem, keepWindowOpen: Bool, store: AppStore) {
-        guard item.kind != .url else { return }
+    /// `nil` for URL items (nothing on disk to reveal).
+    static func prepareReveal(_ item: LauncherItem) -> Result<RevealPlan, Failure>? {
+        guard item.kind != .url else { return nil }
         guard let target = ItemURLResolver.resolveDetailed(item) else {
-            Task { @MainActor in
-                store.reportOpenFailure(
-                    itemName: item.displayName,
-                    message: "The item’s location could not be resolved."
-                )
-            }
-            return
+            return .failure(Failure(message: unresolvedLocationMessage))
         }
-        let url = target.url
-        if !FileManager.default.fileExists(atPath: url.path) {
-            Task { @MainActor in
-                store.reportOpenFailure(
-                    itemName: item.displayName,
-                    message: item.kind.missingTargetMessage
-                )
-            }
-            return
+        guard FileManager.default.fileExists(atPath: target.url.path) else {
+            return .failure(Failure(message: item.kind.missingTargetMessage))
         }
-        Task { @MainActor in
-            store.refreshStaleBookmarks(for: item.id, itemBookmark: target.refreshedBookmarkData, openWithBookmark: nil)
-            // Nest the launch gate so Finder activation does not re-raise the launcher mid-handoff.
-            store.beginExternalLaunch()
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-            if !keepWindowOpen {
-                store.hideMainWindow()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                store.endExternalLaunch()
-            }
-        }
+        return .success(RevealPlan(url: target.url, refreshedItemBookmark: target.refreshedBookmarkData))
+    }
+
+    @MainActor
+    static func reveal(_ plan: RevealPlan) {
+        NSWorkspace.shared.activateFileViewerSelecting([plan.url])
     }
 }

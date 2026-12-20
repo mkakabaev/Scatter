@@ -5,9 +5,12 @@ import KeyboardShortcuts
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
 
-    private static let contentWidth: CGFloat = 480
     /// Soft cap for the AppKit window; also clamped to the visible screen in `presentAuxiliaryWindow`.
     static let maxContentHeight: CGFloat = 720
+    
+    private static let contentWidth: CGFloat = 480
+    /// Shared label column so appearance color pickers and sliders line up.
+    private static let appearanceLabelWidth: CGFloat = 140
 
     var body: some View {
         ScrollView {
@@ -132,7 +135,7 @@ struct SettingsView: View {
         let defaultColor = defaultSettings[keyPath: keyPath]
         return HStack {
             Text(title)
-                .frame(width: 140, alignment: .leading)
+                .frame(width: Self.appearanceLabelWidth, alignment: .leading)
             Spacer(minLength: 0)
             ColorPicker(
                 title,
@@ -165,7 +168,7 @@ struct SettingsView: View {
     ) -> some View {
         HStack {
             Text(title)
-                .frame(width: 140, alignment: .leading)
+                .frame(width: Self.appearanceLabelWidth, alignment: .leading)
             Slider(
                 value: Binding(
                     get: { value },
