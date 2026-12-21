@@ -3,7 +3,7 @@ import AppKit
 
 struct SearchOverlayView: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.surface) private var surface
 
     let session: AppStore.SearchSession
 
@@ -95,17 +95,12 @@ struct SearchOverlayView: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(borderColor, lineWidth: 1)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.22), radius: 28, y: 12)
+            // Cast on the canvas, so it follows the canvas surface rather than the material.
+            .shadow(color: surface.palette.windowShadow, radius: 28, y: 12)
             .padding(28)
         }
-    }
-
-    private var borderColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.12)
-            : Color.black.opacity(0.08)
     }
 
     private var emptyMessage: String {

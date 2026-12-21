@@ -231,6 +231,9 @@ extension CanvasView {
     @discardableResult
     private func syncItemDragSidebarHover(cursorInView: CGPoint) -> UUID? {
         itemDragSession.noteCursorInCanvasView(cursorInView)
+        guard itemDragSession.beginHoverProbe(cursorInCanvasView: cursorInView) else {
+            return itemDragSession.hoverCollectionID
+        }
         guard itemDragSession.isActive,
               let icon = itemDragSession.iconCenterScreenPoint(
                 cursorInCanvasView: cursorInView,
@@ -296,11 +299,12 @@ extension CanvasView {
             return false
         }
         let proposed = tileOrigin(forCursor: cursorInView)
-        guard isIconCenterInGrid(forTileOrigin: proposed) else {
+        guard let collection = store.selectedCollection else {
             publishDropTarget(nil)
             return false
         }
-        guard let collection = store.selectedCollection else {
+        let geometry = dragGeometry(for: collection)
+        guard isIconCenterInGrid(forTileOrigin: proposed, geometry: geometry) else {
             publishDropTarget(nil)
             return false
         }
@@ -311,7 +315,8 @@ extension CanvasView {
             proposed: proposed,
             items: collection.items,
             settings: store.state.settings,
-            canvasSize: canvasSize
+            canvasSize: canvasSize,
+            geometry: geometry
         )
         publishDropTarget(frame)
         return frame != .null
@@ -330,15 +335,17 @@ extension CanvasView {
         }
         // Multi: internal accept is sidebar-only (no canvas placeReplacing).
         guard itemIDs.count == 1, let itemID = itemIDs.first else { return false }
-        guard isIconCenterInGrid(forTileOrigin: proposed) else { return false }
         guard let collection = store.selectedCollection else { return false }
+        let geometry = dragGeometry(for: collection)
+        guard isIconCenterInGrid(forTileOrigin: proposed, geometry: geometry) else { return false }
         // Same cell as the source (or unresolvable): do not move/copy — leave in place.
         let frame = SnapToGrid.previewFrame(
             itemID: itemID,
             proposed: proposed,
             items: collection.items,
             settings: store.state.settings,
-            canvasSize: canvasSize
+            canvasSize: canvasSize,
+            geometry: geometry
         )
         guard frame != .null else { return false }
         if isCopy {
@@ -360,14 +367,20 @@ extension CanvasView {
         dragOverlay.noteExternalDrag(active)
     }
 
-    private func isIconCenterInGrid(forTileOrigin topLeft: CGPoint) -> Bool {
-        let settings = store.state.settings
-        let frame = SnapToGrid.dragGridFrame(
-            items: store.selectedCollection?.items ?? [],
-            settings: settings,
+    /// Items don't change mid-drag; rebuilt only when the library or canvas size does.
+    private func dragGeometry(for collection: AppState.Collection) -> SnapToGrid.DragGeometry {
+        let key = ItemDragSessionController.GeometryKey(
+            stateRevision: store.stateRevision,
+            collectionID: collection.id,
             canvasSize: canvasSize
         )
-        guard frame != .null else { return false }
-        return frame.contains(SnapToGrid.iconCenter(forTileOrigin: topLeft, settings: settings))
+        return itemDragSession.dragGeometry(for: key) {
+            SnapToGrid.DragGeometry(items: collection.items, settings: store.state.settings, canvasSize: canvasSize)
+        }
+    }
+
+    private func isIconCenterInGrid(forTileOrigin topLeft: CGPoint, geometry: SnapToGrid.DragGeometry) -> Bool {
+        guard geometry.gridFrame != .null else { return false }
+        return geometry.gridFrame.contains(SnapToGrid.iconCenter(forTileOrigin: topLeft, settings: store.state.settings))
     }
 }

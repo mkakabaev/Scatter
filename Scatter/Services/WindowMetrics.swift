@@ -23,6 +23,10 @@ enum WindowMetrics {
     static let minCanvasWidth: Double = 280
     static let splitterThickness: Double = 8
 
+    /// Canvas top padding (traffic-light clearance). The canvas coordinate space starts below it,
+    /// so its height is the canvas column height minus this.
+    static let canvasTopInset: Double = 12
+
     /// Stored sidebar width is the user's choice; layout clamps it so the canvas stays usable.
     static func clampedSidebarWidth(_ width: Double, containerWidth: Double) -> Double {
         let room = containerWidth - minCanvasWidth - splitterThickness

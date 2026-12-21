@@ -25,16 +25,6 @@ extension WindowBackgroundDragView {
         return local
     }
 
-    /// Convert a point in canvas drop-view coordinates to AppKit screen coordinates.
-    static func convertCanvasPointToScreen(_ point: CGPoint) -> CGPoint? {
-        guard let window = LauncherWindow.visible,
-              let canvas = Host.canvasDropTarget(in: window.contentView) else {
-            return nil
-        }
-        let inWindow = canvas.convert(point, to: nil)
-        return window.convertPoint(toScreen: inWindow)
-    }
-
     /// Convert an AppKit screen point into canvas drop-view coordinates.
     static func convertScreenPointToCanvas(_ screenPoint: CGPoint) -> CGPoint? {
         guard let window = LauncherWindow.visible,

@@ -13,7 +13,7 @@ struct LauncherItemView: View {
     }
     private var titleWidth: CGFloat { iconSize + TileMetrics.titleSideInset * 2 }
 
-    /// SwiftUI’s rendered title height. Seeded with an AppKit estimate so the first frame is already shrunk.
+    /// SwiftUI’s rendered title height. Seeded with an estimate so the first frame is already shrunk.
     @State private var measuredTitleHeight: CGFloat?
 
     private var usedTitleHeight: CGFloat {
@@ -23,6 +23,8 @@ struct LauncherItemView: View {
     }
 
     var body: some View {
+        let usedTitleHeight = usedTitleHeight
+        let huggedFillHeight = huggedFillHeight(usedTitleHeight: usedTitleHeight)
         VStack(spacing: TileMetrics.iconTitleSpacing) {
             LauncherItemIconView(item: item, size: iconSize)
                 .equatable()
@@ -65,7 +67,7 @@ struct LauncherItemView: View {
     }
 
     /// Painted tile height. Tracks the measured title and stops at the reserved slot, so unused lines stay unpainted.
-    private var huggedFillHeight: CGFloat? {
+    private func huggedFillHeight(usedTitleHeight: CGFloat) -> CGFloat? {
         guard usedTitleHeight > 0 else { return nil }
         return iconSize + usedTitleHeight + TileMetrics.verticalChrome
     }
@@ -85,8 +87,11 @@ struct LauncherItemView: View {
 
     private let selectionStrokeWidth: CGFloat = 3.5
 
+    /// `paintedHeight` already holds the TextKit title estimate for the current settings; measure only without it.
     private var estimatedTitleHeight: CGFloat {
-        TileMetrics.measuredTitleBlockHeight(
+        let painted = item.paintedHeight - iconSize - TileMetrics.verticalChrome
+        if item.paintedHeight > 0, painted > 0 { return painted }
+        return TileMetrics.measuredTitleBlockHeight(
             text: item.displayName,
             labelSize: labelSize,
             titleLineLimit: titleLineLimit,

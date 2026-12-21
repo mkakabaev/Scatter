@@ -274,7 +274,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Web links: http(s) only; no Open With dialog.
 - URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
-- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters).
+- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters). Icon / manifest downloads over their byte cap are rejected, never truncated (`WebLinkHTTP`); icon frames over `WebFavicon.maxSourcePixels` are skipped before decode.
 
 ### Open With
 
@@ -343,4 +343,6 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
+- Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
+- Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
 - Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, lattice without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

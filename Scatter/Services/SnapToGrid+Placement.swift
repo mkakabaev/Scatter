@@ -4,23 +4,42 @@ import CoreGraphics
 extension SnapToGrid {
     // MARK: - Interactive layout
 
+    /// Drag-move geometry for one items / settings / canvas size (origin row still occupied).
+    /// Build once per drag and reuse across pointer moves.
+    struct DragGeometry {
+        let pitches: RowPitches
+        let bounds: Cell
+        /// Pale lattice bounds (`dragGridFrame`); `.null` when there is no lattice.
+        let gridFrame: CGRect
+
+        init(items: [LauncherItem], settings: AppState.Settings, canvasSize: CGSize) {
+            pitches = RowPitches.make(items: items, settings: settings)
+            bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+            gridFrame = SnapToGrid.dragGridFrame(
+                lines: dragGridLines(pitches: pitches, bounds: bounds, settings: settings, canvasSize: canvasSize)
+            )
+        }
+    }
+
     /// Dashed drop-target frame for `itemID` (full pale cell bounds).
     /// Landing cell is whichever pale cell contains the **icon center**.
     /// Returns `.null` when the landing is the item’s current cell (no-op drop).
-    /// Origin row stays occupied until drop commits.
+    /// Origin row stays occupied until drop commits. Pass `geometry` built from the same inputs to skip rebuilding it.
     static func previewFrame(
         itemID: UUID,
         proposed: CGPoint,
         items: [LauncherItem],
         settings: AppState.Settings,
-        canvasSize: CGSize
+        canvasSize: CGSize,
+        geometry: DragGeometry? = nil
     ) -> CGRect {
         guard let resolved = resolveLanding(
             itemID: itemID,
             proposed: proposed,
             items: items,
             settings: settings,
-            canvasSize: canvasSize
+            canvasSize: canvasSize,
+            geometry: geometry
         ) else { return .null }
 
         let geometry = resolved.pitches
@@ -95,14 +114,15 @@ extension SnapToGrid {
         proposed: CGPoint,
         items: [LauncherItem],
         settings: AppState.Settings,
-        canvasSize: CGSize
+        canvasSize: CGSize,
+        geometry: DragGeometry? = nil
     ) -> LandingResolution? {
         guard let dragging = items.first(where: { $0.id == itemID }) else { return nil }
 
-        let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+        let bounds = geometry?.bounds ?? gridBounds(canvasSize: canvasSize, settings: settings)
         // Geometry while dragging: items as laid out (origin row still occupied).
         // Uses stored `paintedHeight` — no title remeasure.
-        let pitches = RowPitches.make(items: items, settings: settings)
+        let pitches = geometry?.pitches ?? RowPitches.make(items: items, settings: settings)
 
         let target = clamp(
             cell(for: proposed, pitches: pitches, settings: settings, bounds: bounds),
@@ -216,12 +236,23 @@ extension SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> DragGridLines {
-        let pitches = RowPitches.make(items: items, settings: settings)
+        dragGridLines(
+            pitches: RowPitches.make(items: items, settings: settings),
+            bounds: gridBounds(canvasSize: canvasSize, settings: settings),
+            settings: settings,
+            canvasSize: canvasSize
+        )
+    }
+
+    private static func dragGridLines(
+        pitches: RowPitches,
+        bounds: Cell,
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> DragGridLines {
         guard pitches.columnWidth > 0, canvasSize.width > 0, canvasSize.height > 0 else {
             return DragGridLines(columnEdges: [], rowEdges: [])
         }
-
-        let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
 
         let limitX = canvasSize.width
         var columnEdges: [CGFloat] = [origin.x]
@@ -270,7 +301,10 @@ extension SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> CGRect {
-        let lines = dragGridLines(items: items, settings: settings, canvasSize: canvasSize)
+        dragGridFrame(lines: dragGridLines(items: items, settings: settings, canvasSize: canvasSize))
+    }
+
+    private static func dragGridFrame(lines: DragGridLines) -> CGRect {
         guard let minX = lines.columnEdges.first, let maxX = lines.columnEdges.last,
               let minY = lines.rowEdges.first, let maxY = lines.rowEdges.last,
               maxX > minX, maxY > minY

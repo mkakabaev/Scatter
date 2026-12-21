@@ -45,9 +45,8 @@ extension CanvasView {
     private func overflowEdges(canvasSize: CGSize) -> (right: Bool, bottom: Bool) {
         let bounds = SnapToGrid.contentBounds(items: store.visibleItems, settings: store.state.settings)
         guard bounds != .null else { return (false, false) }
-        // Top inset shifts the framed canvas down; bottom clips that much sooner.
         let right = bounds.maxX > canvasSize.width + 0.5
-        let bottom = bounds.maxY + Self.canvasTopInset > canvasSize.height + 0.5
+        let bottom = bounds.maxY > canvasSize.height + 0.5
         guard right || bottom else { return (false, false) }
         // Only show a chevron when the window can still grow on that axis.
         let room = growRoom(for: canvasSize)

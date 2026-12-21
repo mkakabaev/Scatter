@@ -20,13 +20,14 @@ struct LauncherItemIconView: View, Equatable {
     private var badgeSize: CGFloat { max(16, size * 0.38) }
 
     var body: some View {
+        let images = IconProvider.tileImages(for: item, size: size, badgeSize: badgeSize)
         ZStack(alignment: .bottomTrailing) {
-            Image(nsImage: IconProvider.icon(for: item, size: size))
+            Image(nsImage: images.icon)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
 
-            if let badge = IconProvider.openWithBadgeIcon(for: item, size: badgeSize) {
+            if let badge = images.badge {
                 Image(nsImage: badge)
                     .resizable()
                     .interpolation(.high)

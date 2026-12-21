@@ -5,9 +5,22 @@ extension AppStore {
     /// Overlay session is open (query may be empty).
     var isSearching: Bool { searchSession != nil }
 
-    /// Saved-items search across **all** collections (no Spotlight).
+    /// Saved-items search across **all** collections (no Spotlight). Computed once per query / library change.
     var searchResults: [SearchHit] {
-        let q = (searchSession?.query ?? "")
+        guard let session = searchSession else { return [] }
+        let query = session.query
+        // Register the library dependency for observers even when the cached hits are served.
+        _ = state
+        if let cached = session.cachedResults, cached.query == query, cached.stateRevision == stateRevision {
+            return cached.hits
+        }
+        let hits = computeSearchResults(query: query)
+        session.cachedResults = .init(query: query, stateRevision: stateRevision, hits: hits)
+        return hits
+    }
+
+    private func computeSearchResults(query: String) -> [SearchHit] {
+        let q = query
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         guard !q.isEmpty else { return [] }

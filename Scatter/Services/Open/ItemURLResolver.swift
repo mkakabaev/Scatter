@@ -58,12 +58,18 @@ enum ItemURLResolver {
     }
 
     static func isCodeWorkspace(_ item: LauncherItem) -> Bool {
-        guard item.kind == .file, let ext = pathExtension(of: item) else { return false }
+        guard item.kind == .file else { return false }
+        return isCodeWorkspace(item, resolvedTarget: resolve(item))
+    }
+
+    /// Same as `isCodeWorkspace(_:)` when the caller already resolved `item` (avoids a second bookmark resolve).
+    static func isCodeWorkspace(_ item: LauncherItem, resolvedTarget: URL?) -> Bool {
+        guard item.kind == .file, let ext = pathExtension(of: item, resolvedTarget: resolvedTarget) else { return false }
         return FileExtension.codeWorkspace.matches(ext)
     }
 
-    private static func pathExtension(of item: LauncherItem) -> String? {
-        if let url = resolve(item) {
+    private static func pathExtension(of item: LauncherItem, resolvedTarget: URL?) -> String? {
+        if let url = resolvedTarget {
             return url.pathExtension
         }
         guard let urlString = item.urlString else { return nil }

@@ -459,7 +459,7 @@ extension AppStore {
                 WindowMetrics.minCanvasWidth,
                 state.settings.windowWidth - sidebar - WindowMetrics.splitterThickness
             ),
-            height: state.settings.windowHeight
+            height: state.settings.windowHeight - WindowMetrics.canvasTopInset
         )
     }
 

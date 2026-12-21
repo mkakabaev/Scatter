@@ -13,27 +13,80 @@ enum IconProvider {
         return cache
     }()
 
-    /// Main tile icon. Custom `iconPNGData` (favicon or media thumb) uses squircle inset framing
-    /// plus a soft drop shadow tuned to sit beside system app icons.
+    struct TileImages {
+        var icon: NSImage
+        /// Small Open With badge. `nil` when none, apps, or `.code-workspace` (main icon already
+        /// reflects Scatter Open With or the Finder/LS handler for that file).
+        var badge: NSImage?
+    }
+
+    private struct TileKey: Hashable {
+        var id: UUID
+        var kind: LauncherItem.Kind
+        var bookmarkData: Data?
+        var urlString: String?
+        var openWithBookmarkData: Data?
+        var openWithBundleIdentifier: String?
+        var iconPNGData: Data?
+        var size: CGFloat
+        var badgeSize: CGFloat
+    }
+
+    /// Resolved tile images per item inputs + size, so re-renders skip bookmark / LS resolution.
+    /// Cleared on every launcher show (`invalidateTileImages`) to pick up moved targets and changed handlers.
+    @MainActor private static var tileImageCache: [TileKey: TileImages] = [:]
+    private static let tileImageCacheLimit = 512
+
+    @MainActor
+    static func invalidateTileImages() {
+        tileImageCache.removeAll()
+    }
+
+    /// Main tile icon plus Open With badge. Custom `iconPNGData` (favicon or media thumb) uses squircle inset
+    /// framing plus a soft drop shadow tuned to sit beside system app icons.
     /// `*.code-workspace` uses the effective handler icon (Scatter Open With → Finder/LS
     /// per-file binding → global `.code-workspace` default) — not always the type-wide default.
     @MainActor
-    static func icon(for item: LauncherItem, size: CGFloat) -> NSImage {
-        let image: NSImage
-        if ItemURLResolver.isCodeWorkspace(item), let handler = workspaceHandlerURL(for: item) {
-            image = NSWorkspace.shared.icon(forFile: handler.path)
+    static func tileImages(for item: LauncherItem, size: CGFloat, badgeSize: CGFloat) -> TileImages {
+        let key = TileKey(
+            id: item.id,
+            kind: item.kind,
+            bookmarkData: item.bookmarkData,
+            urlString: item.urlString,
+            openWithBookmarkData: item.openWithBookmarkData,
+            openWithBundleIdentifier: item.openWithBundleIdentifier,
+            iconPNGData: item.iconPNGData,
+            size: size,
+            badgeSize: badgeSize
+        )
+        if let cached = tileImageCache[key] { return cached }
+
+        let target = item.kind == .url ? nil : ItemURLResolver.resolve(item)
+        let openWith = item.supportsOpenWith && item.hasOpenWith ? OpenWithResolver.resolve(for: item)?.url : nil
+        let isWorkspace = ItemURLResolver.isCodeWorkspace(item, resolvedTarget: target)
+
+        let icon: NSImage
+        if isWorkspace, let handler = workspaceHandlerURL(openWith: openWith, target: target) {
+            icon = scaled(NSWorkspace.shared.icon(forFile: handler.path), to: size)
         } else if let data = item.iconPNGData,
                   let rendered = insetLikeMacOSIcon(pngData: data, pointSize: size) {
             // URL favicons and image/video ingest thumbnails share the same squircle + shadow.
-            return rendered
+            icon = rendered
         } else if item.kind == .url {
-            image = NSWorkspace.shared.icon(for: UTType.html)
-        } else if let url = ItemURLResolver.resolve(item) {
-            image = NSWorkspace.shared.icon(forFile: url.path)
+            icon = scaled(NSWorkspace.shared.icon(for: UTType.html), to: size)
+        } else if let target {
+            icon = scaled(NSWorkspace.shared.icon(forFile: target.path), to: size)
         } else {
-            image = NSImage(named: NSImage.applicationIconName) ?? NSImage()
+            icon = scaled(NSImage(named: NSImage.applicationIconName) ?? NSImage(), to: size)
         }
-        return scaled(image, to: size)
+        let badge = isWorkspace ? nil : openWith.map { self.icon(forApplicationAt: $0, size: badgeSize) }
+
+        let images = TileImages(icon: icon, badge: badge)
+        if tileImageCache.count >= tileImageCacheLimit {
+            tileImageCache.removeAll()
+        }
+        tileImageCache[key] = images
+        return images
     }
 
     /// System icon for an app (or any on-disk) URL. Default size matches AppKit menu rows.
@@ -41,27 +94,13 @@ enum IconProvider {
         scaled(NSWorkspace.shared.icon(forFile: url.path), to: size)
     }
 
-    /// Small Open With badge. `nil` when none, apps, or `.code-workspace` (main icon already
-    /// reflects Scatter Open With or the Finder/LS handler for that file).
-    @MainActor
-    static func openWithBadgeIcon(for item: LauncherItem, size: CGFloat) -> NSImage? {
-        guard item.supportsOpenWith, item.hasOpenWith else { return nil }
-        guard let resolved = OpenWithResolver.resolve(for: item) else {
-            return nil
-        }
-        if ItemURLResolver.isCodeWorkspace(item) {
-            return nil
-        }
-        return icon(forApplicationAt: resolved.url, size: size)
-    }
-
     /// Effective app that should brand a `.code-workspace` tile.
     @MainActor
-    private static func workspaceHandlerURL(for item: LauncherItem) -> URL? {
-        if let openWith = OpenWithResolver.resolve(for: item)?.url {
+    private static func workspaceHandlerURL(openWith: URL?, target: URL?) -> URL? {
+        if let openWith {
             return openWith.standardizedFileURL
         }
-        if let target = ItemURLResolver.resolve(item),
+        if let target,
            let handler = NSWorkspace.shared.urlForApplication(toOpen: target)?.standardizedFileURL {
             return handler
         }

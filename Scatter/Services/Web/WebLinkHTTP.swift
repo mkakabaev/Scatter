@@ -14,8 +14,8 @@ enum WebLinkHTTP {
     }()
 
     static let htmlByteLimit = 256 * 1024
-    private static let manifestByteLimit = 64 * 1024
-    private static let imageByteLimit = 1_500_000
+    static let manifestByteLimit = 64 * 1024
+    static let imageByteLimit = 1_500_000
 
     struct PagePrefix {
         var data: Data
@@ -59,11 +59,9 @@ enum WebLinkHTTP {
         request.timeoutInterval = 8
         request.setValue("image/png,image/jpeg,image/x-icon,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
-            guard !data.isEmpty, data.count <= imageByteLimit else { return nil }
-            if http.mimeType?.lowercased().hasPrefix("text/") == true { return nil }
-            return data
+            return try await downloadCapped(request, limit: imageByteLimit) { http in
+                http.mimeType?.lowercased().hasPrefix("text/") != true
+            }
         } catch {
             return nil
         }
@@ -78,14 +76,43 @@ enum WebLinkHTTP {
             forHTTPHeaderField: "Accept"
         )
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
-            guard !data.isEmpty, data.count <= manifestByteLimit else { return nil }
-            return data
+            return try await downloadCapped(request, limit: manifestByteLimit)
         } catch {
             Feedback.report("manifest obtain failed", error: error)
             return nil
         }
+    }
+
+    /// Whole 2xx body, or nil when it is empty, rejected by `accept`, or larger than `limit` (declared or streamed).
+    private static func downloadCapped(
+        _ request: URLRequest,
+        limit: Int,
+        accept: (HTTPURLResponse) -> Bool = { _ in true }
+    ) async throws -> Data? {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              http.expectedContentLength <= Int64(limit),
+              accept(http) else {
+            bytes.task.cancel()
+            return nil
+        }
+        guard let data = try await collect(bytes, limit: limit) else {
+            bytes.task.cancel()
+            return nil
+        }
+        return data.isEmpty ? nil : data
+    }
+
+    /// All bytes of `bytes`, or nil as soon as more than `limit` arrive (never a truncated body).
+    static func collect<Bytes: AsyncSequence>(_ bytes: Bytes, limit: Int) async throws -> Data?
+    where Bytes.Element == UInt8 {
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { return nil }
+            data.append(byte)
+        }
+        return data
     }
 
     private static func charsetFromContentType(_ contentType: String?) -> String? {

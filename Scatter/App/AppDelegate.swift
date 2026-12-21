@@ -546,16 +546,25 @@ extension AppDelegate: NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        // Every settings write invalidates all `store.state` readers; persist once when the drag ends.
+        guard !window.inLiveResize else { return }
+        persistMainWindowSize(window)
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        persistMainWindowSize(window)
+    }
+
+    private func persistMainWindowSize(_ window: NSWindow) {
         let content = window.contentLayoutRect
-        let width = max(window.contentView?.bounds.width ?? content.width, content.width)
-        let height = max(window.contentView?.bounds.height ?? content.height, content.height)
+        let width = WindowMetrics.clampedWidth(max(window.contentView?.bounds.width ?? content.width, content.width))
+        let height = WindowMetrics.clampedHeight(max(window.contentView?.bounds.height ?? content.height, content.height))
+        let settings = store.state.settings
+        guard settings.windowWidth != width || settings.windowHeight != height else { return }
         store.updateSettings {
             $0.windowWidth = width
             $0.windowHeight = height
         }
-    }
-
-    func windowDidEndLiveResize(_ notification: Notification) {
-        windowDidResize(notification)
     }
 }

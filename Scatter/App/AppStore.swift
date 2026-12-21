@@ -6,7 +6,12 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppStore {
-    private(set) var state: AppState
+    private(set) var state: AppState {
+        didSet { stateRevision &+= 1 }
+    }
+
+    /// Bumped on every `state` write; keys caches derived from the library (`searchResults`).
+    @ObservationIgnored private(set) var stateRevision = 0
 
     /// Active type-to-search overlay session (non-nil iff the overlay is open; query may be empty).
     /// `@Observable` class (not struct) so keystrokes and ↑/↓ highlights only invalidate `SearchOverlayView`.
@@ -16,6 +21,14 @@ final class AppStore {
         var query: String = ""
         /// Highlight in the search overlay results list only — never drives canvas selection.
         var selectedItemID: UUID?
+
+        struct CachedResults {
+            var query: String
+            var stateRevision: Int
+            var hits: [SearchHit]
+        }
+
+        @ObservationIgnored var cachedResults: CachedResults?
     }
 
     var searchSession: SearchSession?

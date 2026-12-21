@@ -50,17 +50,26 @@ enum WebFavicon {
         return false
     }
 
+    /// Frames with a side above this are rejected before decoding (a tiny file can declare a huge bitmap).
+    static let maxSourcePixels = 4096
+
     /// Largest frame in the file (an `.ico` often holds 16, 32, and 256). Downscale only above `maxIconPixels`.
     /// Drawn with ImageIO. `NSImageRep.draw` places an `.ico` frame in the top-right of the bitmap.
     static func renderedPNG(from data: Data) async -> RenderedIcon? {
-        guard let sourceImage = largestCGImage(from: data) else { return nil }
-        let pixelsWide = sourceImage.width
-        let pixelsHigh = sourceImage.height
-        let sourcePixels = max(pixelsWide, pixelsHigh)
-        guard sourcePixels >= 1 else { return nil }
-        let scale = min(1, Double(maxIconPixels) / Double(sourcePixels))
-        let width = max(1, Int((Double(pixelsWide) * scale).rounded(.down)))
-        let height = max(1, Int((Double(pixelsHigh) * scale).rounded(.down)))
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let frame = largestFrame(in: source) else { return nil }
+        let sourcePixels = max(frame.width, frame.height)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(sourcePixels, maxIconPixels),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let sourceImage = CGImageSourceCreateThumbnailAtIndex(source, frame.index, options as CFDictionary) else {
+            return nil
+        }
+        let width = sourceImage.width
+        let height = sourceImage.height
+        guard width >= 1, height >= 1 else { return nil }
         guard let context = CGContext(
             data: nil,
             width: width,
@@ -77,7 +86,7 @@ enum WebFavicon {
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
         return RenderedIcon(
             sourceSide: sourcePixels,
-            sourceArea: pixelsWide * pixelsHigh,
+            sourceArea: frame.width * frame.height,
             png: png
         )
     }
@@ -259,17 +268,23 @@ enum WebFavicon {
         return best
     }
 
-    private static func largestCGImage(from data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let count = CGImageSourceGetCount(source)
-        var best: CGImage?
-        var bestArea = 0
-        for index in 0..<count {
-            guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { continue }
-            let area = image.width * image.height
-            if area > bestArea {
-                best = image
-                bestArea = area
+    private struct Frame {
+        var index: Int
+        var width: Int
+        var height: Int
+    }
+
+    /// Largest frame by header pixel size (no decode); frames over `maxSourcePixels` are skipped.
+    private static func largestFrame(in source: CGImageSource) -> Frame? {
+        var best: Frame?
+        for index in 0..<CGImageSourceGetCount(source) {
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+                  let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+                  let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+                  width >= 1, height >= 1,
+                  max(width, height) <= maxSourcePixels else { continue }
+            if width * height > (best.map { $0.width * $0.height } ?? 0) {
+                best = Frame(index: index, width: width, height: height)
             }
         }
         return best

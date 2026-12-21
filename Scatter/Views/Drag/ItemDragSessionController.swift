@@ -26,6 +26,18 @@ final class ItemDragSessionController {
     @ObservationIgnored private(set) var wasCancelled = false
     /// Local Escape monitor for the in-flight session (`nonisolated(unsafe)` for `end` cleanup).
     @ObservationIgnored nonisolated(unsafe) private var cancelMonitor: Any?
+    /// Cursor of the last sidebar hover probe (`movedTo` and `draggingUpdated` both ask per move).
+    @ObservationIgnored private var probedCursorInCanvasView: CGPoint?
+    /// Canvas drop view for icon-center → screen conversion (looked up once per session).
+    @ObservationIgnored private weak var canvasDropView: NSView?
+    @ObservationIgnored private var cachedGeometry: (key: GeometryKey, geometry: SnapToGrid.DragGeometry)?
+
+    /// Inputs a `SnapToGrid.DragGeometry` was built from; any change rebuilds it.
+    struct GeometryKey: Equatable {
+        var stateRevision: Int
+        var collectionID: UUID?
+        var canvasSize: CGSize
+    }
 
     /// Shared dim for drag sources left on the canvas (single-move ghost + multi).
     private static let sourceGhostOpacity: Double = 0.4
@@ -44,6 +56,7 @@ final class ItemDragSessionController {
         hoverCollectionID = nil
         self.grabOffset = grabOffset
         lastCursorInCanvasView = nil
+        resetSessionCaches()
         wasCancelled = false
         cancelMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == UInt16(KeyCode.escape.rawValue) {
@@ -64,6 +77,25 @@ final class ItemDragSessionController {
         lastCursorInCanvasView = cursor
     }
 
+    /// True when the sidebar hover for `cursor` still needs probing; false when it was just probed
+    /// (then `hoverCollectionID` already holds the answer).
+    func beginHoverProbe(cursorInCanvasView cursor: CGPoint) -> Bool {
+        guard probedCursorInCanvasView != cursor else { return false }
+        probedCursorInCanvasView = cursor
+        return true
+    }
+
+    /// Drag geometry for `key`, rebuilt only when the library, collection, or canvas size changed.
+    func dragGeometry(
+        for key: GeometryKey,
+        make: () -> SnapToGrid.DragGeometry
+    ) -> SnapToGrid.DragGeometry {
+        if let cachedGeometry, cachedGeometry.key == key { return cachedGeometry.geometry }
+        let geometry = make()
+        cachedGeometry = (key, geometry)
+        return geometry
+    }
+
     func end() {
         removeCancelMonitor()
         draggingItemIDs = []
@@ -72,7 +104,14 @@ final class ItemDragSessionController {
         hoverCollectionID = nil
         grabOffset = .zero
         lastCursorInCanvasView = nil
+        resetSessionCaches()
         wasCancelled = false
+    }
+
+    private func resetSessionCaches() {
+        probedCursorInCanvasView = nil
+        canvasDropView = nil
+        cachedGeometry = nil
     }
 
     func registerSidebarRow(_ view: SidebarRowFrameNSView, for id: UUID) {
@@ -180,7 +219,17 @@ final class ItemDragSessionController {
         guard isActive else { return nil }
         let origin = tileOrigin(forCursorInCanvasView: cursorInCanvasView)
         let iconLocal = SnapToGrid.iconCenter(forTileOrigin: origin, settings: settings)
-        return WindowBackgroundDragView.convertCanvasPointToScreen(iconLocal)
+        return convertCanvasPointToScreen(iconLocal)
+    }
+
+    private func convertCanvasPointToScreen(_ point: CGPoint) -> CGPoint? {
+        if canvasDropView?.window?.isVisible != true {
+            canvasDropView = LauncherWindow.visible.flatMap {
+                WindowBackgroundDragView.Host.canvasDropTarget(in: $0.contentView)
+            }
+        }
+        guard let view = canvasDropView, let window = view.window else { return nil }
+        return window.convertPoint(toScreen: view.convert(point, to: nil))
     }
 
     /// Icon center using the last drag-move cursor (same probe as sidebar highlight).

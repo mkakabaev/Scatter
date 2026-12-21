@@ -47,8 +47,7 @@ struct CanvasView: View {
             : SnapToGrid.paintedTileHeight(for: item, settings: store.state.settings)
     }
 
-    /// Matches the canvas top padding (traffic-light clearance).
-    static let canvasTopInset: CGFloat = 12
+    static let canvasTopInset: CGFloat = WindowMetrics.canvasTopInset
     /// Right / bottom margin when expanding the window to fit clipped tiles.
     static let fitContentMargin: CGFloat = SnapToGrid.origin.x
 
@@ -58,6 +57,7 @@ struct CanvasView: View {
 
     var body: some View {
         GeometryReader { geo in
+            let size = CGSize(width: geo.size.width, height: max(0, geo.size.height - Self.canvasTopInset))
             ZStack(alignment: .topLeading) {
                 WindowBackgroundDragView(
                     onClick: {
@@ -93,7 +93,7 @@ struct CanvasView: View {
                     itemContextMenuBlockedRects: contextMenuBlockedRects,
                     itemDragHandling: itemDragHandling
                 )
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
 
                 // Above tiles so Finder/browser *and* in-app item drags are tracked over icons.
                 // Clicks pass through (`hitTest` nil); registered drag types still land here.
@@ -106,7 +106,7 @@ struct CanvasView: View {
                     passesMouseEventsThrough: true,
                     itemDragHandling: itemDragHandling
                 )
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .allowsHitTesting(false)
                 .zIndex(2_000)
 
@@ -114,9 +114,9 @@ struct CanvasView: View {
                     model: dragOverlay,
                     items: orderedItems,
                     settings: store.state.settings,
-                    canvasSize: geo.size
+                    canvasSize: size
                 )
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .allowsHitTesting(false)
                 .zIndex(400)
 
@@ -144,7 +144,7 @@ struct CanvasView: View {
 
                 if store.backgroundPicker != nil {
                     Color.black.opacity(0.001)
-                        .frame(width: geo.size.width, height: geo.size.height)
+                        .frame(width: size.width, height: size.height)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             store.backgroundPicker = nil
@@ -168,15 +168,15 @@ struct CanvasView: View {
                 }
 
                 if !store.isSearching {
-                    overflowChevrons(canvasSize: geo.size)
+                    overflowChevrons(canvasSize: size)
                         .zIndex(1_100)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
             .coordinateSpace(name: Self.canvasCoordinateSpace)
             .padding(.top, Self.canvasTopInset)
-            .onAppear { canvasSize = geo.size }
-            .onChange(of: geo.size) { _, newSize in canvasSize = newSize }
+            .onAppear { canvasSize = size }
+            .onChange(of: size) { _, newSize in canvasSize = newSize }
             .onChange(of: store.pasteRequestID) { _, _ in
                 pasteFromPasteboard()
             }
