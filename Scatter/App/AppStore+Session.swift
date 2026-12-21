@@ -75,18 +75,19 @@ extension AppStore {
     }
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.
-    /// Search session active → close overlay only (never hide the window).
+    /// Search session active → close overlay only (never hide the window); a multi-selection
+    /// under it survives until the next Escape.
     /// Colors first (it may stay key while the launcher still receives cancel via the well’s
     /// responder chain); then the background palette; never hide under a still-open Colors window.
     func handleMainWindowCancel() {
         if isPresentingBlockingUI { return }
         if dismissItemColorPanelAndPalette() { return }
-        if isMultiSelecting {
-            clearCanvasSelection()
-            return
-        }
         if isSearching {
             clearSearch()
+            return
+        }
+        if isMultiSelecting {
+            clearCanvasSelection()
             return
         }
         if suppressHideFromCancel { return }

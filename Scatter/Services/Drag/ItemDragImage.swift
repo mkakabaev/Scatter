@@ -23,10 +23,11 @@ enum ItemDragImage {
             iconSize: iconSize,
             labelSize: labelSize,
             titleLineLimit: titleLineLimit,
-            isSelected: false,
-            canvasBackground: canvasBackground
+            isSelected: false
         )
         .frame(width: width, height: height, alignment: .top)
+        // Offscreen render: no window environment, so seed the canvas surface explicitly.
+        .environment(\.surface, Surface(canvasBackground))
         let renderer = ImageRenderer(content: view)
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         return renderer.nsImage

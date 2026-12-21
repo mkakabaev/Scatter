@@ -3,10 +3,8 @@ import SwiftUI
 
 /// Drag hit target between the collection panel and the canvas.
 /// Tracking uses AppKit so live width updates do not cancel the drag.
-/// Draws only a hairline; ink follows sidebar chrome composited over the window fill.
+/// Draws only a hairline; ink follows the environment `\.surface` (sidebar chrome over the window fill).
 struct SidebarSplitter: NSViewRepresentable {
-    /// Sidebar chrome composited over the window fill (drives divider ink).
-    var edgeSurface: NSColor
     var width: CGFloat
     var containerWidth: CGFloat
     var onChange: (Double) -> Void
@@ -17,7 +15,7 @@ struct SidebarSplitter: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SidebarSplitterView, context: Context) {
-        view.edgeSurface = edgeSurface
+        view.dividerColor = NSColor(context.environment.surface.palette.divider)
         view.currentWidth = width
         view.containerWidth = containerWidth
         view.onChange = onChange
@@ -27,7 +25,7 @@ struct SidebarSplitter: NSViewRepresentable {
 }
 
 final class SidebarSplitterView: NSView {
-    var edgeSurface: NSColor = .black
+    var dividerColor: NSColor = .clear
     var currentWidth: CGFloat = 0
     var containerWidth: CGFloat = 900
     var onChange: ((Double) -> Void)?
@@ -41,7 +39,7 @@ final class SidebarSplitterView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        edgeSurface.surfaceDividerNSColor.setFill()
+        dividerColor.setFill()
         NSRect(x: 0, y: 0, width: 0.5, height: bounds.height).fill()
     }
 

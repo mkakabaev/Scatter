@@ -103,10 +103,11 @@ struct CanvasDragGridOverlayView: View {
     let items: [LauncherItem]
     let settings: AppState.Settings
     let canvasSize: CGSize
+    @Environment(\.surface) private var surface
 
     var body: some View {
         let visible = model.showsDragGrid
-        let lineColor = settings.backgroundColor.nsColor.surfaceHairline
+        let lineColor = surface.palette.hairline
         Canvas { context, _ in
             let lines = SnapToGrid.dragGridLines(items: items, settings: settings, canvasSize: canvasSize)
             guard lines.columnEdges.count > 1, lines.rowEdges.count > 1,

@@ -27,12 +27,19 @@ struct HexColor: Hashable, Codable, Equatable {
         self.init(parsing: nsColor.hexString)
     }
 
-    var nsColor: NSColor {
-        NSColor(hex: rawValue) ?? .black
+    /// sRGB components; input to `SurfaceContrast`.
+    var resolved: Color.Resolved {
+        let rgb = NSColor(hex: rawValue) ?? .black
+        return Color.Resolved(
+            red: Float(rgb.redComponent),
+            green: Float(rgb.greenComponent),
+            blue: Float(rgb.blueComponent),
+            opacity: Float(rgb.alphaComponent)
+        )
     }
 
     var color: Color {
-        Color(nsColor: nsColor)
+        Color(resolved)
     }
 
     init(from decoder: Decoder) throws {

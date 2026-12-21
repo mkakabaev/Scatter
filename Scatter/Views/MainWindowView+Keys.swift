@@ -83,7 +83,11 @@ extension MainWindowView {
                 store.handleMainWindowCancel()
                 return nil
             }
-            // No open / arrows / type-to-search while multi-selecting (Delete is never batch-remove).
+            // No open / arrows / Space while multi-selecting (Delete is never batch-remove).
+            // Type-to-search still starts a session; the multi-selection stays under the overlay.
+            if handleTypeToSearch(event) {
+                return nil
+            }
             if event.modifierFlags.contains(.command) {
                 if event.keyCode == KeyCode.upArrow.rawValue {
                     store.selectAdjacentCollection(delta: -1)
@@ -165,18 +169,22 @@ extension MainWindowView {
             break
         }
 
-        // Type-to-search: first character opens the global search overlay (Space is Quick Look only).
-        if let chars = event.charactersIgnoringModifiers, chars.count == 1,
-           let ch = chars.first,
-           !event.modifierFlags.contains(.command),
-           !event.modifierFlags.contains(.option),
-           !event.modifierFlags.contains(.control) {
-            if ch.isLetter || ch.isNumber || ch == "." || ch == "-" || ch == "_" {
-                store.appendTypedCharacter(ch)
-                return nil
-            }
+        if handleTypeToSearch(event) {
+            return nil
         }
         return event
+    }
+
+    /// Type-to-search: first character opens the global search overlay (Space is Quick Look only).
+    private func handleTypeToSearch(_ event: NSEvent) -> Bool {
+        guard let chars = event.charactersIgnoringModifiers, chars.count == 1,
+              let ch = chars.first,
+              !event.modifierFlags.contains(.command),
+              !event.modifierFlags.contains(.option),
+              !event.modifierFlags.contains(.control) else { return false }
+        guard ch.isLetter || ch.isNumber || ch == "." || ch == "-" || ch == "_" else { return false }
+        store.appendTypedCharacter(ch)
+        return true
     }
 
     /// Finish a Space preview hold. Does not require the launcher to be key — QL steals key on show.

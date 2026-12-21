@@ -66,6 +66,7 @@ struct CollectionSidebar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(store.state.settings.sidebarColor.color)
+        .surfacePainted(store.state.settings.sidebarColor)
         .contextMenu {
             Button("New Collection…") { onRequestNew() }
         }
@@ -98,24 +99,17 @@ struct CollectionSidebar: View {
         return true
     }
 
-    /// Sidebar fill over window background — what labels actually sit on.
-    private var sidebarSurface: NSColor {
-        store.state.settings.sidebarColor.nsColor
-            .compositing(over: store.state.settings.backgroundColor.nsColor)
-    }
-
     private func collectionRow(_ collection: AppState.Collection) -> some View {
         let isSelected = store.selectedCollection?.id == collection.id
         let isDropTarget = itemDragSession.hoverCollectionID == collection.id
-        let surface = sidebarSurface
         return HStack {
             Text(collection.name)
-                .foregroundStyle(surface.primaryContentColor)
+                .foregroundStyle(.surfacePrimary)
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text("\(collection.items.count)")
                 .font(.system(size: 11))
-                .foregroundStyle(surface.tertiaryContentColor)
+                .foregroundStyle(.surfaceTertiary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -161,10 +155,10 @@ struct CollectionSidebar: View {
         }
     }
 
-    private func rowBackground(isSelected: Bool, isDropTarget: Bool) -> Color {
-        if isDropTarget { return Color.accentColor.opacity(0.28) }
-        if isSelected { return sidebarSurface.contentSelectionWash }
-        return .clear
+    private func rowBackground(isSelected: Bool, isDropTarget: Bool) -> AnyShapeStyle {
+        if isDropTarget { return AnyShapeStyle(Color.accentColor.opacity(0.28)) }
+        if isSelected { return AnyShapeStyle(.surfaceSelectionWash) }
+        return AnyShapeStyle(Color.clear)
     }
 
     private func rowFrameReader(_ id: UUID) -> some View {

@@ -3,10 +3,10 @@ import SwiftUI
 
 struct ItemBackgroundPicker: View {
     let selectedColor: HexColor?
-    /// Canvas fill — drives ink / chrome via `SurfaceContrast` (same polarity as gear / drag grid).
-    var canvasSurface: NSColor
     var onChange: (HexColor?) -> Void
     var onPickPreset: () -> Void
+    /// Canvas surface (set by the window root) — same palette as the gear and drag grid; read directly for the shadow.
+    @Environment(\.surface) private var surface
 
     private let columns = Array(repeating: GridItem(.fixed(28), spacing: 8), count: 5)
 
@@ -15,7 +15,7 @@ struct ItemBackgroundPicker: View {
             HStack(spacing: 8) {
                 Text("Background")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(canvasSurface.primaryContentColor)
+                    .foregroundStyle(.surfacePrimary)
                 Spacer(minLength: 0)
                 ColorPicker(
                     "Choose color",
@@ -46,13 +46,13 @@ struct ItemBackgroundPicker: View {
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(canvasSurface.windowBackground)
+                .fill(.surfaceWindowBackground)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(canvasSurface.windowBorder, lineWidth: 1)
+                .stroke(.surfaceWindowBorder, lineWidth: 1)
         )
-        .shadow(color: canvasSurface.windowShadow, radius: 16, y: 6)
+        .shadow(color: surface.palette.windowShadow, radius: 16, y: 6)
     }
 
     static let width: CGFloat = 196
@@ -105,9 +105,9 @@ struct ItemBackgroundPicker: View {
                         .fill(color.color)
                 } else {
                     Circle()
-                        .stroke(canvasSurface.secondaryContentColor, lineWidth: 1.5)
+                        .stroke(.surfaceSecondary, lineWidth: 1.5)
                     Capsule()
-                        .fill(canvasSurface.secondaryContentColor)
+                        .fill(.surfaceSecondary)
                         .frame(width: 18, height: 1.5)
                         .rotationEffect(.degrees(-45))
                 }
@@ -116,7 +116,8 @@ struct ItemBackgroundPicker: View {
             .padding(3)
             .overlay(
                 Circle()
-                    .stroke(on ? canvasSurface.primaryContentColor : Color.clear, lineWidth: 2)
+                    .stroke(.surfacePrimary, lineWidth: 2)
+                    .opacity(on ? 1 : 0)
             )
             .frame(width: 28, height: 28)
             .contentShape(Circle())

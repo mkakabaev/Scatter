@@ -15,14 +15,28 @@ extension AppStore {
         var hits: [SearchHit] = []
         for collection in sortedCollections {
             for item in collection.items {
-                let name = item.displayName.lowercased()
-                guard queries.contains(where: { name.contains($0) }) else { continue }
-                hits.append(SearchHit(item: item, collectionName: collection.name))
+                let matches = Self.matchRanges(of: queries, in: item.displayName)
+                guard !matches.isEmpty else { continue }
+                hits.append(SearchHit(item: item, collectionName: collection.name, titleMatches: matches))
             }
         }
         return hits.sorted {
             $0.item.displayName.localizedCaseInsensitiveCompare($1.item.displayName) == .orderedAscending
         }
+    }
+
+    /// Every case-insensitive occurrence of each query, as ranges in the original `text`.
+    private static func matchRanges(of queries: [String], in text: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        for query in queries where !query.isEmpty {
+            var start = text.startIndex
+            while start < text.endIndex,
+                  let found = text.range(of: query, options: .caseInsensitive, range: start..<text.endIndex) {
+                ranges.append(found)
+                start = found.upperBound
+            }
+        }
+        return ranges
     }
 
     func clearSearch() {
@@ -41,9 +55,6 @@ extension AppStore {
         SearchLayoutTranslit.invalidateInstallationCache()
         let session = SearchSession()
         searchSession = session
-        if isMultiSelecting {
-            clearCanvasSelection()
-        }
         return session
     }
 

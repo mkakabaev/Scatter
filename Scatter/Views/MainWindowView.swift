@@ -45,8 +45,6 @@ struct MainWindowView: View {
                     .frame(width: width)
 
                     SidebarSplitter(
-                        edgeSurface: store.state.settings.sidebarColor.nsColor
-                            .compositing(over: store.state.settings.backgroundColor.nsColor),
                         width: width,
                         containerWidth: geo.size.width,
                         onChange: { sidebarWidthOverride = $0 },
@@ -57,6 +55,7 @@ struct MainWindowView: View {
                     )
                     .frame(width: CGFloat(WindowMetrics.splitterThickness))
                     .frame(maxHeight: .infinity)
+                    .surfacePainted(store.state.settings.sidebarColor)
 
                     CanvasView()
                 }
@@ -69,7 +68,7 @@ struct MainWindowView: View {
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(store.state.settings.backgroundColor.nsColor.primaryContentColor)
+                    .foregroundStyle(.surfacePrimary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -86,6 +85,7 @@ struct MainWindowView: View {
                     .zIndex(10)
             }
         }
+        .environment(\.surface, Surface(store.state.settings.backgroundColor))
         .environment(itemDragSession)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: WindowMetrics.minWidth, minHeight: WindowMetrics.minHeight)

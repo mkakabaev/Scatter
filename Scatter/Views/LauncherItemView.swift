@@ -7,8 +7,6 @@ struct LauncherItemView: View {
     let labelSize: CGFloat
     let titleLineLimit: Int
     let isSelected: Bool
-    /// Window / canvas fill under the tile (titles composite item swatch over this).
-    let canvasBackground: HexColor
 
     private var reservedTitleHeight: CGFloat {
         TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
@@ -31,7 +29,7 @@ struct LauncherItemView: View {
 
             Text(item.displayName)
                 .font(.system(size: labelSize))
-                .foregroundStyle(titleColor)
+                .foregroundStyle(.surfacePrimary)
                 .lineLimit(titleLineLimit)
                 .truncationMode(.tail)
                 .multilineTextAlignment(.center)
@@ -62,6 +60,8 @@ struct LauncherItemView: View {
         .accessibilityValue(item.kind.accessibilityValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onPreferenceChange(TitleBlockHeightKey.self) { measuredTitleHeight = $0 }
+        // Item swatch over the canvas → black/white title (Finder folder-window contrast, no shadow).
+        .surfacePainted(item.backgroundColor)
     }
 
     /// Painted tile height. Tracks the measured title and stops at the reserved slot, so unused lines stay unpainted.
@@ -72,18 +72,6 @@ struct LauncherItemView: View {
 
     private var tileColor: Color? {
         item.backgroundColor?.color
-    }
-
-    /// Item swatch over canvas → black/white title (Finder folder-window contrast, no shadow).
-    private var paintedSurface: NSColor {
-        NSColor.paintedSurface(
-            swatch: item.backgroundColor?.nsColor,
-            over: canvasBackground.nsColor
-        )
-    }
-
-    private var titleColor: Color {
-        paintedSurface.primaryContentColor
     }
 
     private var tileFill: Color {

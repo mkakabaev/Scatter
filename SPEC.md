@@ -33,7 +33,7 @@ Do not treat as end-user documentation.
 | Managed paste | Bitmap ⌘V stored under `pasted-images/`; Scatter owns the file (recycle on remove) |
 | `placeReplacing` | Grid commit on drop: free-form preview, row text-insert, no wrap (`SnapToGrid`) |
 | `loadProblem` | Launch decode / skip issue; skips orphan prune so bak restore can recover sidecars |
-| `contentInk` | Contrasting label/ink color over composited sidebar + background (`SurfaceContrast`) |
+| `Surface` | Painted fill content sits on, in the `\.surface` environment; its luminance picks the light or dark `SurfacePalette` of ink / chrome colors (`SurfaceContrast`) |
 | `alwaysDismiss` / `alwaysKeep` | Open/Reveal window policy (`LauncherOpen.DismissPolicy`) — Option keep does not apply under `alwaysDismiss` |
 | Blocking UI | Alerts / sheets gated by `AppStore.isPresentingBlockingUI` (key monitors stand down) |
 
@@ -178,7 +178,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Last collection cannot be deleted.
 - Non-empty collection delete asks first (no undo); empty goes at once.
 - Deleting the **open** collection clears switch transients.
-- Contrast: `SurfaceContrast` / `contentInk` over composited sidebar+background.
+- Contrast: fill owners set `\.surface` (window root: canvas; sidebar, splitter and tiles: `surfacePainted(fill)` over the inherited surface; offscreen drag image seeds it explicitly). Content uses `SurfaceInk` styles (`.surfacePrimary`, …); `surface.palette` directly only when an ancestor set the surface and the API needs a `Color` (shadow, `Canvas`, AppKit). Never ink derived from a passed-in color, and no light/dark branching in views.
 - Appearance prefs in Settings (colors with opacity, icon/title metrics, spacing, empty-row factor). Color wells reset to `AppState.Settings.default`.
 - Visual target: dark sidebar + icon tiles. `HexColor` is persistence only.
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
@@ -203,10 +203,10 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.swift`.
 
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
-- Multi: open / arrows / Space / type-to-search off. Drag allowed — see [Layout / ingest](#layout--ingest).
+- Multi: open / arrows / Space off. Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
 - Collection switch and empty-canvas click clear the set.
-- Also clear multi on Escape / search start / Settings.
+- Also clear multi on Escape (once search is closed) / Settings.
 - Selected tiles: accent ring only (no fill wash).
 - Click / arrows set membership; drag and item context menus do not — menu target is the tile under the pointer.
 - Return / Space with missing/stale singleton → `ensureCanvasSelection(fallbackItemID:)` (pointer hit supplied by `MainWindowView+Keys`) or beep. Off while multi.
@@ -220,7 +220,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
-| Escape | `handleMainWindowCancel` — Colors first; then palette / multi / search / hide. Do not hide under an open Colors window |
+| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
@@ -234,9 +234,10 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Explicit session; empty query keeps overlay.
 - Results A–Z across collections; canvas underneath unfiltered.
 - Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
-- Highlight: `searchSession.selectedItemID` — Finder list selection colors.
-- Unselected painted rows use item swatch + content ink.
-- Exit: Escape / dim click / hide / collection switch / Settings (starting search clears multi).
+- Highlight: `searchSession.selectedItemID` — solid `selectedControlColor` row fill. Row colors resolve for the overlay’s system appearance, not the canvas fill. Moving the selection scrolls instantly (no animation) so the selected row keeps the same gap from the top and bottom edges as the list's own top/bottom padding (`SearchOverlayView.listEdgeGap`, `reveal`).
+- Item swatch paints a plate behind the row icon only (selection never changes it); titles keep system label colors.
+- Matched title spans (direct or translit query) use `Color.accentColor` text color, no background (`SearchHit.titleMatches`).
+- Exit: Escape / dim click / hide / collection switch / Settings. Starting search keeps canvas selection (including multi).
 
 ### Layout / ingest
 

@@ -132,8 +132,7 @@ struct CanvasView: View {
                         iconSize: iconSize,
                         labelSize: labelSize,
                         titleLineLimit: titleLineLimit,
-                        isSelected: itemIsSelected(item),
-                        canvasBackground: store.state.settings.backgroundColor
+                        isSelected: itemIsSelected(item)
                     )
                     .frame(width: tileWidth, height: paintedHeight(for: item), alignment: .top)
                     .offset(x: origin.x, y: origin.y)
@@ -157,7 +156,6 @@ struct CanvasView: View {
                    let layoutAnchor = backgroundPickerLayoutAnchor(for: session.itemIDs) {
                     ItemBackgroundPicker(
                         selectedColor: sharedBackgroundColor(for: session.itemIDs),
-                        canvasSurface: store.state.settings.backgroundColor.nsColor,
                         onChange: { color in
                             store.setItemsBackground(session.itemIDs, color: color)
                         },

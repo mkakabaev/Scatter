@@ -8,6 +8,19 @@ struct SearchOverlayView: View {
     let session: AppStore.SearchSession
 
     private let cornerRadius: CGFloat = 24
+    /// Results list padding on all sides; also the gap kept past the selected row when scrolling.
+    private static let listEdgeGap: CGFloat = 8
+    nonisolated private static let resultsScrollSpace = "searchResultsScroll"
+
+    /// Layout readings for `reveal`; a plain class so scrolling doesn't re-render the overlay.
+    private final class ScrollMetrics {
+        var rowHeight: CGFloat = 0
+        var viewportHeight: CGFloat = 0
+        /// First row's top edge in viewport coordinates (moves as the list scrolls).
+        var contentTop: CGFloat = 0
+    }
+
+    @State private var scrollMetrics = ScrollMetrics()
 
     var body: some View {
         ZStack {
@@ -49,22 +62,30 @@ struct SearchOverlayView: View {
                                 ForEach(store.searchResults) { hit in
                                     SearchResultRow(
                                         hit: hit,
-                                        isSelected: session.selectedItemID == hit.item.id
+                                        isSelected: session.selectedItemID == hit.item.id,
+                                        cornerRadius: cornerRadius - Self.listEdgeGap
                                     )
                                     .id(hit.item.id)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                        scrollMetrics.rowHeight = $0
+                                    }
                                     .onTapGesture { open(hit) }
                                 }
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.top, 8)
-                            .padding(.bottom, 14)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.frame(in: .named(Self.resultsScrollSpace)).minY
+                            } action: {
+                                scrollMetrics.contentTop = $0
+                            }
+                            .padding(Self.listEdgeGap)
+                        }
+                        .coordinateSpace(.named(Self.resultsScrollSpace))
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            scrollMetrics.viewportHeight = $0
                         }
                         .onChange(of: session.selectedItemID) { _, newID in
                             guard let newID else { return }
-                            withAnimation(.easeOut(duration: 0.12)) {
-                                // nil anchor = scroll the least amount to keep the row visible
-                                proxy.scrollTo(newID, anchor: nil)
-                            }
+                            reveal(newID, proxy: proxy)
                         }
                     }
                 }
@@ -92,6 +113,27 @@ struct SearchOverlayView: View {
         return q.isEmpty ? "Type to search" : "No matches for “\(q)”"
     }
 
+    /// Scrolls only when the row is within `listEdgeGap` of an edge, then parks it at that inset.
+    /// Rows are uniform height, so the row's position follows from its index.
+    private func reveal(_ id: UUID, proxy: ScrollViewProxy) {
+        let rowHeight = scrollMetrics.rowHeight
+        let viewportHeight = scrollMetrics.viewportHeight
+        guard rowHeight > 0, viewportHeight > rowHeight,
+              let index = store.searchResults.firstIndex(where: { $0.item.id == id }) else {
+            proxy.scrollTo(id, anchor: nil)
+            return
+        }
+        // `scrollTo` aligns the row's anchor point with the viewport's, so row top = anchor.y × slack.
+        let slack = viewportHeight - rowHeight
+        let peek = min(Self.listEdgeGap, slack / 2)
+        let rowTop = scrollMetrics.contentTop + CGFloat(index) * rowHeight
+        if rowTop < peek {
+            proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: peek / slack))
+        } else if rowTop + rowHeight > viewportHeight - peek {
+            proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 1 - peek / slack))
+        }
+    }
+
     private func openSelected() {
         guard let id = session.selectedItemID,
               let hit = store.searchResults.first(where: { $0.item.id == id }) else { return }
@@ -117,32 +159,42 @@ private struct SearchResultRow: View {
 
     let hit: SearchHit
     let isSelected: Bool
+    /// Concentric with the overlay: overlay radius minus the list's edge gap.
+    let cornerRadius: CGFloat
 
-    private let iconSize: CGFloat = 48
-    private let cornerRadius: CGFloat = 10
+    private let iconSize: CGFloat = 40
+    /// Swatch plate margin around the icon (always reserved so rows align).
+    private let iconPlateInset: CGFloat = 4
+    private var iconPlateCornerRadius: CGFloat { cornerRadius - rowInset }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             LauncherItemIconView(item: hit.item, size: iconSize)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hit.item.displayName)
+                .padding(iconPlateInset)
+                .background(
+                    RoundedRectangle(cornerRadius: iconPlateCornerRadius, style: .continuous)
+                        .fill(iconPlateFill)
+                )
+            VStack(alignment: .leading, spacing: 0) {
+                Text(highlightedTitle)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(titleColor)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .help(hit.item.displayName)
                 Text(subtitle)
                     .font(.system(size: 13))
-                    .foregroundStyle(subtitleColor)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.leading, rowInset)
+        .padding(.trailing, 10)
+        .padding(.vertical, rowInset)
         .background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(rowFill)
+                .fill(selectionFill)
         )
         .contentShape(Rectangle())
     }
@@ -155,38 +207,36 @@ private struct SearchResultRow: View {
         return "\(hit.collectionName) • \(url)"
     }
 
-    /// Selected → system selected-content fill; otherwise item swatch when set.
-    private var rowFill: Color {
-        if isSelected { return Color(nsColor: .selectedContentBackgroundColor) }
-        return hit.item.backgroundColor?.color ?? .clear
+    /// Item swatch behind the icon only; selection never changes it.
+    private var iconPlateFill: Color {
+        hit.item.backgroundColor?.color ?? .clear
     }
 
-    private var titleColor: Color {
-        if isSelected { return Color(nsColor: .alternateSelectedControlTextColor) }
-        guard hit.item.backgroundColor != nil else { return .primary }
-        return paintedSurface.primaryContentColor
-    }
-
-    private var subtitleColor: Color {
-        if isSelected {
-            return Color(nsColor: .alternateSelectedControlTextColor).opacity(0.85)
+    /// Title with matched spans in the system accent ink.
+    private var highlightedTitle: AttributedString {
+        var attributed = AttributedString(hit.item.displayName)
+        for match in hit.titleMatches {
+            guard let range = Range(match, in: attributed) else { continue }
+            attributed[range].foregroundColor = .accentColor
         }
-        guard hit.item.backgroundColor != nil else { return .secondary }
-        return paintedSurface.secondaryContentColor
+        return attributed
     }
 
-    /// Swatch over material (unselected painted rows only).
-    private var paintedSurface: NSColor {
-        NSColor.paintedSurface(swatch: hit.item.backgroundColor?.nsColor, over: materialApprox)
+    private var selectionFill: Color {
+        isSelected ? resolved(.selectedControlColor) : .clear
     }
 
-    /// Approximate `.regularMaterial` plate so translucent swatches composite sensibly.
-    private var materialApprox: NSColor {
-        colorScheme == .dark ? Self.materialDark : Self.materialLight
+    /// Dynamic system color resolved for the overlay’s (system) appearance, not the canvas fill.
+    private func resolved(_ color: NSColor) -> Color {
+        var value = color
+        NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            value = color.usingColorSpace(.sRGB) ?? color
+        }
+        return Color(nsColor: value)
     }
 
-    private static let materialDark = NSColor(srgbRed: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1)
-    private static let materialLight = NSColor(srgbRed: 242 / 255, green: 242 / 255, blue: 247 / 255, alpha: 1)
+    /// Row edge → icon plate; plate corners stay concentric with the row.
+    private let rowInset: CGFloat = 3.5
 }
 
 /// Plain AppKit field: caret at end, never selects the whole query on focus.
