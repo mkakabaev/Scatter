@@ -15,9 +15,20 @@ extension AppStore {
         var hits: [SearchHit] = []
         for collection in sortedCollections {
             for item in collection.items {
-                let matches = Self.matchRanges(of: queries, in: item.displayName)
-                guard !matches.isEmpty else { continue }
-                hits.append(SearchHit(item: item, collectionName: collection.name, titleMatches: matches))
+                let titleMatches = Self.matchRanges(of: queries, in: item.displayName)
+                // Stored string only: no bookmark / disk resolution per keystroke.
+                let url = item.kind == .url ? item.urlString : nil
+                let urlMatches = url.map {
+                    Self.matchRanges(of: queries, in: $0, from: Self.urlSearchStart(in: $0))
+                } ?? []
+                guard !titleMatches.isEmpty || !urlMatches.isEmpty else { continue }
+                hits.append(SearchHit(
+                    item: item,
+                    collectionName: collection.name,
+                    titleMatches: titleMatches,
+                    url: url,
+                    urlMatches: urlMatches
+                ))
             }
         }
         return hits.sorted {
@@ -25,11 +36,24 @@ extension AppStore {
         }
     }
 
-    /// Every case-insensitive occurrence of each query, as ranges in the original `text`.
-    private static func matchRanges(of queries: [String], in text: String) -> [Range<String.Index>] {
+    /// Skip `scheme://` and a leading `www.` so short queries like "ht" / "w" don't hit every URL.
+    private static func urlSearchStart(in url: String) -> String.Index {
+        var start = url.range(of: "://")?.upperBound ?? url.startIndex
+        if url[start...].lowercased().hasPrefix("www.") {
+            start = url.index(start, offsetBy: 4)
+        }
+        return start
+    }
+
+    /// Every case-insensitive occurrence of each query at or after `from`, as ranges in the original `text`.
+    private static func matchRanges(
+        of queries: [String],
+        in text: String,
+        from searchStart: String.Index? = nil
+    ) -> [Range<String.Index>] {
         var ranges: [Range<String.Index>] = []
         for query in queries where !query.isEmpty {
-            var start = text.startIndex
+            var start = searchStart ?? text.startIndex
             while start < text.endIndex,
                   let found = text.range(of: query, options: .caseInsensitive, range: start..<text.endIndex) {
                 ranges.append(found)

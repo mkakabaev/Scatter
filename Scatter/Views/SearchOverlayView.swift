@@ -176,16 +176,20 @@ private struct SearchResultRow: View {
                         .fill(iconPlateFill)
                 )
             VStack(alignment: .leading, spacing: 0) {
-                Text(highlightedTitle)
+                highlighted(hit.item.displayName, matches: hit.titleMatches)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.primary)
+                    // Concrete colors, not `.primary` / `.secondary`: vibrant ink over the material
+                    // composites above the find pills regardless of renderer draw order.
+                    .foregroundStyle(resolved(.labelColor))
                     .lineLimit(1)
+                    .modifier(FindHighlightPills(fill: findHighlight))
                     .help(hit.item.displayName)
-                Text(subtitle)
+                subtitle
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(resolved(.secondaryLabelColor))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .modifier(FindHighlightPills(fill: findHighlight))
             }
             Spacer(minLength: 0)
         }
@@ -199,12 +203,17 @@ private struct SearchResultRow: View {
         .contentShape(Rectangle())
     }
 
-    /// Collection name; for URL items append ` • {url}`.
-    private var subtitle: String {
-        guard hit.item.kind == .url else { return hit.collectionName }
-        let url = hit.item.urlString ?? ItemURLResolver.resolve(hit.item)?.absoluteString
-        guard let url, !url.isEmpty else { return hit.collectionName }
-        return "\(hit.collectionName) • \(url)"
+    /// Collection name; for URL items append ` • {url}` with URL matches highlighted.
+    private var subtitle: Text {
+        let collection = Text(verbatim: hit.collectionName)
+        guard hit.item.kind == .url else { return collection }
+        if let url = hit.url, !url.isEmpty {
+            return Text("\(collection)\(Text(verbatim: " • "))\(highlighted(url, matches: hit.urlMatches))")
+        }
+        guard let url = ItemURLResolver.resolve(hit.item)?.absoluteString, !url.isEmpty else {
+            return collection
+        }
+        return Text(verbatim: "\(hit.collectionName) • \(url)")
     }
 
     /// Item swatch behind the icon only; selection never changes it.
@@ -212,14 +221,52 @@ private struct SearchResultRow: View {
         hit.item.backgroundColor?.color ?? .clear
     }
 
-    /// Title with matched spans in the system accent ink.
-    private var highlightedTitle: AttributedString {
-        var attributed = AttributedString(hit.item.displayName)
-        for match in hit.titleMatches {
-            guard let range = Range(match, in: attributed) else { continue }
-            attributed[range].foregroundColor = .accentColor
+    /// Matched spans: semibold dark ink on the system find highlight
+    /// (shadowed pills on macOS 15+, flat run background on 14).
+    private func highlighted(_ string: String, matches: [Range<String.Index>]) -> Text {
+        var text = Text(verbatim: "")
+        var cursor = string.startIndex
+        for match in merged(matches) {
+            if cursor < match.lowerBound {
+                text = Text("\(text)\(Text(verbatim: String(string[cursor..<match.lowerBound])))")
+            }
+            text = Text("\(text)\(matchText(String(string[match])))")
+            cursor = match.upperBound
         }
-        return attributed
+        if cursor < string.endIndex {
+            text = Text("\(text)\(Text(verbatim: String(string[cursor...])))")
+        }
+        return text
+    }
+
+    private func matchText(_ string: String) -> Text {
+        if #available(macOS 15.0, *) {
+            return Text(verbatim: string)
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.black)
+                .customAttribute(FindHighlightRun())
+        }
+        var attributed = AttributedString(string)
+        attributed.backgroundColor = findHighlight
+        attributed.foregroundColor = .black
+        return Text(attributed).fontWeight(.semibold)
+    }
+
+    /// Sorted, non-overlapping spans (direct + translit queries can overlap).
+    private func merged(_ matches: [Range<String.Index>]) -> [Range<String.Index>] {
+        var merged: [Range<String.Index>] = []
+        for match in matches.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = merged.last, match.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, match.upperBound)
+            } else {
+                merged.append(match)
+            }
+        }
+        return merged
+    }
+
+    private var findHighlight: Color {
+        resolved(.findHighlightColor)
     }
 
     private var selectionFill: Color {
@@ -237,6 +284,88 @@ private struct SearchResultRow: View {
 
     /// Row edge → icon plate; plate corners stay concentric with the row.
     private let rowInset: CGFloat = 3.5
+}
+
+/// Marks a title run to draw on a find-highlight pill.
+@available(macOS 15.0, *)
+private struct FindHighlightRun: TextAttribute {}
+
+/// Rounded, lightly shadowed find-highlight pills behind `FindHighlightRun` runs (macOS 15+; no-op on 14).
+private struct FindHighlightPills: ViewModifier {
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.textRenderer(FindHighlightRenderer(fill: fill))
+        } else {
+            content
+        }
+    }
+}
+
+@available(macOS 15.0, *)
+private struct FindHighlightRenderer: TextRenderer {
+    let fill: Color
+
+    private static let padding = CGSize(width: 2, height: 1)
+    private static let cornerRadius: CGFloat = 4
+    private static let shadowRadius: CGFloat = 1
+    /// Horizontal reach of the blurred shadow past the pill edge.
+    private static let shadowExtent: CGFloat = shadowRadius * 2
+
+    /// Pill padding plus horizontal room for the side shadows, so nothing clips at the text bounds.
+    var displayPadding: EdgeInsets {
+        let horizontal = Self.padding.width + Self.shadowExtent
+        return EdgeInsets(
+            top: Self.padding.height,
+            leading: horizontal,
+            bottom: Self.padding.height,
+            trailing: horizontal
+        )
+    }
+
+    /// Plain runs → pills → matched runs, so pills cover neighbouring glyph edges (Safari Find).
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let runs = layout.flatMap { $0 }
+        for run in runs where run[FindHighlightRun.self] == nil {
+            context.draw(run)
+        }
+        for rect in pillRects(in: layout) {
+            drawPill(in: rect, context: context)
+        }
+        for run in runs where run[FindHighlightRun.self] != nil {
+            context.draw(run)
+        }
+    }
+
+    /// Padded match bounds per line; touching runs (e.g. font fallback splits) merge into one pill.
+    private func pillRects(in layout: Text.Layout) -> [CGRect] {
+        var rects: [CGRect] = []
+        for line in layout {
+            var current: CGRect?
+            for run in line where run[FindHighlightRun.self] != nil {
+                let rect = run.typographicBounds.rect
+                    .insetBy(dx: -Self.padding.width, dy: -Self.padding.height)
+                if let open = current, rect.minX <= open.maxX + 0.5 {
+                    current = open.union(rect)
+                } else {
+                    if let open = current { rects.append(open) }
+                    current = rect
+                }
+            }
+            if let open = current { rects.append(open) }
+        }
+        return rects
+    }
+
+    /// Shadow clipped to the pill's own height, so it only shows at the left/right edges.
+    private func drawPill(in rect: CGRect, context: GraphicsContext) {
+        var pillContext = context
+        pillContext.clip(to: Path(rect.insetBy(dx: -Self.shadowExtent, dy: 0)))
+        pillContext.addFilter(.shadow(color: .black.opacity(0.35), radius: Self.shadowRadius))
+        let pill = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        pillContext.fill(pill.path(in: rect), with: .color(fill))
+    }
 }
 
 /// Plain AppKit field: caret at end, never selects the whole query on focus.

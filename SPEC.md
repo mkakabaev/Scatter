@@ -226,7 +226,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
 | Arrows | Sole selection: top-left if unset/stale, else `nearestOnAxis`. Off while multi. Search moves highlight only |
-| Type | Search overlay over all collections’ `displayName` (letters/digits/`.`/`-`/`_`; not Space) |
+| Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
 ### Search
@@ -236,7 +236,8 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
 - Highlight: `searchSession.selectedItemID` — solid `selectedControlColor` row fill. Row colors resolve for the overlay’s system appearance, not the canvas fill. Moving the selection scrolls instantly (no animation) so the selected row keeps the same gap from the top and bottom edges as the list's own top/bottom padding (`SearchOverlayView.listEdgeGap`, `reveal`).
 - Item swatch paints a plate behind the row icon only (selection never changes it); titles keep system label colors.
-- Matched title spans (direct or translit query) use `Color.accentColor` text color, no background (`SearchHit.titleMatches`).
+- URL items also match on stored `urlString` (no disk/bookmark resolution), skipping `scheme://` and a leading `www.`.
+- Matched spans in the title and the subtitle URL (direct or translit query; `SearchHit.titleMatches` / `urlMatches`) are semibold dark ink on `findHighlightColor` (selected row too) — rounded pills drawn over neighbouring glyphs with side-only shadows on macOS 15+ (`TextRenderer`), flat run background on 14.
 - Exit: Escape / dim click / hide / collection switch / Settings. Starting search keeps canvas selection (including multi).
 
 ### Layout / ingest
