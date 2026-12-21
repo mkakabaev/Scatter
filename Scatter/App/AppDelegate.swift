@@ -248,7 +248,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func saveSnapshot(_ sender: Any?) {
-        store.flushPendingSave()
+        // A failed flush would export the older layout on disk, not what is on screen.
+        guard store.flushPendingSave() else {
+            showSnapshotExportFailure(AppStore.saveFailureMessage)
+            return
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [LibrarySnapshot.contentType]
         panel.canCreateDirectories = true
@@ -262,16 +266,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         } catch {
             Feedback.report("snapshot export failed", error: error)
-            let alert = NSAlert()
-            alert.messageText = "Couldn’t Save Snapshot"
-            alert.informativeText = error.localizedDescription
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "OK")
-            if let window = mainWindow, window.isVisible {
-                alert.beginSheetModal(for: window)
-            } else {
-                alert.runModal()
-            }
+            showSnapshotExportFailure(error.localizedDescription)
+        }
+    }
+
+    private func showSnapshotExportFailure(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t Save Snapshot"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        if let window = mainWindow, window.isVisible {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
         }
     }
 

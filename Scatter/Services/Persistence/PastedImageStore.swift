@@ -21,6 +21,20 @@ enum PastedImageStore {
         return filePath == dirPath || filePath.hasPrefix(dirPath + "/")
     }
 
+    /// For a path in another library’s `pasted-images/` (`…/Application Support/<folder>/pasted-images/<name>`,
+    /// any identity or home): the same-named file in this library, when it exists. Nil for managed
+    /// or unrelated paths. Only meaningful right after a snapshot restore filled `pasted-images/`.
+    static func localCopy(ofForeignPaste url: URL) -> URL? {
+        guard url.isFileURL, !isManaged(url) else { return nil }
+        let parent = url.deletingLastPathComponent()
+        guard parent.lastPathComponent == directory.lastPathComponent,
+              parent.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+                == AppIdentity.applicationSupportDirectory.deletingLastPathComponent().lastPathComponent
+        else { return nil }
+        let local = directory.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        return FileManager.default.fileExists(atPath: local.path) ? local : nil
+    }
+
     /// Write PNG bytes; returns the new file URL or nil on failure.
     static func savePNG(_ data: Data) -> URL? {
         ensureDirectory()

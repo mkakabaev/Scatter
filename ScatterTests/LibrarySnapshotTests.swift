@@ -80,6 +80,44 @@ final class LibrarySnapshotTests: XCTestCase {
                 atPath: icons.appendingPathComponent("\(iconID.uuidString).png").path
             )
         )
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: support.path)
+            .filter { $0.hasPrefix(".restore-backup-") }
+        XCTAssertEqual(leftovers, [], "successful restore must not keep its backup folder")
+    }
+
+    func testRestoreRejectsArchiveWithNoCollections() throws {
+        let support = tempDir.appendingPathComponent("support3", isDirectory: true)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        var state = AppState.empty
+        state.collections = [AppState.Collection(name: "Live", sortIndex: 0, items: [])]
+        let liveData = try JSONEncoder().encode(state)
+        try liveData.write(to: support.appendingPathComponent("state.json"))
+
+        let archive = tempDir.appendingPathComponent("empty.scatterlib")
+        try LibrarySnapshot.export(from: support, to: archive)
+
+        // Same archive, but its state.json decodes to an empty layout.
+        let staging = tempDir.appendingPathComponent("empty-stage", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try runTool("/usr/bin/unzip", ["-q", archive.path, "-d", staging.path], in: tempDir)
+        try Data("{}".utf8).write(to: staging.appendingPathComponent("state.json"))
+        try FileManager.default.removeItem(at: archive)
+        try runTool("/usr/bin/zip", ["-r", "-X", "-q", archive.path, "."], in: staging)
+
+        XCTAssertThrowsError(try LibrarySnapshot.restore(from: archive, into: support)) { error in
+            XCTAssertEqual(error as? LibrarySnapshot.SnapshotError, .noCollections)
+        }
+        XCTAssertEqual(try Data(contentsOf: support.appendingPathComponent("state.json")), liveData)
+    }
+
+    private func runTool(_ path: String, _ arguments: [String], in directory: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.currentDirectoryURL = directory
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "\(path) failed")
     }
 
     func testRestoreRejectsMissingManifest() throws {

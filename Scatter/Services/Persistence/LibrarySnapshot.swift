@@ -22,6 +22,7 @@ enum LibrarySnapshot {
         case missingStateJSON
         case invalidManifest
         case undecodableState
+        case noCollections
         case zipFailed(String)
         case stagingFailed
         case rollbackFailed(backupPath: String)
@@ -34,6 +35,8 @@ enum LibrarySnapshot {
                 return "The snapshot manifest is missing or unsupported."
             case .undecodableState:
                 return "The snapshot’s state.json could not be read."
+            case .noCollections:
+                return "The snapshot has no collections this version can read."
             case .zipFailed(let detail):
                 let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? "Could not read or write the snapshot archive." : trimmed
@@ -210,8 +213,13 @@ enum LibrarySnapshot {
             throw SnapshotError.missingStateJSON
         }
         let data = try Data(contentsOf: stateURL)
-        guard (try? JSONDecoder().decode(AppState.self, from: data)) != nil else {
+        guard let state = try? JSONDecoder().decode(AppState.self, from: data) else {
             throw SnapshotError.undecodableState
+        }
+        // Lossy decode turns `{}` or all-unreadable collections into an empty layout, which the
+        // reload would silently replace with the starter seed after discarding the live library.
+        guard !state.collections.isEmpty else {
+            throw SnapshotError.noCollections
         }
 
         let manifestURL = root.appendingPathComponent("manifest.json")

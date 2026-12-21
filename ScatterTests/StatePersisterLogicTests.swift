@@ -78,6 +78,76 @@ final class StatePersisterLogicTests: XCTestCase {
         XCTAssertTrue(problem.message.contains("state.json.bak"))
     }
 
+    func testBackupReferencesIncludeUndecodableItemsAndFilePaths() throws {
+        let stateURL = tempDir.appendingPathComponent("state.json")
+        let goodID = UUID()
+        let badID = UUID()
+        let json = """
+        {
+          "collections": [
+            {
+              "id": "\(UUID().uuidString)",
+              "name": "A",
+              "sortIndex": 0,
+              "items": [
+                { "id": "\(goodID.uuidString)", "kind": "file", "displayName": "Good",
+                  "urlString": "file:///tmp/scatter-bak-ref/a.png" },
+                { "id": "\(badID.uuidString)", "kind": "not-a-real-kind", "displayName": "Bad",
+                  "urlString": "/tmp/scatter-bak-ref/b.png" },
+                { "id": "\(UUID().uuidString)", "kind": "url", "displayName": "Web",
+                  "urlString": "https://example.com/" }
+              ]
+            }
+          ]
+        }
+        """
+        try Data(json.utf8).write(to: tempDir.appendingPathComponent("state.json.bak.1"))
+
+        let refs = try XCTUnwrap(StatePersister.backupReferences(beside: stateURL))
+        XCTAssertTrue(refs.itemIDs.isSuperset(of: [goodID, badID]))
+        XCTAssertEqual(refs.itemIDs.count, 3)
+        let resolve = { (path: String) in
+            URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        XCTAssertEqual(refs.filePaths, [resolve("/tmp/scatter-bak-ref/a.png"), resolve("/tmp/scatter-bak-ref/b.png")])
+    }
+
+    func testBackupReferencesEmptyWithoutBackups() throws {
+        let stateURL = tempDir.appendingPathComponent("state.json")
+        try Data("{}".utf8).write(to: stateURL)
+        XCTAssertEqual(StatePersister.backupReferences(beside: stateURL), StatePersister.BackupReferences())
+    }
+
+    func testBackupReferencesNilWhenABackupIsUnparseable() throws {
+        let stateURL = tempDir.appendingPathComponent("state.json")
+        try Data("not json".utf8).write(to: tempDir.appendingPathComponent("state.json.bak"))
+        XCTAssertNil(StatePersister.backupReferences(beside: stateURL))
+    }
+
+    func testAdoptRestoredPastesRepointsForeignPasteToLocalCopy() throws {
+        let local = try XCTUnwrap(PastedImageStore.savePNG(Data([0x89, 0x50, 0x4E, 0x47])))
+        defer { try? FileManager.default.removeItem(at: local) }
+        let foreign = URL(fileURLWithPath: "/Users/someone/Library/Application Support/Scatter/pasted-images")
+            .appendingPathComponent(local.lastPathComponent)
+        let unrelated = URL(fileURLWithPath: "/tmp/scatter-unrelated/\(local.lastPathComponent)")
+
+        let pasted = LauncherItem(kind: .file, urlString: foreign.absoluteString, displayName: "Paste", position: .zero)
+        let other = LauncherItem(kind: .file, urlString: unrelated.absoluteString, displayName: "Other", position: .zero)
+        var state = AppState(
+            collections: [AppState.Collection(name: "A", sortIndex: 0, items: [pasted, other])],
+            settings: .default
+        )
+
+        XCTAssertTrue(StatePersister.adoptRestoredPastes(&state))
+        let items = state.collections[0].items
+        XCTAssertEqual(items[0].urlString, local.absoluteString)
+        XCTAssertNotNil(items[0].bookmarkData)
+        XCTAssertTrue(PastedImageStore.isManaged(try XCTUnwrap(ItemURLResolver.resolve(items[0]))))
+        XCTAssertEqual(items[1].urlString, unrelated.absoluteString)
+
+        XCTAssertFalse(StatePersister.adoptRestoredPastes(&state), "already-local pastes stay as they are")
+    }
+
     func testLoadProblemMessageForFullReplace() {
         let problem = StatePersister.LoadProblem(skippedItemCount: nil, backupURL: nil)
         XCTAssertTrue(problem.message.contains("starter layout"))

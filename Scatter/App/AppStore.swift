@@ -130,13 +130,17 @@ final class AppStore {
             // The layout on screen is not the one that was saved — say so instead of starting hidden.
             mainWindowAlert = .loadFailure(message: problem.message)
             isMainWindowVisible = true
+        } else if persister.bootstrapSaveFailed {
+            mainWindowAlert = .saveFailure(message: Self.saveFailureMessage)
+            isMainWindowVisible = true
         }
         persister.onSaveFailure = { [weak self] _ in
-            self?.reportSaveFailure(
-                "Couldn’t save your layout. Check disk space and permissions for Application Support."
-            )
+            self?.reportSaveFailure(Self.saveFailureMessage)
         }
     }
+
+    static let saveFailureMessage =
+        "Couldn’t save your layout. Check disk space and permissions for Application Support."
 
     func findItem(_ id: UUID) -> LauncherItem? {
         for collection in state.collections {
@@ -148,7 +152,9 @@ final class AppStore {
     }
 
     /// Cancel any pending debounce and write `state.json` now (e.g. on quit).
-    func flushPendingSave() {
+    /// - Returns: `false` when the write failed.
+    @discardableResult
+    func flushPendingSave() -> Bool {
         persister.flush(state)
     }
 
@@ -182,6 +188,8 @@ final class AppStore {
         state = newState
         if let problem = persister.loadProblem {
             mainWindowAlert = .loadFailure(message: problem.message)
+        } else if persister.bootstrapSaveFailed {
+            mainWindowAlert = .saveFailure(message: Self.saveFailureMessage)
         }
         onLibraryRestored?()
         showMainWindow()

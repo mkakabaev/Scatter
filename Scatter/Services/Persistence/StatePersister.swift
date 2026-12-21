@@ -10,6 +10,9 @@ final class StatePersister {
     var onSaveFailure: ((Error) -> Void)?
     /// Set by `bootstrap` when `state.json` was present but could not be used as-is.
     private(set) var loadProblem: LoadProblem?
+    /// A `bootstrap` write (seed / refresh) failed. Not routed through `onSaveFailure` — at launch it
+    /// is not wired yet, and after a restore the session reset would clear the alert; callers surface it.
+    private(set) var bootstrapSaveFailed = false
 
     struct LoadProblem {
         /// `nil` when the whole file was unusable and the starter layout replaced it;
@@ -43,40 +46,56 @@ final class StatePersister {
 
     /// Load, hydrate icons, seed if needed, fix selection, refresh grid positions.
     /// Persists when seed / position refresh require a write.
-    func bootstrap() -> AppState {
+    /// `adoptingRestoredPastes`: after a snapshot restore, repoint file items at this library’s
+    /// `pasted-images/` copies (`adoptRestoredPastes`). Never on a normal launch.
+    func bootstrap(adoptingRestoredPastes: Bool = false) -> AppState {
+        bootstrapSaveFailed = false
         var (state, needsStarterSeed) = loadRaw()
 
         Self.hydrateIcons(&state)
         let clearedOpenWith = Self.clearAppOpenWithFields(&state)
+        let adoptedPastes = adoptingRestoredPastes && Self.adoptRestoredPastes(&state)
 
         if needsStarterSeed || state.collections.isEmpty {
             state = Self.makeStarterState()
-            _ = persistImmediately(state)
+            persistDuringBootstrap(state)
         }
 
         Self.normalizeSelectedCollectionID(&state)
 
         if let refreshed = Self.refreshedPositionsOnLaunch(state) {
             state = refreshed
-            _ = persistImmediately(state)
-        } else if clearedOpenWith {
-            _ = persistImmediately(state)
+            persistDuringBootstrap(state)
+        } else if clearedOpenWith || adoptedPastes {
+            persistDuringBootstrap(state)
         }
 
         // After a load problem, sidecars for skipped/replaced items must stay so bak restore
         // can still recover tiles. True orphans are pruned only on a clean load.
         if loadProblem == nil {
-            Self.pruneOrphanSidecars(for: state)
+            Self.pruneOrphanSidecars(for: state, beside: fileURL)
         }
         return state
     }
 
-    /// Drop icon PNGs and managed pastes that no longer belong to any item.
-    private static func pruneOrphanSidecars(for state: AppState) {
-        let liveIDs = Set(state.collections.flatMap { $0.items.map(\.id) })
-        ItemIconStore.pruneOrphans(keeping: liveIDs)
+    private func persistDuringBootstrap(_ state: AppState) {
+        if !persistImmediately(state, reportFailure: false) {
+            bootstrapSaveFailed = true
+        }
+    }
 
-        var keptPastePaths = Set<String>()
+    /// Drop icon PNGs and managed pastes that no longer belong to any item — live or in a
+    /// `state.json.bak*`. The launch after a load problem looks clean (the first one rewrote
+    /// `state.json`), so backups are what keep skipped items’ sidecars restorable.
+    private static func pruneOrphanSidecars(for state: AppState, beside fileURL: URL) {
+        guard let backups = backupReferences(beside: fileURL) else {
+            Feedback.report("unparseable state.json.bak*; skipping sidecar prune")
+            return
+        }
+        let liveIDs = Set(state.collections.flatMap { $0.items.map(\.id) })
+        ItemIconStore.pruneOrphans(keeping: liveIDs.union(backups.itemIDs))
+
+        var keptPastePaths = backups.filePaths
         for collection in state.collections {
             for item in collection.items {
                 guard let url = ItemURLResolver.resolve(item), PastedImageStore.isManaged(url) else { continue }
@@ -84,6 +103,76 @@ final class StatePersister {
             }
         }
         PastedImageStore.pruneOrphans(keepingPaths: keptPastePaths)
+    }
+
+    struct BackupReferences: Equatable {
+        var itemIDs: Set<UUID> = []
+        /// Symlink-resolved, standardized paths of file items’ `urlString`.
+        var filePaths: Set<String> = []
+    }
+
+    /// Item ids and file paths in every `state.json.bak*` beside `fileURL`, read as raw JSON so
+    /// items this build cannot decode still count. Nil when any backup cannot be read or parsed
+    /// (its references are unknown, so nothing may be pruned).
+    static func backupReferences(beside fileURL: URL) -> BackupReferences? {
+        let dir = fileURL.deletingLastPathComponent()
+        let prefix = fileURL.lastPathComponent + ".bak"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else {
+            return BackupReferences()
+        }
+        var refs = BackupReferences()
+        for name in names where name.hasPrefix(prefix) {
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent(name)),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { return nil }
+            let collections = root["collections"] as? [[String: Any]] ?? []
+            for item in collections.flatMap({ $0["items"] as? [[String: Any]] ?? [] }) {
+                if let id = (item["id"] as? String).flatMap(UUID.init(uuidString:)) {
+                    refs.itemIDs.insert(id)
+                }
+                if let url = (item["urlString"] as? String).flatMap(fileURL(fromStored:)) {
+                    refs.filePaths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path)
+                }
+            }
+        }
+        return refs
+    }
+
+    /// `urlString` of a file item: `file://` URL or a legacy absolute path.
+    private static func fileURL(fromStored urlString: String) -> URL? {
+        if urlString.hasPrefix("/") {
+            return URL(fileURLWithPath: urlString)
+        }
+        guard let url = URL(string: urlString), url.isFileURL else { return nil }
+        return url
+    }
+
+    /// A restored snapshot’s pastes still point at the library that exported it (other identity
+    /// or Mac). Repoint each such file item at the same-named copy the restore put in this
+    /// library’s `pasted-images/` — otherwise the copies look orphaned and get recycled.
+    /// - Returns: `true` when any item changed.
+    static func adoptRestoredPastes(_ state: inout AppState) -> Bool {
+        var changed = false
+        for ci in state.collections.indices {
+            for ii in state.collections[ci].items.indices {
+                let item = state.collections[ci].items[ii]
+                guard item.kind == .file else { continue }
+                if let current = ItemURLResolver.resolve(item), PastedImageStore.isManaged(current) {
+                    continue
+                }
+                let candidates = [
+                    item.urlString.flatMap(fileURL(fromStored:)),
+                    item.bookmarkData.flatMap { MinimalBookmark.resolve($0)?.url },
+                ]
+                guard let local = candidates.lazy.compactMap({ $0 })
+                    .compactMap(PastedImageStore.localCopy(ofForeignPaste:)).first
+                else { continue }
+                state.collections[ci].items[ii].bookmarkData = MinimalBookmark.data(for: local)
+                state.collections[ci].items[ii].urlString = local.absoluteString
+                changed = true
+            }
+        }
+        return changed
     }
 
     /// Debounce ~200ms. `stateProvider` is read at fire time so the write matches current memory
@@ -104,10 +193,12 @@ final class StatePersister {
 
     /// Cancel any pending debounce and write `state.json` now (e.g. on quit).
     /// Failures are logged only — during terminate an alert cannot be acted on.
-    func flush(_ state: AppState) {
+    /// - Returns: `false` when the write failed (callers that can still alert, e.g. Save Snapshot).
+    @discardableResult
+    func flush(_ state: AppState) -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        _ = persistImmediately(state, reportFailure: false)
+        return persistImmediately(state, reportFailure: false)
     }
 
     /// Drop a pending debounced write without flushing memory (e.g. before snapshot restore).
@@ -116,10 +207,10 @@ final class StatePersister {
         saveTask = nil
     }
 
-    /// Re-read Application Support after an on-disk library replace. Clears prior `loadProblem`.
+    /// Re-read Application Support after a snapshot restore. Clears prior `loadProblem`.
     func reloadFromDisk() -> AppState {
         loadProblem = nil
-        return bootstrap()
+        return bootstrap(adoptingRestoredPastes: true)
     }
 
     @discardableResult
