@@ -31,10 +31,14 @@ extension MainWindowView {
 
         guard store.isMainWindowVisible else { return event }
         // Colors can be key while the well still forwards cancel to the launcher.
-        // Swallow Escape here so we close the picker and never hide the window.
+        // Swallow Escape here so we close the picker and never hide the window — only for the
+        // launcher's own Colors session, with the launcher or Colors key and no alert up
+        // (Settings wells and alerts keep their Escape).
         if event.type == .keyDown,
            event.keyCode == KeyCode.escape.rawValue,
-           NSColorPanel.shared.isVisible {
+           ItemColorPanel.isLauncherSession,
+           LauncherWindow.isKey || ItemColorPanel.ownsKeyWindow,
+           !store.isPresentingBlockingUI {
             store.handleMainWindowCancel()
             return nil
         }

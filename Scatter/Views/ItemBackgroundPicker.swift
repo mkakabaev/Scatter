@@ -140,6 +140,17 @@ enum ItemColorPanel {
         NSColorPanel.shared.isVisible || host?.isVisible == true
     }
 
+    /// Colors is up for a launcher tile (its activating host is ordered in), not for a Settings well.
+    static var isLauncherSession: Bool {
+        NSColorPanel.shared.isVisible && host?.isVisible == true
+    }
+
+    /// Colors or its activating host is the key window.
+    static var ownsKeyWindow: Bool {
+        guard let key = NSApp.keyWindow else { return false }
+        return key === NSColorPanel.shared || key === host
+    }
+
     fileprivate static func prepareActivation() {
         NSColorPanel.shared.showsAlpha = true
         NSColorPanel.shared.hidesOnDeactivate = false

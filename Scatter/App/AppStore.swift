@@ -105,6 +105,8 @@ final class AppStore {
     @ObservationIgnored var externalLaunchDepth = 0
     /// Swallows a duplicate AppKit `cancelOperation` in the same run-loop turn after closing search or Colors/palette.
     @ObservationIgnored var suppressHideFromCancel = false
+    /// Items whose favicon / title / poster work hide cancelled; resumed on the next show.
+    @ObservationIgnored var interruptedEnrichmentIDs: Set<UUID> = []
 
     // AppKit window lifecycle hooks wired by `AppDelegate`.
     @ObservationIgnored var onMainWindowVisibilityChanged: ((Bool) -> Void)?
@@ -185,6 +187,7 @@ final class AppStore {
     /// After disk replace: adopt new state, clear session chrome, notify window size restore.
     private func applyReloadedLibrary(_ newState: AppState) {
         resetTransientSession(preserveSingletonSelection: false)
+        interruptedEnrichmentIDs = []
         state = newState
         if let problem = persister.loadProblem {
             mainWindowAlert = .loadFailure(message: problem.message)

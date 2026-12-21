@@ -52,13 +52,17 @@ final class FileThumbnailEnricher {
         }
     }
 
-    func cancelAll() {
+    /// - Returns: ids whose running or queued work was dropped (callers may restart them later).
+    @discardableResult
+    func cancelAll() -> Set<UUID> {
+        let interrupted = Set(runTokens.keys).union(pending.keys)
         for task in tasks.values {
             task.cancel()
         }
         // Do not clear `tasks` / `runTokens` or zero `runningCount` — each Task's defer owns its slot.
         pending.removeAll()
         pendingOrder.removeAll()
+        return interrupted
     }
 
     private func start(_ work: PendingEnrichment) {

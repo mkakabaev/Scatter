@@ -367,7 +367,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Screen containing the mouse cursor (the display the user is working on).
     private func screenUnderMouse() -> NSScreen? {
         let mouse = NSEvent.mouseLocation
+        // `mouseLocation.y == frame.maxY` on a screen's top pixel row (menu bar / status item click),
+        // which the half-open rect test misses. Exact match first so stacked displays keep the lower edge.
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+            ?? NSScreen.screens.first { $0.frame.insetBy(dx: 0, dy: -1).contains(mouse) }
             ?? NSScreen.main
             ?? NSScreen.screens.first
     }

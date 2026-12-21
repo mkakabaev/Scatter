@@ -173,7 +173,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Overflow chevrons (and post-drop past-edge) expand to fit (`CanvasView+Overflow`).
 - Empty canvas drag moves the window.
 - Empty / item Layout menus insert or delete empty rows/columns (`hitTestCell`, `canInsert*` / `canDelete*`).
-- Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only.
+- Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change.
 - Rename/Delete target the **context-menu row**.
 - Last collection cannot be deleted.
 - Non-empty collection delete asks first (no undo); empty goes at once.
@@ -220,7 +220,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
-| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window |
+| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
@@ -269,12 +269,12 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
 - Hide clears `pendingDrop`.
-- Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide).
+- Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide; hide-cancelled work resumes on the next show — `resumeInterruptedEnrichment`).
 - ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-promise image drops (Screenshot UI): `readMaterializingFilePromises` on drop commit only — never in drag-update `read`. File-path fallthrough: see [Must never](#must-never).
 - Web links: http(s) only; no Open With dialog.
 - URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
-- Favicon/title: `WebLinkEnricher` (cancel on remove/hide).
+- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters).
 
 ### Open With
 
@@ -343,4 +343,4 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
-- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).
+- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, lattice without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

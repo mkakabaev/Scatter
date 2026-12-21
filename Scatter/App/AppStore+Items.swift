@@ -158,6 +158,21 @@ extension AppStore {
     /// Add a web link, then fill favicon / page title once the HTML fetch completes.
     func addWebLink(_ item: LauncherItem) {
         addItemFromFinder(item)
+        enqueueWebLinkEnrichment(item)
+    }
+
+    /// Restart favicon / title / poster work that hide cancelled, for items that still exist.
+    func resumeInterruptedEnrichment() {
+        let ids = interruptedEnrichmentIDs
+        interruptedEnrichmentIDs = []
+        for id in ids {
+            guard let item = findItem(id) else { continue }
+            enqueueWebLinkEnrichment(item)
+            enqueueFileThumbnailIfNeeded(item)
+        }
+    }
+
+    private func enqueueWebLinkEnrichment(_ item: LauncherItem) {
         guard item.kind == .url, let pageURL = ItemURLResolver.resolve(item) else { return }
         webLinkEnricher.enrich(
             item: item,
@@ -214,12 +229,14 @@ extension AppStore {
         guard let collection = selectedCollection else { return }
         let proposed = prepared.position
         // Provisional grid from the drop point so empty-row geometry matches the visual target
-        // before `placeReplacing` commits (defaults of 0,0 skew half-height strips).
-        let provisional = SnapToGrid.hitTestCell(
-            at: proposed,
+        // before `placeReplacing` commits (defaults of 0,0 skew half-height strips). Same probe as
+        // the commit — icon center in the pale lattice without the new tile — so the strip it fills
+        // grows downward around the icon instead of pulling the landing a row up.
+        let provisional = SnapToGrid.cell(
+            for: proposed,
             items: collection.items,
             settings: state.settings,
-            canvasSize: canvas
+            bounds: SnapToGrid.gridBounds(canvasSize: canvas, settings: state.settings)
         )
         prepared.gridColumn = provisional.column
         prepared.gridRow = provisional.row

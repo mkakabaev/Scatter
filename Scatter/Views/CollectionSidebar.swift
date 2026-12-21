@@ -16,52 +16,60 @@ struct CollectionSidebar: View {
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView {
-                ZStack(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        // Traffic-light / top chrome — window drag when not in an item session.
-                        WindowBackgroundDragView(onClick: {})
-                            .frame(height: 30)
-                            .frame(maxWidth: .infinity)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            // Traffic-light / top chrome — window drag when not in an item session.
+                            WindowBackgroundDragView(onClick: {})
+                                .frame(height: 30)
+                                .frame(maxWidth: .infinity)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(store.sortedCollections) { collection in
-                                collectionRow(collection)
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .coordinateSpace(name: "collection-sidebar")
-                        .overlay(alignment: .topLeading) { insertionLine }
-                        .onPreferenceChange(CollectionRowFramesKey.self) { frames in
-                            // The dragged row's frame follows the pointer. Ignore that so the gesture is not reset.
-                            if let draggingCollectionID {
-                                var stable = rowFrames
-                                for (id, frame) in frames where id != draggingCollectionID {
-                                    stable[id] = frame
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(store.sortedCollections) { collection in
+                                    collectionRow(collection)
                                 }
-                                if stable != rowFrames { rowFrames = stable }
-                            } else {
-                                rowFrames = frames
                             }
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .coordinateSpace(name: "collection-sidebar")
+                            .overlay(alignment: .topLeading) { insertionLine }
+                            .onPreferenceChange(CollectionRowFramesKey.self) { frames in
+                                // The dragged row's frame follows the pointer. Ignore that so the gesture is not reset.
+                                if let draggingCollectionID {
+                                    var stable = rowFrames
+                                    for (id, frame) in frames where id != draggingCollectionID {
+                                        stable[id] = frame
+                                    }
+                                    if stable != rowFrames { rowFrames = stable }
+                                } else {
+                                    rowFrames = frames
+                                }
+                            }
+
+                            // Fill leftover viewport below the last row (collapses when the list is long).
+                            WindowBackgroundDragView(onClick: {})
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        .frame(minHeight: geo.size.height, alignment: .top)
 
-                        // Fill leftover viewport below the last row (collapses when the list is long).
-                        WindowBackgroundDragView(onClick: {})
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // List-wide drop surface: gaps / filler / chrome under the cursor still commit
+                        // when the icon-center highlight is showing (bottom-edge grabs diverge).
+                        SidebarItemDropSurface(
+                            session: itemDragSession,
+                            hasValidDestination: { itemDragSession.hoverCollectionID != nil },
+                            onDrop: commitSidebarItemDrop
+                        )
                     }
-                    .frame(minHeight: geo.size.height, alignment: .top)
-
-                    // List-wide drop surface: gaps / filler / chrome under the cursor still commit
-                    // when the icon-center highlight is showing (bottom-edge grabs diverge).
-                    SidebarItemDropSurface(
-                        session: itemDragSession,
-                        hasValidDestination: { itemDragSession.hoverCollectionID != nil },
-                        onDrop: commitSidebarItemDrop
-                    )
+                    .animation(.easeOut(duration: 0.16), value: store.sortedCollections.map(\.id))
                 }
-                .animation(.easeOut(duration: 0.16), value: store.sortedCollections.map(\.id))
+                // The collection wheel monitor consumes vertical scrolling, so a long list never
+                // scrolls by hand — keep the selected row (wheel / ⌘↑↓ / ⌘1–9 target) in view.
+                .onChange(of: store.state.settings.selectedCollectionID) { _, id in
+                    guard let id else { return }
+                    scroller.scrollTo(id)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

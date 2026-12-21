@@ -396,6 +396,33 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(a.position.x, snappedA.x, accuracy: 0.001)
     }
 
+    /// Finder ingest into empty rows must land in the pale cell that held the icon center before
+    /// the drop (the provisional grid used to come from the tile top-left and land a row up).
+    func testFinderIngestIntoEmptyRowsLandsInPaleCellUnderIcon() {
+        var existing = [item(column: 0, row: 0, name: "A")]
+        SnapToGrid.applyCompressedPositions(items: &existing, settings: settings)
+        let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: settings)
+        let x = SnapToGrid.positionForGrid(row: 0, column: 1, items: existing, settings: settings).x
+
+        for y in stride(from: CGFloat(0), through: 400, by: 3) {
+            let proposed = CGPoint(x: x, y: y)
+            let expected = SnapToGrid.cell(for: proposed, items: existing, settings: settings, bounds: bounds)
+            var incoming = LauncherItem(kind: .file, displayName: "New", position: proposed)
+            incoming.gridColumn = expected.column
+            incoming.gridRow = expected.row
+            let placed = SnapToGrid.placeReplacing(
+                itemID: incoming.id,
+                proposed: proposed,
+                items: existing + [incoming],
+                settings: settings,
+                canvasSize: canvas
+            )
+            let landed = placed.first { $0.id == incoming.id }
+            XCTAssertEqual(landed?.gridRow, expected.row, "drop at y=\(y)")
+            XCTAssertEqual(landed?.gridColumn, expected.column, "drop at y=\(y)")
+        }
+    }
+
     func testPreviewFrameMatchesPaleCellBounds() {
         var items = [
             item(column: 0, row: 0, name: "A"),

@@ -31,6 +31,7 @@ extension AppStore {
         clearSearch()
         if !wasVisible {
             onMainWindowVisibilityChanged?(true)
+            resumeInterruptedEnrichment()
         }
     }
 
@@ -49,8 +50,8 @@ extension AppStore {
     func resetTransientSession(preserveSingletonSelection: Bool) {
         QuickLookPreview.shared.close()
         clearSearch()
-        webLinkEnricher.cancelAll()
-        fileThumbnailEnricher.cancelAll()
+        interruptedEnrichmentIDs.formUnion(webLinkEnricher.cancelAll())
+        interruptedEnrichmentIDs.formUnion(fileThumbnailEnricher.cancelAll())
         if !preserveSingletonSelection || isMultiSelecting {
             clearCanvasSelection()
         }
