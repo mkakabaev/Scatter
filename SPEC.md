@@ -220,7 +220,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
-| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI |
+| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |

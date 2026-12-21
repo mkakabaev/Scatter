@@ -395,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environment(store)
             let hosting = NSHostingController(rootView: root)
             // Placeholder; `presentAuxiliaryWindow` resizes to SwiftUI fitting size.
-            let window = NSWindow(
+            let window = SettingsWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 500, height: 700),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
@@ -567,6 +567,17 @@ extension AppDelegate: NSWindowDelegate {
         store.updateSettings {
             $0.windowWidth = width
             $0.windowHeight = height
+        }
+    }
+}
+
+/// Escape closes the shared Colors panel (opened from a Settings well) first, then Settings.
+private final class SettingsWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        if NSColorPanel.shared.isVisible {
+            NSColorPanel.shared.close()
+        } else {
+            performClose(sender)
         }
     }
 }
