@@ -23,6 +23,39 @@ final class WebHTMLTests: XCTestCase {
         XCTAssertEqual(title?.count, WebHTML.maxTitleLength)
     }
 
+    // MARK: - Charset
+
+    private static let russian = "Привет, мир"
+
+    private func cp1251Page(head: String = "") throws -> Data {
+        try XCTUnwrap("<html><head>\(head)<title>\(Self.russian)</title></head></html>".data(using: .windowsCP1251))
+    }
+
+    func testMetaCharsetPicksTheEncoding() throws {
+        let html = WebHTML.decode(try cp1251Page(head: #"<meta charset="windows-1251">"#))
+        XCTAssertEqual(html.flatMap(WebHTML.pageTitle(in:)), Self.russian)
+    }
+
+    func testHTTPEquivCharsetPicksTheEncoding() throws {
+        let page = try cp1251Page(head: #"<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">"#)
+        XCTAssertEqual(WebHTML.decode(page).flatMap(WebHTML.pageTitle(in:)), Self.russian)
+    }
+
+    func testContentTypeCharsetUsedWithoutMeta() throws {
+        let html = WebHTML.decode(try cp1251Page(), contentTypeCharset: "cp1251")
+        XCTAssertEqual(html.flatMap(WebHTML.pageTitle(in:)), Self.russian)
+    }
+
+    func testUndeclaredNonUTF8FallsBackToCP1251() throws {
+        XCTAssertEqual(WebHTML.decode(try cp1251Page()).flatMap(WebHTML.pageTitle(in:)), Self.russian)
+    }
+
+    func testUTF8CutMidCharacterStaysUTF8() throws {
+        let full = Data("<title>\(Self.russian)</title><p>Ж".utf8)
+        let html = try XCTUnwrap(WebHTML.decode(full.dropLast()))
+        XCTAssertEqual(WebHTML.pageTitle(in: html), Self.russian)
+    }
+
     func testPageTitleFallsBackToOpenGraph() {
         let html = #"<head><meta property="og:title" content="Caf&eacute; &amp; Bar"></head>"#
         XCTAssertEqual(WebHTML.pageTitle(in: html), "Caf&eacute; & Bar")

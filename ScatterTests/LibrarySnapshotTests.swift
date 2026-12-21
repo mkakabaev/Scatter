@@ -144,6 +144,42 @@ final class LibrarySnapshotTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: support.appendingPathComponent("pasted-images").path))
     }
 
+    /// `state.json` is already moved aside when `icons/` refuses to move: the restore must fail
+    /// and put the live library back, without leaving its backup folder behind.
+    func testFailedInstallPutsLiveLibraryBack() throws {
+        let fm = FileManager.default
+        let source = tempDir.appendingPathComponent("source", isDirectory: true)
+        try fm.createDirectory(at: source, withIntermediateDirectories: true)
+        var incoming = AppState.empty
+        incoming.collections = [AppState.Collection(name: "Incoming", sortIndex: 0)]
+        try JSONEncoder().encode(incoming).write(to: source.appendingPathComponent("state.json"))
+        let archive = tempDir.appendingPathComponent("incoming.scatterlib")
+        try LibrarySnapshot.export(from: source, to: archive)
+
+        let support = tempDir.appendingPathComponent("live", isDirectory: true)
+        let icons = support.appendingPathComponent("icons", isDirectory: true)
+        try fm.createDirectory(at: icons, withIntermediateDirectories: true)
+        var live = AppState.empty
+        live.collections = [AppState.Collection(name: "Live", sortIndex: 0)]
+        let liveData = try JSONEncoder().encode(live)
+        try liveData.write(to: support.appendingPathComponent("state.json"))
+        let icon = icons.appendingPathComponent("\(UUID().uuidString).png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: icon)
+
+        try fm.setAttributes([.immutable: true], ofItemAtPath: icons.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: icons.path) }
+
+        XCTAssertThrowsError(try LibrarySnapshot.restore(from: archive, into: support)) { error in
+            if case .rollbackFailed = error as? LibrarySnapshot.SnapshotError {
+                XCTFail("rollback should have succeeded")
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: support.appendingPathComponent("state.json")), liveData)
+        XCTAssertTrue(fm.fileExists(atPath: icon.path))
+        let leftovers = try fm.contentsOfDirectory(atPath: support.path).filter { $0.hasPrefix(".restore-backup-") }
+        XCTAssertEqual(leftovers, [])
+    }
+
     private func runTool(_ path: String, _ arguments: [String], in directory: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)

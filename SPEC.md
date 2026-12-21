@@ -322,7 +322,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles (`WebHTMLTests`), and editor eligibility (`EditorOpenableDetectorTests`). Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 

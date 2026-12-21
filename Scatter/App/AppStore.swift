@@ -148,8 +148,8 @@ final class AppStore {
         selectedCollection?.items ?? []
     }
 
-    init() {
-        let persister = StatePersister()
+    init(persister: StatePersister? = nil) {
+        let persister = persister ?? StatePersister()
         self.persister = persister
         state = persister.bootstrap()
         if let problem = persister.loadProblem {

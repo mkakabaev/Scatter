@@ -46,10 +46,15 @@ final class StatePersister {
         }
     }
 
-    init() {
-        let support = AppIdentity.applicationSupportDirectory
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        fileURL = support.appendingPathComponent("state.json")
+    /// `fileURL` defaults to `state.json` in Application Support. Icon and paste sidecars always live
+    /// in Application Support (`ItemIconStore`, `PastedImageStore`), wherever `state.json` is.
+    init(fileURL: URL? = nil) {
+        let fileURL = fileURL ?? AppIdentity.applicationSupportDirectory.appendingPathComponent("state.json")
+        try? FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        self.fileURL = fileURL
     }
 
     /// Load, hydrate icons, seed if needed, fix selection, refresh grid positions.
