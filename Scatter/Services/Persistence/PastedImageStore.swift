@@ -12,9 +12,14 @@ enum PastedImageStore {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    private static var directoryIsSymlink: Bool {
+        (try? directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+    }
+
     /// True when `url` is a file under `pasted-images/` (symlink-resolved path prefix).
+    /// A symlinked `pasted-images/` owns nothing: its target is not Scatter’s to recycle.
     static func isManaged(_ url: URL) -> Bool {
-        guard url.isFileURL else { return false }
+        guard url.isFileURL, !directoryIsSymlink else { return false }
         let filePath = url.resolvingSymlinksInPath().standardizedFileURL.path
         let dirPath = directory.resolvingSymlinksInPath().standardizedFileURL.path
         guard !dirPath.isEmpty else { return false }

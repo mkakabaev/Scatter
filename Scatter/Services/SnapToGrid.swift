@@ -240,7 +240,7 @@ enum SnapToGrid {
         canvasSize: CGSize
     ) -> Cell {
         let pitches = RowPitches.make(items: items, settings: settings)
-        let bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+        let bounds = gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
         let contentColumn = items.map(\.gridColumn).max() ?? 0
         let contentRow = items.map(\.gridRow).max() ?? 0
         // Span of placed items may exceed the on-canvas lattice (shift-past-edge).

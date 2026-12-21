@@ -3,6 +3,40 @@ import XCTest
 @testable import Scatter_Dev
 
 final class WebLinkHTTPTests: XCTestCase {
+    func testFetchPolicyClassifiesLocalHosts() {
+        let local = [
+            "localhost", "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1",
+            "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "[::1]", "fe80::1", "fd00::1",
+            "::ffff:192.168.0.1", "router", "printer.local", "nas.lan", "dev.localhost", "2130706433",
+        ]
+        for host in local {
+            XCTAssertTrue(WebLinkHTTP.FetchPolicy.isLocal(host: host), host)
+        }
+        let remote = ["example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1111", "1e100.net"]
+        for host in remote {
+            XCTAssertFalse(WebLinkHTTP.FetchPolicy.isLocal(host: host), host)
+        }
+    }
+
+    func testFetchPolicyKeepsPublicPagesOffLocalHosts() throws {
+        let policy = WebLinkHTTP.FetchPolicy(pageURL: try XCTUnwrap(URL(string: "https://example.com/")))
+        XCTAssertTrue(policy.permits(try XCTUnwrap(URL(string: "https://cdn.example.com/icon.png"))))
+        XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "http://192.168.1.1/favicon.ico"))))
+        XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "http://[::1]:8080/icon.png"))))
+        XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "file:///etc/hosts"))))
+
+        let localPolicy = WebLinkHTTP.FetchPolicy(pageURL: try XCTUnwrap(URL(string: "http://localhost:3000/")))
+        XCTAssertTrue(localPolicy.permits(try XCTUnwrap(URL(string: "http://127.0.0.1:3000/favicon.ico"))))
+    }
+
+    func testFetchPolicyRefusesDowngradeRedirects() throws {
+        let policy = WebLinkHTTP.FetchPolicy(pageURL: try XCTUnwrap(URL(string: "https://example.com/")))
+        let secure = try XCTUnwrap(URL(string: "https://example.com/a"))
+        XCTAssertFalse(policy.permitsRedirect(from: secure, to: try XCTUnwrap(URL(string: "http://example.com/b"))))
+        XCTAssertTrue(policy.permitsRedirect(from: secure, to: try XCTUnwrap(URL(string: "https://www.example.com/b"))))
+        XCTAssertFalse(policy.permitsRedirect(from: secure, to: try XCTUnwrap(URL(string: "https://10.0.0.1/b"))))
+    }
+
     func testCollectReturnsWholeBodyAtLimit() async throws {
         let body = Data(repeating: 7, count: 64)
         let data = try await WebLinkHTTP.collect(CountingBytes(count: 64), limit: 64)
@@ -37,6 +71,14 @@ final class WebLinkHTTPTests: XCTestCase {
         let image = try XCTUnwrap(NSBitmapImageRep(data: rendered.png))
         XCTAssertEqual(image.pixelsWide, 32)
         XCTAssertEqual(image.pixelsHigh, 32)
+    }
+
+    func testImageLinkIconIsSquareCroppedLikeFileThumbnails() throws {
+        let png = try makePNG(width: 280, height: 186)
+        let square = try XCTUnwrap(FileThumbnailGenerator.squarePNGData(fromImageData: png))
+        let image = try XCTUnwrap(NSBitmapImageRep(data: square))
+        XCTAssertEqual(image.pixelsWide, 186)
+        XCTAssertEqual(image.pixelsHigh, 186)
     }
 
     func testRenderedPNGRejectsOversizedSource() async throws {

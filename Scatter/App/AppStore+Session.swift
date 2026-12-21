@@ -74,7 +74,7 @@ extension AppStore {
     /// An alert or dialog owns the main window. Launcher keys, the collection wheel, Escape-hide,
     /// and canvas item menus all stand down while this is true.
     var isPresentingBlockingUI: Bool {
-        mainWindowAlert != nil || !activeBlockingModals.isEmpty
+        mainWindowAlert != nil || !activeBlockingModals.isEmpty || isRestoringSnapshot
     }
 
     /// Single Escape / cancel hierarchy for KeyMonitor and `LauncherWindow`.
@@ -84,6 +84,7 @@ extension AppStore {
     /// responder chain); then the background palette; never hide under a still-open Colors window.
     func handleMainWindowCancel() {
         if isPresentingBlockingUI { return }
+        if suppressHideFromCancel { return }
         if dismissItemColorPanelAndPalette() { return }
         if isSearching {
             clearSearch()
@@ -93,7 +94,6 @@ extension AppStore {
             clearCanvasSelection()
             return
         }
-        if suppressHideFromCancel { return }
         hideMainWindow()
     }
 

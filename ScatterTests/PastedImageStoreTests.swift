@@ -69,6 +69,35 @@ final class PastedImageStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
+    func testIngestOfExistingManagedPasteGetsItsOwnCopy() throws {
+        let source = try makeManagedFile(byteCount: 16)
+        let foreign = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-foreign-\(UUID().uuidString).png")
+        try Data([0x89]).write(to: foreign)
+        defer { try? FileManager.default.removeItem(at: foreign) }
+
+        let contents = PasteboardContents(items: [
+            .init(url: source, title: nil),
+            .init(url: foreign, title: nil),
+        ])
+        let owned = try XCTUnwrap(contents.owningManagedPastes())
+        createdManagedURLs.append(contentsOf: owned.materializedPastes)
+
+        XCTAssertEqual(owned.materializedPastes.count, 1)
+        let copy = owned.items[0].url
+        XCTAssertEqual(copy, owned.materializedPastes.first)
+        XCTAssertTrue(PastedImageStore.isManaged(copy))
+        XCTAssertNotEqual(copy.standardizedFileURL, source.standardizedFileURL)
+        XCTAssertEqual(owned.items[1].url, foreign, "unmanaged files are ingested as-is")
+    }
+
+    func testFreshlyMaterializedPasteIsNotCopiedAgain() throws {
+        let fresh = try makeManagedFile(byteCount: 16)
+        let owned = try XCTUnwrap(PasteboardContents.materializedPaste(fresh).owningManagedPastes())
+        XCTAssertEqual(owned.items.map(\.url), [fresh])
+        XCTAssertEqual(owned.materializedPastes, [fresh])
+    }
+
     private func assertDragTempIsUnderTemporaryDirectory(_ temp: URL) {
         let folder = temp.deletingLastPathComponent().lastPathComponent
         XCTAssertTrue(folder.hasPrefix("scatter-paste-"), "expected scatter-paste-* temp folder, got \(folder)")

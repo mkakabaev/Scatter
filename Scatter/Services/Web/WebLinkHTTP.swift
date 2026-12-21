@@ -1,7 +1,99 @@
+import Darwin
 import Foundation
 
 /// Shared ephemeral session + capped downloads for web-link enrichment.
 enum WebLinkHTTP {
+    /// Hosts enrichment may contact for one pasted link. Page HTML, manifests and redirects choose
+    /// the follow-up URLs, so local and private addresses are reachable only when the pasted link
+    /// is itself local (dev servers keep their favicon). Judges the host as written — no DNS lookup.
+    struct FetchPolicy: Sendable {
+        let allowsLocalHosts: Bool
+
+        init(pageURL: URL) {
+            allowsLocalHosts = Self.isLocal(host: pageURL.host)
+        }
+
+        func permits(_ url: URL) -> Bool {
+            guard url.isHTTP, let host = url.host, !host.isEmpty else { return false }
+            return allowsLocalHosts || !Self.isLocal(host: host)
+        }
+
+        /// Never https → http, never off http(s), never into a host `permits` refuses.
+        func permitsRedirect(from source: URL?, to target: URL) -> Bool {
+            if source?.scheme?.lowercased() == "https", target.scheme?.lowercased() != "https" {
+                return false
+            }
+            return permits(target)
+        }
+
+        /// Loopback, link-local, private / unique-local, CGNAT, unspecified, multicast addresses;
+        /// `localhost`, mDNS / home-network suffixes, and single-label intranet names.
+        static func isLocal(host: String?) -> Bool {
+            guard var name = host?.lowercased(), !name.isEmpty else { return false }
+            if name.hasPrefix("["), name.hasSuffix("]") {
+                name = String(name.dropFirst().dropLast())
+            }
+            if name.hasSuffix(".") { name.removeLast() }
+            var v4 = in_addr()
+            if inet_pton(AF_INET, name, &v4) == 1 {
+                return isLocalIPv4(UInt32(bigEndian: v4.s_addr))
+            }
+            var v6 = in6_addr()
+            if inet_pton(AF_INET6, name, &v6) == 1 {
+                return isLocalIPv6(withUnsafeBytes(of: &v6) { Array($0) })
+            }
+            // Shorthand numeric forms (`2130706433`, `0x7f.1`) still reach an address.
+            if name.first?.isNumber == true, name.allSatisfy({ $0.isHexDigit || $0 == "." || $0 == "x" }) {
+                return true
+            }
+            if !name.contains(".") { return true }
+            let localSuffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
+            return name == "localhost" || localSuffixes.contains { name.hasSuffix($0) }
+        }
+
+        private static func isLocalIPv4(_ address: UInt32) -> Bool {
+            let a = address >> 24, b = (address >> 16) & 0xFF
+            return a == 0 || a == 10 || a == 127 || a >= 224
+                || (a == 169 && b == 254)
+                || (a == 172 && (16...31).contains(b))
+                || (a == 192 && b == 168)
+                || (a == 100 && (64...127).contains(b))
+        }
+
+        private static func isLocalIPv6(_ bytes: [UInt8]) -> Bool {
+            guard bytes.count == 16 else { return true }
+            if bytes[0..<15].allSatisfy({ $0 == 0 }) { return true } // :: and ::1
+            if bytes[0] == 0xFE, bytes[1] & 0xC0 == 0x80 { return true } // fe80::/10
+            if bytes[0] & 0xFE == 0xFC { return true } // fc00::/7
+            if bytes[0] == 0xFF { return true } // multicast
+            if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF { // ::ffff:a.b.c.d
+                let v4 = bytes[12...].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+                return isLocalIPv4(v4)
+            }
+            return false
+        }
+    }
+
+    private final class RedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
+        let policy: FetchPolicy
+
+        init(policy: FetchPolicy) {
+            self.policy = policy
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? {
+            guard let target = request.url, policy.permitsRedirect(from: response.url, to: target) else {
+                return nil
+            }
+            return request
+        }
+    }
+
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 8
@@ -23,12 +115,13 @@ enum WebLinkHTTP {
         var charset: String?
     }
 
-    static func fetchPrefix(from url: URL, limit: Int) async -> PagePrefix? {
+    /// The pasted page itself is always fetched; `policy` guards its redirects.
+    static func fetchPrefix(from url: URL, limit: Int, policy: FetchPolicy) async -> PagePrefix? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
         request.setValue("text/html,application/xhtml+xml;q=0.9,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
         do {
-            let (bytes, response) = try await session.bytes(for: request)
+            let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard(policy: policy))
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
             var data = Data()
             data.reserveCapacity(min(limit, 64 * 1024))
@@ -53,13 +146,13 @@ enum WebLinkHTTP {
         }
     }
 
-    static func downloadImage(_ url: URL) async -> Data? {
-        guard url.isHTTP else { return nil }
+    static func downloadImage(_ url: URL, policy: FetchPolicy) async -> Data? {
+        guard policy.permits(url) else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
         request.setValue("image/png,image/jpeg,image/x-icon,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
         do {
-            return try await downloadCapped(request, limit: imageByteLimit) { http in
+            return try await downloadCapped(request, limit: imageByteLimit, policy: policy) { http in
                 http.mimeType?.lowercased().hasPrefix("text/") != true
             }
         } catch {
@@ -67,8 +160,8 @@ enum WebLinkHTTP {
         }
     }
 
-    static func downloadManifest(_ url: URL) async -> Data? {
-        guard url.isHTTP else { return nil }
+    static func downloadManifest(_ url: URL, policy: FetchPolicy) async -> Data? {
+        guard policy.permits(url) else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
         request.setValue(
@@ -76,7 +169,7 @@ enum WebLinkHTTP {
             forHTTPHeaderField: "Accept"
         )
         do {
-            return try await downloadCapped(request, limit: manifestByteLimit)
+            return try await downloadCapped(request, limit: manifestByteLimit, policy: policy)
         } catch {
             Feedback.report("manifest obtain failed", error: error)
             return nil
@@ -87,9 +180,10 @@ enum WebLinkHTTP {
     private static func downloadCapped(
         _ request: URLRequest,
         limit: Int,
+        policy: FetchPolicy,
         accept: (HTTPURLResponse) -> Bool = { _ in true }
     ) async throws -> Data? {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard(policy: policy))
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
               http.expectedContentLength <= Int64(limit),

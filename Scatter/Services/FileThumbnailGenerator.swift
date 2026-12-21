@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
@@ -44,6 +45,13 @@ enum FileThumbnailGenerator {
                 continuation.resume(returning: representation?.cgImage)
             }
         }
+    }
+
+    /// `squarePNGData(from:)` for encoded image bytes (e.g. a link that is itself a picture).
+    static func squarePNGData(fromImageData data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return squarePNGData(from: image)
     }
 
     /// Center-crop to square (aspect fill), then downscale only when larger than `maxIconPixels`.

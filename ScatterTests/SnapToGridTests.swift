@@ -627,6 +627,34 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(placement.cell.row, 1)
     }
 
+    func testFilledRowsOnScreenStayInBoundsAtFullEmptyRowFactor() {
+        // Empty pitch reserves every title line; one-line filled rows are shorter, so more fit.
+        var prefs = settings
+        prefs.emptyRowHeightFactor = 1.0
+        prefs.titleLineLimit = 4
+        let size = CGSize(width: 800, height: 900)
+        var items: [LauncherItem] = []
+        for row in 0..<20 {
+            items.append(item(column: 0, row: row, name: "R\(row)", settings: prefs))
+        }
+        SnapToGrid.applyCompressedPositions(items: &items, settings: prefs)
+        let tileH = TileMetrics.tileHeight(
+            iconSize: prefs.iconSize,
+            labelSize: prefs.labelSize,
+            titleLineLimit: prefs.titleLineLimit
+        )
+        let lastVisibleRow = items.filter { $0.position.y + tileH <= size.height }.map(\.gridRow).max() ?? -1
+        let emptyOnly = SnapToGrid.gridBounds(canvasSize: size, settings: prefs)
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: prefs)
+        let withPitches = SnapToGrid.gridBounds(canvasSize: size, settings: prefs, pitches: pitches)
+        XCTAssertLessThan(emptyOnly.row, lastVisibleRow, "precondition: empty pitch alone undercounts")
+        XCTAssertEqual(withPitches.row, lastVisibleRow)
+        XCTAssertEqual(
+            SnapToGrid.placementGridBounds(canvasSize: size, settings: prefs, pitches: pitches).row,
+            lastVisibleRow
+        )
+    }
+
     private func item(
         column: Int,
         row: Int,

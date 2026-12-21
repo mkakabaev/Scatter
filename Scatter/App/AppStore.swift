@@ -112,6 +112,10 @@ final class AppStore {
     /// Active view-owned blocking modals. Transient; not persisted.
     var activeBlockingModals: Set<BlockingModal> = []
 
+    /// A confirmed `.scatterlib` restore is unpacking. Not view-owned, so hide does not clear it:
+    /// edits made before the swap would be discarded by the reload.
+    private(set) var isRestoringSnapshot = false
+
     /// Incremented when hide / library reload tears down the session. Views that own a
     /// `BlockingModal` must clear their alert state on change, or it reappears unblocked on the next show.
     var dismissViewModalsRequestID: Int = 0
@@ -180,16 +184,20 @@ final class AppStore {
     /// Replace the on-disk library from a `.scatterlib` and reload into memory (no process restart).
     /// Unzip + validation run off the main thread; the live library is only touched by the swap,
     /// which runs on the main actor right after cancelling any pending save so stale memory cannot
-    /// overwrite the restore. Launcher keys stand down meanwhile (`snapshotRestore` modal).
+    /// overwrite the restore. Launcher keys stand down meanwhile (`isRestoringSnapshot`).
     /// On a failed swap memory is still the live library: write it back (the cancelled save, or a
     /// `state.json` a failed rollback left missing) and keep the session so the alert shows.
     func restoreSnapshot(from snapshotURL: URL) {
-        setBlockingModal(.snapshotRestore, active: true)
+        guard !isRestoringSnapshot else {
+            Feedback.somethingWentWrong()
+            return
+        }
+        isRestoringSnapshot = true
         Task { @MainActor in
             let prepared = await Task.detached(priority: .userInitiated) {
                 Result { try LibrarySnapshot.prepareRestore(from: snapshotURL) }
             }.value
-            setBlockingModal(.snapshotRestore, active: false)
+            isRestoringSnapshot = false
             switch prepared {
             case .failure(let error):
                 reportSnapshotRestoreFailure(error)

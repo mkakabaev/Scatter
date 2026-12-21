@@ -89,6 +89,29 @@ final class StatePersisterLogicTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: bak2, encoding: .utf8), "zero")
     }
 
+    func testRotateStateBackupsNeverOverwritesNewestWhenOlderSlotsAreStuck() throws {
+        let stateURL = tempDir.appendingPathComponent("state.json")
+        let bak = tempDir.appendingPathComponent("state.json.bak")
+        let bak1 = tempDir.appendingPathComponent("state.json.bak.1")
+        let bak2 = tempDir.appendingPathComponent("state.json.bak.2")
+        try Data("one".utf8).write(to: bak)
+        try Data("zero".utf8).write(to: bak1)
+        try Data("oldest".utf8).write(to: bak2)
+        let fm = FileManager.default
+        try fm.setAttributes([.immutable: true], ofItemAtPath: bak2.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: bak2.path) }
+
+        let newest = try XCTUnwrap(
+            StatePersister.rotateStateBackups(writing: Data("two".utf8), beside: stateURL)
+        )
+        XCTAssertNotEqual(newest.path, bak.path)
+        XCTAssertTrue(newest.lastPathComponent.hasPrefix("state.json.bak."))
+        XCTAssertEqual(try String(contentsOf: newest, encoding: .utf8), "two")
+        XCTAssertEqual(try String(contentsOf: bak, encoding: .utf8), "one")
+        XCTAssertEqual(try String(contentsOf: bak1, encoding: .utf8), "zero")
+        XCTAssertEqual(try String(contentsOf: bak2, encoding: .utf8), "oldest")
+    }
+
     func testRotateStateBackupsMovesUnreadableFileAside() throws {
         let stateURL = tempDir.appendingPathComponent("state.json")
         try Data("original".utf8).write(to: stateURL)
@@ -178,6 +201,27 @@ final class StatePersisterLogicTests: XCTestCase {
         XCTAssertEqual(items[1].urlString, unrelated.absoluteString)
 
         XCTAssertFalse(StatePersister.adoptRestoredPastes(&state), "already-local pastes stay as they are")
+    }
+
+    func testAdoptRestoredPastesPrefersStoredCopyOverBookmarkThatMovedAway() throws {
+        let local = try XCTUnwrap(PastedImageStore.savePNG(Data([0x89, 0x50, 0x4E, 0x47])))
+        defer { try? FileManager.default.removeItem(at: local) }
+        // Stands in for the removed original the bookmark followed into the Trash.
+        let moved = tempDir.appendingPathComponent(local.lastPathComponent)
+        try Data([0x89]).write(to: moved)
+
+        var pasted = LauncherItem(kind: .file, urlString: local.absoluteString, displayName: "Paste", position: .zero)
+        pasted.bookmarkData = MinimalBookmark.data(for: moved)
+        XCTAssertFalse(PastedImageStore.isManaged(try XCTUnwrap(ItemURLResolver.resolve(pasted))), "precondition")
+        var state = AppState(
+            collections: [AppState.Collection(name: "A", sortIndex: 0, items: [pasted])],
+            settings: .default
+        )
+
+        XCTAssertTrue(StatePersister.adoptRestoredPastes(&state))
+        let resolved = try XCTUnwrap(ItemURLResolver.resolve(state.collections[0].items[0]))
+        XCTAssertTrue(PastedImageStore.isManaged(resolved))
+        XCTAssertEqual(state.collections[0].items[0].urlString, local.absoluteString)
     }
 
     func testLoadProblemMessageForFullReplace() {

@@ -14,7 +14,7 @@ extension SnapToGrid {
 
         init(items: [LauncherItem], settings: AppState.Settings, canvasSize: CGSize) {
             pitches = RowPitches.make(items: items, settings: settings)
-            bounds = gridBounds(canvasSize: canvasSize, settings: settings)
+            bounds = gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
             gridFrame = SnapToGrid.dragGridFrame(
                 lines: dragGridLines(pitches: pitches, bounds: bounds, settings: settings, canvasSize: canvasSize)
             )
@@ -119,10 +119,10 @@ extension SnapToGrid {
     ) -> LandingResolution? {
         guard let dragging = items.first(where: { $0.id == itemID }) else { return nil }
 
-        let bounds = geometry?.bounds ?? gridBounds(canvasSize: canvasSize, settings: settings)
         // Geometry while dragging: items as laid out (origin row still occupied).
         // Uses stored `paintedHeight` — no title remeasure.
         let pitches = geometry?.pitches ?? RowPitches.make(items: items, settings: settings)
+        let bounds = geometry?.bounds ?? gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
 
         let target = clamp(
             cell(for: proposed, pitches: pitches, settings: settings, bounds: bounds),
@@ -235,9 +235,10 @@ extension SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> DragGridLines {
-        dragGridLines(
-            pitches: RowPitches.make(items: items, settings: settings),
-            bounds: gridBounds(canvasSize: canvasSize, settings: settings),
+        let pitches = RowPitches.make(items: items, settings: settings)
+        return dragGridLines(
+            pitches: pitches,
+            bounds: gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches),
             settings: settings,
             canvasSize: canvasSize
         )
@@ -311,48 +312,68 @@ extension SnapToGrid {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    static func gridBounds(canvasSize: CGSize?, settings: AppState.Settings) -> Cell {
+    /// Pass `pitches` for the collection being laid out so every visible row stays addressable.
+    static func gridBounds(canvasSize: CGSize?, settings: AppState.Settings, pitches: RowPitches? = nil) -> Cell {
         let columnWidth = cellWidth(settings: settings)
-        // Bound drop rows using empty-row pitch so half-height strips remain addressable.
         let emptyH = emptyRowHeight(settings: settings)
         guard let canvasSize, columnWidth > 0, emptyH > 0 else {
             return Cell(column: 5, row: 8)
         }
         let usableWidth = max(columnWidth, canvasSize.width - origin.x)
-        let usableHeight = max(emptyH, canvasSize.height - origin.y)
-        let tileH = TileMetrics.tileHeight(
-            iconSize: settings.iconSize,
-            labelSize: settings.labelSize,
-            titleLineLimit: settings.titleLineLimit
-        )
         // Any column whose left edge is still left of the canvas right — the tile may
         // overhang (overflow chevron / fit). Keeps the rightmost pale strip droppable.
         let maxColumn = max(0, Int(floor((usableWidth - 1) / columnWidth)))
-        let maxRow = max(0, Int(floor((usableHeight - tileH) / emptyH)))
-        return Cell(column: maxColumn, row: maxRow)
+        return Cell(
+            column: maxColumn,
+            row: maxRow(canvasHeight: canvasSize.height, emptyH: emptyH, settings: settings, pitches: pitches)
+        )
     }
 
     /// Auto-place bounds (sidebar move/copy, paste). Columns require the tile to fit fully
     /// inside the canvas so packing does not introduce a right overflow chevron.
     /// Drag lattice still uses `gridBounds` (overhanging pale strip stays droppable).
-    static func placementGridBounds(canvasSize: CGSize?, settings: AppState.Settings) -> Cell {
+    static func placementGridBounds(
+        canvasSize: CGSize?,
+        settings: AppState.Settings,
+        pitches: RowPitches? = nil
+    ) -> Cell {
         let columnWidth = cellWidth(settings: settings)
         let emptyH = emptyRowHeight(settings: settings)
         guard let canvasSize, columnWidth > 0, emptyH > 0 else {
             return Cell(column: 5, row: 8)
         }
         let usableWidth = max(columnWidth, canvasSize.width - origin.x)
-        let usableHeight = max(emptyH, canvasSize.height - origin.y)
         let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
+        // Tile right edge must stay ≤ canvas right: origin.x + col*pitch + tileW ≤ width.
+        let maxColumn = max(0, Int(floor((usableWidth - tileW) / columnWidth)))
+        return Cell(
+            column: maxColumn,
+            row: maxRow(canvasHeight: canvasSize.height, emptyH: emptyH, settings: settings, pitches: pitches)
+        )
+    }
+
+    /// Last row whose full-height tile still fits above the canvas bottom. Counting by empty-row
+    /// pitch keeps half-height strips addressable; with `pitches`, rows laid out at their real
+    /// heights count too — filled rows shorter than an empty one (high `emptyRowHeightFactor`)
+    /// would otherwise sit on screen past the lattice.
+    private static func maxRow(
+        canvasHeight: CGFloat,
+        emptyH: CGFloat,
+        settings: AppState.Settings,
+        pitches: RowPitches?
+    ) -> Int {
         let tileH = TileMetrics.tileHeight(
             iconSize: settings.iconSize,
             labelSize: settings.labelSize,
             titleLineLimit: settings.titleLineLimit
         )
-        // Tile right edge must stay ≤ canvas right: origin.x + col*pitch + tileW ≤ width.
-        let maxColumn = max(0, Int(floor((usableWidth - tileW) / columnWidth)))
-        let maxRow = max(0, Int(floor((usableHeight - tileH) / emptyH)))
-        return Cell(column: maxColumn, row: maxRow)
+        let usableHeight = max(emptyH, canvasHeight - origin.y)
+        var row = max(0, Int(floor((usableHeight - tileH) / emptyH)))
+        guard let pitches else { return row }
+        while row < 4096, pitches.position(row: row + 1, column: 0).y + tileH <= canvasHeight {
+            row += 1
+        }
+        return row
     }
 
     /// Sparse-row layout from items’ painted heights (empty indices use empty-row factor).
@@ -425,7 +446,11 @@ extension SnapToGrid {
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> (point: CGPoint, cell: Cell) {
-        let bounds = placementGridBounds(canvasSize: canvasSize, settings: settings)
+        let bounds = placementGridBounds(
+            canvasSize: canvasSize,
+            settings: settings,
+            pitches: RowPitches.make(items: items, settings: settings)
+        )
         let occupied = Set(items.map { cell(of: $0) })
         let free = nearestFreeCell(from: Cell(column: 0, row: 0), occupied: occupied, bounds: bounds)
         // Treat the free cell’s row as occupied for Y so a new tile does not land in empty pitch.

@@ -41,9 +41,11 @@ enum ItemIconStore {
 
     /// Delete `icons/<uuid>.png` files whose item id is not in `itemIDs` (true orphans after a clean load).
     /// Not called when bootstrap had a load problem — skipped-item sidecars must survive for bak restore.
+    /// Never through a symlinked `icons/` — its target is not Scatter’s.
     static func pruneOrphans(keeping itemIDs: Set<UUID>) {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(
+        guard (try? directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true,
+              let files = try? fm.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]

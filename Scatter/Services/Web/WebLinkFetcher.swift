@@ -14,11 +14,14 @@ enum WebLinkFetcher {
 
         var title: String?
         var candidates: [URL] = []
+        let policy = WebLinkHTTP.FetchPolicy(pageURL: pageURL)
 
-        if let page = await WebLinkHTTP.fetchPrefix(from: pageURL, limit: WebLinkHTTP.htmlByteLimit) {
+        if let page = await WebLinkHTTP.fetchPrefix(from: pageURL, limit: WebLinkHTTP.htmlByteLimit, policy: policy) {
             if Task.isCancelled { return PageAssets() }
             if WebFavicon.looksLikeImage(page.data), let rendered = await WebFavicon.renderedPNG(from: page.data) {
-                return PageAssets(png: rendered.png, title: nil)
+                // The link is the picture itself: square crop like image-file thumbnails.
+                let png = FileThumbnailGenerator.squarePNGData(fromImageData: rendered.png) ?? rendered.png
+                return PageAssets(png: png, title: nil)
             }
             let html = WebHTML.decode(page.data, contentTypeCharset: page.charset)
             if let html {
@@ -27,13 +30,15 @@ enum WebLinkFetcher {
             candidates = await WebFavicon.iconCandidates(
                 html: html,
                 pageURL: pageURL,
-                finalURL: page.finalURL
+                finalURL: page.finalURL,
+                policy: policy
             )
         } else {
             candidates = await WebFavicon.iconCandidates(
                 html: nil,
                 pageURL: pageURL,
-                finalURL: pageURL
+                finalURL: pageURL,
+                policy: policy
             )
         }
 
@@ -44,8 +49,9 @@ enum WebLinkFetcher {
             if Task.isCancelled { return PageAssets() }
             guard seen.insert(candidate.absoluteString).inserted else { continue }
             guard downloads < WebFavicon.maxDownloads else { break }
+            guard policy.permits(candidate) else { continue }
             downloads += 1
-            guard let data = await WebLinkHTTP.downloadImage(candidate) else { continue }
+            guard let data = await WebLinkHTTP.downloadImage(candidate, policy: policy) else { continue }
             if Task.isCancelled { return PageAssets() }
             guard let rendered = await WebFavicon.renderedPNG(from: data) else { continue }
             if best == nil || rendered.sourceArea > best!.sourceArea {

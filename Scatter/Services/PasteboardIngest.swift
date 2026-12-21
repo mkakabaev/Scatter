@@ -28,6 +28,28 @@ struct PasteboardContents {
     fileprivate static func untitled(_ urls: [URL], offeredFilePaths: Bool = false) -> PasteboardContents {
         PasteboardContents(items: urls.map { .init(url: $0, title: nil) }, offeredFilePaths: offeredFilePaths)
     }
+
+    /// Each tile owns its managed paste: an existing `pasted-images/` file coming back in (Reveal
+    /// then drag from Finder, Add…, Copy in Finder) is swapped for a fresh copy, tracked in
+    /// `materializedPastes`. Nil when any copy fails; the copies made here are recycled, the
+    /// caller still owns the original `materializedPastes`.
+    func owningManagedPastes() -> PasteboardContents? {
+        var result = self
+        let fresh = Set(materializedPastes.map(\.standardizedFileURL))
+        var copies: [URL] = []
+        for index in result.items.indices {
+            let url = result.items[index].url
+            guard !fresh.contains(url.standardizedFileURL), PastedImageStore.isManaged(url) else { continue }
+            guard let copy = PastedImageStore.duplicateIfManaged(url) else {
+                copies.forEach(PastedImageStore.removeIfManaged)
+                return nil
+            }
+            copies.append(copy)
+            result.items[index].url = copy
+        }
+        result.materializedPastes += copies
+        return result
+    }
 }
 
 enum PasteboardIngest {
@@ -67,16 +89,36 @@ enum PasteboardIngest {
         return pasteboard.availableType(from: markers) != nil
     }
 
-    /// Drop commit (not drag-update): file-promise + drawable bitmap → owned `pasted-images/` file.
+    /// Drop commit (not drag-update): file-promise + drawable bitmap → owned `pasted-images/` file
+    /// per promised image — Screenshot UI and browser image drags become image tiles, not their
+    /// temp path or the image's web address. Durable file URLs still win (they are the files).
     /// Keeps `read(from:)` side-effect-free for `draggingUpdated` caching. Falls back to `read`
-    /// when there is no promise, no bitmap, or the managed save fails.
+    /// when there is no promise, no bitmap, or every managed save fails.
     static func readMaterializingFilePromises(from pasteboard: NSPasteboard) -> PasteboardContents {
-        if containsFilePromise(on: pasteboard),
-           let png = imagePNGData(from: pasteboard),
-           let fileURL = PastedImageStore.savePNG(png) {
-            return .materializedPaste(fileURL)
+        let plain = read(from: pasteboard)
+        guard containsFilePromise(on: pasteboard),
+              plain.items.allSatisfy({ !$0.url.isFileURL || isTemporaryPromiseFile($0.url) })
+        else { return plain }
+        let saved = promisedImagePNGs(on: pasteboard).compactMap(PastedImageStore.savePNG)
+        guard !saved.isEmpty else { return plain }
+        return PasteboardContents(items: saved.map { .init(url: $0, title: nil) }, materializedPastes: saved)
+    }
+
+    /// Promise sources stage their file under the per-user temp area, which can vanish after drop.
+    private static func isTemporaryPromiseFile(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix("/var/folders/") || path.hasPrefix("/private/var/folders/")
+    }
+
+    /// One PNG per pasteboard item that carries a bitmap; else the pasteboard-level bitmap.
+    private static func promisedImagePNGs(on pasteboard: NSPasteboard) -> [Data] {
+        let perItem = (pasteboard.pasteboardItems ?? []).compactMap { item -> Data? in
+            if let png = item.data(forType: .png), looksLikeImage(png) { return png }
+            return item.data(forType: .tiff).flatMap(pngData(fromImageData:))
         }
-        return read(from: pasteboard)
+        if !perItem.isEmpty { return perItem }
+        return imagePNGData(from: pasteboard).map { [$0] } ?? []
     }
 
     /// Drag-accept check: existing file/URL ingest, or a file-promise that still advertises an image type.

@@ -106,8 +106,12 @@ final class StatePersister {
         var keptPastePaths = backups.filePaths
         for collection in state.collections {
             for item in collection.items {
-                guard let url = ItemURLResolver.resolve(item), PastedImageStore.isManaged(url) else { continue }
-                keptPastePaths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path)
+                // The stored path counts even when the bookmark resolves elsewhere (e.g. it followed
+                // a removed original into the Trash while a restore brought the paste back).
+                let candidates = [ItemURLResolver.resolve(item), item.urlString.flatMap(fileURL(fromStored:))]
+                for url in candidates.compactMap({ $0 }) where PastedImageStore.isManaged(url) {
+                    keptPastePaths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path)
+                }
             }
         }
         PastedImageStore.pruneOrphans(keepingPaths: keptPastePaths)
@@ -168,8 +172,17 @@ final class StatePersister {
                 if let current = ItemURLResolver.resolve(item), PastedImageStore.isManaged(current) {
                     continue
                 }
+                let stored = item.urlString.flatMap(fileURL(fromStored:))
+                // Restored copy already at the stored path, but the bookmark followed the removed
+                // original (into the Trash) and wins resolution — point it back at the copy.
+                if let stored, PastedImageStore.isManaged(stored),
+                   FileManager.default.fileExists(atPath: stored.path) {
+                    state.collections[ci].items[ii].bookmarkData = MinimalBookmark.data(for: stored)
+                    changed = true
+                    continue
+                }
                 let candidates = [
-                    item.urlString.flatMap(fileURL(fromStored:)),
+                    stored,
                     item.bookmarkData.flatMap { MinimalBookmark.resolve($0)?.url },
                 ]
                 guard let local = candidates.lazy.compactMap({ $0 })
@@ -350,6 +363,8 @@ final class StatePersister {
     /// Keep up to 3 backups of a file that could not be used as-is: `state.json.bak`, `.bak.1`,
     /// `.bak.2` (newest → oldest). `data == nil` means the bytes could not be read, so the file
     /// itself is moved into the newest slot.
+    /// When the older slots cannot shift, the backup goes to a uniquely named `state.json.bak.<uuid>`
+    /// instead of overwriting the newest one (prune still reads it as a `state.json.bak*`).
     /// - Returns: the newest backup, or `nil` when it could not be written.
     static func rotateStateBackups(writing data: Data?, beside fileURL: URL) -> URL? {
         let dir = fileURL.deletingLastPathComponent()
@@ -357,23 +372,34 @@ final class StatePersister {
         let bak1 = dir.appendingPathComponent("state.json.bak.1")
         let bak2 = dir.appendingPathComponent("state.json.bak.2")
         let fm = FileManager.default
-        try? fm.removeItem(at: bak2)
-        if fm.fileExists(atPath: bak1.path) {
-            try? fm.moveItem(at: bak1, to: bak2)
-        }
-        if fm.fileExists(atPath: bak.path) {
-            try? fm.moveItem(at: bak, to: bak1)
-        }
+        let rotated = shiftBackup(bak1, to: bak2) && shiftBackup(bak, to: bak1)
+        let target = rotated ? bak : dir.appendingPathComponent("state.json.bak.\(UUID().uuidString)")
         do {
             if let data {
-                try data.write(to: bak, options: [.atomic])
+                try data.write(to: target, options: [.atomic])
             } else {
-                try fm.moveItem(at: fileURL, to: bak)
+                try fm.moveItem(at: fileURL, to: target)
             }
-            return bak
+            return target
         } catch {
             Feedback.report("state.json backup failed", error: error)
             return nil
+        }
+    }
+
+    /// Move `source` into `destination`, dropping what was there. True when `source` is gone.
+    private static func shiftBackup(_ source: URL, to destination: URL) -> Bool {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: source.path) else { return true }
+        do {
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            try fm.moveItem(at: source, to: destination)
+            return true
+        } catch {
+            Feedback.report("state.json backup rotation failed", error: error)
+            return false
         }
     }
 

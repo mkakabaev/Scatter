@@ -51,6 +51,7 @@ extension WindowBackgroundDragView.Host {
 
     /// Escape also ends the session with no operation, but inside AppKit's drag loop — local key
     /// monitors never see it. A real drop ends on mouse-up; a cancel ends on the key with the button held.
+    /// Only sound while the session ends without a slide-back animation (`beginItemDraggingSession`).
     private static func sessionEndedByCancel() -> Bool {
         if NSApp.currentEvent?.type == .keyDown { return true }
         return NSEvent.pressedMouseButtons & 1 != 0
@@ -173,6 +174,9 @@ extension WindowBackgroundDragView.Host {
             cleanups.forEach { $0() }
         }
 
-        beginDraggingSession(with: draggingItems, event: event, source: self)
+        let session = beginDraggingSession(with: draggingItems, event: event, source: self)
+        // `endedAt` must run at the mouse-up / Escape itself (`sessionEndedByCancel`): after a
+        // slide-back the button may already be up on a cancel, which would commit the hover.
+        session.animatesToStartingPositionsOnCancelOrFail = false
     }
 }

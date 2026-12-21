@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-17
+**Last reviewed:** 2026-12-21
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -18,7 +18,7 @@ Do not treat as end-user documentation.
 - Give apps Open With UI, badge, or storage; never export app bundles on external drag.
 - Persist free-form drag mid-flight — commit only via `SnapToGrid.placeReplacing` (no separate Snap to Grid command).
 - Put a live `pasted-images/` path on the pasteboard — always `PastedImageStore.makeDragTempCopy`.
-- Share one managed paste file across two tiles (Option-clone must copy; abort + beep on failure).
+- Share one managed paste file across two tiles (Option-clone must copy; ingest of an existing `pasted-images/` file copies it too — `PasteboardContents.owningManagedPastes`; abort + beep on failure).
 - Silently replace an unreadable `state.json` — rotate backup, seed, alert (main window shown for that alert).
 - Auto-migrate or copy libraries between `Scatter` and `Scatter Dev`.
 - Remove canvas items with Delete / ⌫ (UI Remove / Dock Trash only).
@@ -118,11 +118,11 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `Qu
 - Custom tile PNGs: `icons/<itemID>.png` sidecars (never inline in JSON). `iconPNGData` is session memory only — write sidecar first (`ItemIconStore`). Launch hydrate loads existing sidecars. Media thumbs on Finder ingest (`FileThumbnailEnricher`).
 - ⌘V bitmaps and Screenshot UI file-promise drops: `pasted-images/` beside `icons/` (`PastedImageStore`). Normal **file** items; remove / delete collection → `NSWorkspace.recycle` (not unlink). Option-clone of managed paste: see [Must never](#must-never).
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert — except quit flush (`Feedback.report` only). Bootstrap writes (seed / refresh, at launch or after restore) surface via `bootstrapSaveFailed`; **Save Snapshot…** aborts with an alert when its flush fails.
-- Unreadable / undecodable `state.json`: see [Must never](#must-never) (rotate up to 3 backups, starter seed, launch alert naming the backup).
+- Unreadable / undecodable `state.json`: see [Must never](#must-never) (rotate up to 3 backups, starter seed, launch alert naming the backup). If an older slot cannot shift, the backup goes to a unique `state.json.bak.<uuid>` — never over the newest backup.
 - One bad item or collection shell is skipped (lossy); same backup + launch alert with count. Invalid settings `HexColor` → default background; invalid item hex → clear swatch — neither fails decode / seeds.
 - Launch bootstrap: strip Open With from **app** items; recompute `position` from `gridColumn`/`gridRow`; prune orphan icons / unreferenced pastes only on clean load (skip prune when `loadProblem`). Prune also keeps sidecars referenced by any `state.json.bak*` (raw JSON ids / file paths) and is skipped while a backup cannot be parsed — the launch after a load problem looks clean.
 - Unknown JSON keys ignored on decode, dropped on next save.
-- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; export and restore's unzip/validate run off the main thread; restore's stage-swap runs on the main actor, then `StatePersister.reloadFromDisk` (cancel pending save right before the swap — never flush stale memory over the restore). Validation requires at least one decodable collection. The post-restore reload repoints file items that reference another library’s `pasted-images/<name>` at this library’s same-named copy (`adoptRestoredPastes`; never on normal launch). Failed restore: roll back only what was moved/installed, keep memory as the library (rewrite it, no reload) and show the alert; if rollback itself fails, keep `.restore-backup-*` in Application Support and name it in the alert. Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
+- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; export and restore's unzip/validate run off the main thread; restore's stage-swap runs on the main actor, then `StatePersister.reloadFromDisk` (cancel pending save right before the swap — never flush stale memory over the restore). Validation requires at least one decodable collection and rejects any symlink or special file in the unpacked archive; a symlinked live `pasted-images/` owns nothing (`isManaged` false) and a symlinked `icons/` is never pruned. The post-restore reload repoints file items that reference another library’s `pasted-images/<name>` at this library’s same-named copy, and points a bookmark that moved away (e.g. into the Trash) back at an existing managed `urlString` (`adoptRestoredPastes`; never on normal launch). Prune keeps a managed `urlString` path even when the bookmark resolves elsewhere. While a confirmed restore unpacks, `AppStore.isRestoringSnapshot` blocks UI and survives hide; a second restore beeps. Failed restore: roll back only what was moved/installed, keep memory as the library (rewrite it, no reload) and show the alert; if rollback itself fails, keep `.restore-backup-*` in Application Support and name it in the alert. Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
 
 ### Domain model
 
@@ -220,7 +220,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
-| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
+| Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. One step per Escape: the duplicate AppKit cancel after closing search / palette / Colors does nothing (`suppressHideFromCancel`). Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
@@ -252,7 +252,9 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Sidebar cross-collection: list-wide `SidebarItemDropSurface` + per-row views registered with the session (screen frames read live per probe — never cached, they go stale on window move / scroll); target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `ItemDragSessionController.hoverCollectionID`. If AppKit finds no destination (cursor in gap/filler while highlight shows), `draggingSession:endedAt` still commits that hover — never when the session ended by Escape (AppKit's drag loop eats the key; detected in `endedAt`).
 - Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
 - Crossing a collection clears selection; drop calls `selectCollection`.
+- Item drags never slide back on cancel / fail (`animatesToStartingPositionsOnCancelOrFail = false`) so `endedAt` runs at the mouse-up / Escape itself — the Escape check depends on it.
 - Single-item drop target only while icon center is in the snap lattice, not over another collection, and not the source cell — else leave in place (no nearest-cell snap).
+- Lattice / auto-place row bounds count rows that fit at real row heights as well as empty-row pitch (`gridBounds` / `placementGridBounds` with `pitches`), so every visible row stays droppable at high `emptyRowHeightFactor`.
 - Grid chrome (single only): `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`. Pale lattice once the icon is in the snap lattice (including the source cell — not gated on a different landing). Dashed target only for a non-source landing = pale cell bounds (`previewFrame`), not painted title size.
 - **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`.
 - Option outside is a no-op. Successful external copy leaves the tile(s).
@@ -263,7 +265,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Empty **rows** compress (`emptyRowHeightFactor`); empty **columns** do not. Consecutive empty rows preserved.
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
 - Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
-- Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved). Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
+- Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved: a shared drop point adds last-to-first; keyboard ⌘V's precomputed free cells add first-to-last). Canvas drops are refused (beep, owned pastes recycled) while blocking UI is up, including a restore in flight. Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
 - Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `BlockingModal.snapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no pale drag lattice while hovering.
 - Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
@@ -272,11 +274,11 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Pastes written for an ingest (`PasteboardContents.materializedPastes`: bitmap ⌘V, file-promise drop) are recycled when the batch does not land (busy, no collection, Cancel, hide).
 - Only file and http(s) URLs become tiles; other schemes (`vnc:`, `mailto:`, …) are dropped by `PasteboardIngest` / `LauncherItemFactory`.
 - Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide; hide-cancelled work resumes on the next show — `resumeInterruptedEnrichment`).
-- ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-promise image drops (Screenshot UI): `readMaterializingFilePromises` on drop commit only — never in drag-update `read`. File-path fallthrough: see [Must never](#must-never).
+- ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-promise image drops (Screenshot UI): `readMaterializingFilePromises` on drop commit only — never in drag-update `read` — unless `read` holds a durable (non-`/var/folders`) file URL; one managed paste per promised bitmap. Browser image drags become image tiles, not links. File-path fallthrough: see [Must never](#must-never).
 - Web links: http(s) only; no Open With dialog.
 - URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
-- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters). Icon / manifest downloads over their byte cap are rejected, never truncated (`WebLinkHTTP`); icon frames over `WebFavicon.maxSourcePixels` are skipped before decode.
+- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters). A link whose response is itself an image uses that picture, square-cropped like image-file posters (`FileThumbnailGenerator.squarePNGData`). Icon / manifest downloads over their byte cap are rejected, never truncated (`WebLinkHTTP`); icon frames over `WebFavicon.maxSourcePixels` are skipped before decode. Page-chosen URLs (icons, manifests, redirects) never reach loopback / private / link-local hosts unless the pasted link is itself local, and redirects never downgrade https → http (`WebLinkHTTP.FetchPolicy`).
 
 ### Open With
 

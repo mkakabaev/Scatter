@@ -26,6 +26,7 @@ enum LibrarySnapshot {
         case zipFailed(String)
         case stagingFailed
         case rollbackFailed(backupPath: String)
+        case unsafeEntry(String)
 
         var errorDescription: String? {
             switch self {
@@ -45,6 +46,8 @@ enum LibrarySnapshot {
             case .rollbackFailed(let backupPath):
                 return "The restore failed and the previous library could not be put back. "
                     + "Its files are kept in \(backupPath)."
+            case .unsafeEntry(let name):
+                return "The snapshot contains a link or special file (\(name)) and was not restored."
             }
         }
     }
@@ -139,6 +142,7 @@ enum LibrarySnapshot {
         let prepared = PreparedRestore(unpack: unpack, incoming: incoming)
         do {
             try unzip(snapshotURL, to: unpack)
+            try rejectUnsafeEntries(in: unpack)
             let root = try resolvedArchiveRoot(in: unpack)
             try validateArchive(at: root)
             try fm.copyItem(
@@ -213,6 +217,29 @@ enum LibrarySnapshot {
             try fm.removeItem(at: destination)
         }
         try fm.copyItem(at: source, to: destination)
+    }
+
+    /// `unzip` recreates symlinks that stay inside the archive, and `copyItem` / `moveItem` carry
+    /// them into Application Support, where prune and paste recycling would follow them. Only plain
+    /// files and folders may come in.
+    private static func rejectUnsafeEntries(in unpack: URL) throws {
+        let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: unpack,
+            includingPropertiesForKeys: keys,
+            options: [],
+            errorHandler: { _, _ in false }
+        ) else {
+            throw SnapshotError.stagingFailed
+        }
+        for case let url as URL in enumerator {
+            let values = try url.resourceValues(forKeys: Set(keys))
+            let isPlain = values.isSymbolicLink != true
+                && (values.isRegularFile == true || values.isDirectory == true)
+            guard isPlain else {
+                throw SnapshotError.unsafeEntry(url.lastPathComponent)
+            }
+        }
     }
 
     private static func resolvedArchiveRoot(in unpack: URL) throws -> URL {

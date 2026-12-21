@@ -104,7 +104,11 @@ extension AppStore {
                 var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
                 let canvas = canvasSizeFromWindowSettings()
                 // Fully-visible columns only — do not pack into an overhang that would add a right chevron.
-                let bounds = SnapToGrid.placementGridBounds(canvasSize: canvas, settings: prefs)
+                let bounds = SnapToGrid.placementGridBounds(
+                    canvasSize: canvas,
+                    settings: prefs,
+                    pitches: .make(items: $0.collections[dest].items, settings: prefs)
+                )
                 for var placed in clones {
                     let free = SnapToGrid.nearestFreeCell(
                         from: .init(column: 0, row: 0),
@@ -236,7 +240,11 @@ extension AppStore {
             for: proposed,
             items: collection.items,
             settings: state.settings,
-            bounds: SnapToGrid.gridBounds(canvasSize: canvas, settings: state.settings)
+            bounds: SnapToGrid.gridBounds(
+                canvasSize: canvas,
+                settings: state.settings,
+                pitches: .make(items: collection.items, settings: state.settings)
+            )
         )
         prepared.gridColumn = provisional.column
         prepared.gridRow = provisional.row
@@ -425,7 +433,11 @@ extension AppStore {
                 var occupied = Set($0.collections[dest].items.map { SnapToGrid.cell(of: $0) })
                 let canvas = canvasSizeFromWindowSettings()
                 // Fully-visible columns only — do not pack into an overhang that would add a right chevron.
-                let bounds = SnapToGrid.placementGridBounds(canvasSize: canvas, settings: prefs)
+                let bounds = SnapToGrid.placementGridBounds(
+                    canvasSize: canvas,
+                    settings: prefs,
+                    pitches: .make(items: $0.collections[dest].items, settings: prefs)
+                )
                 for var item in moving {
                     let free = SnapToGrid.nearestFreeCell(
                         from: .init(column: 0, row: 0),

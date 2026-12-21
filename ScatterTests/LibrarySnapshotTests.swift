@@ -110,6 +110,40 @@ final class LibrarySnapshotTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: support.appendingPathComponent("state.json")), liveData)
     }
 
+    func testRestoreRejectsArchiveWithSymlinkedSidecarDirectory() throws {
+        let support = tempDir.appendingPathComponent("support4", isDirectory: true)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        var state = AppState.empty
+        state.collections = [AppState.Collection(name: "Live", sortIndex: 0, items: [])]
+        let liveData = try JSONEncoder().encode(state)
+        try liveData.write(to: support.appendingPathComponent("state.json"))
+
+        let archive = tempDir.appendingPathComponent("link.scatterlib")
+        try LibrarySnapshot.export(from: support, to: archive)
+
+        let staging = tempDir.appendingPathComponent("link-stage", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try runTool("/usr/bin/unzip", ["-q", archive.path, "-d", staging.path], in: tempDir)
+        try FileManager.default.createDirectory(
+            at: staging.appendingPathComponent("icons", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        // macOS `unzip` refuses links that leave the archive; one that stays inside still unpacks.
+        try FileManager.default.createSymbolicLink(
+            atPath: staging.appendingPathComponent("pasted-images").path,
+            withDestinationPath: "icons"
+        )
+        try FileManager.default.removeItem(at: archive)
+        // `-y` stores the link itself rather than its target.
+        try runTool("/usr/bin/zip", ["-r", "-y", "-X", "-q", archive.path, "."], in: staging)
+
+        XCTAssertThrowsError(try LibrarySnapshot.restore(from: archive, into: support)) { error in
+            XCTAssertEqual(error as? LibrarySnapshot.SnapshotError, .unsafeEntry("pasted-images"))
+        }
+        XCTAssertEqual(try Data(contentsOf: support.appendingPathComponent("state.json")), liveData)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: support.appendingPathComponent("pasted-images").path))
+    }
+
     private func runTool(_ path: String, _ arguments: [String], in directory: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)

@@ -22,7 +22,12 @@ enum WebFavicon {
     }
 
     /// Safari-oriented order: square OG touch art, apple-touch, manifest, generic `<link rel=icon>`, well-known paths.
-    static func iconCandidates(html: String?, pageURL: URL, finalURL: URL) async -> [URL] {
+    static func iconCandidates(
+        html: String?,
+        pageURL: URL,
+        finalURL: URL,
+        policy: WebLinkHTTP.FetchPolicy
+    ) async -> [URL] {
         var candidates: [URL] = []
         if let html {
             if let og = squareOGImageURL(in: html, base: finalURL) {
@@ -31,7 +36,7 @@ enum WebFavicon {
             candidates.append(contentsOf: appleTouchIconURLs(in: html, base: finalURL))
             if let manifest = manifestURL(in: html, base: finalURL) {
                 if Task.isCancelled { return candidates }
-                candidates.append(contentsOf: await manifestIconURLs(from: manifest))
+                candidates.append(contentsOf: await manifestIconURLs(from: manifest, policy: policy))
             }
             candidates.append(contentsOf: genericIconURLs(in: html, base: finalURL))
         }
@@ -177,8 +182,8 @@ enum WebFavicon {
     }
 
     /// Icons from a web app manifest, largest declared size first. Skips SVG and monochrome entries.
-    private static func manifestIconURLs(from manifestURL: URL) async -> [URL] {
-        guard let data = await WebLinkHTTP.downloadManifest(manifestURL) else { return [] }
+    private static func manifestIconURLs(from manifestURL: URL, policy: WebLinkHTTP.FetchPolicy) async -> [URL] {
+        guard let data = await WebLinkHTTP.downloadManifest(manifestURL, policy: policy) else { return [] }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let icons = root["icons"] as? [[String: Any]] else { return [] }
 

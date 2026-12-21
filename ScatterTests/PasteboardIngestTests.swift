@@ -187,6 +187,37 @@ final class PasteboardIngestTests: XCTestCase {
         )
     }
 
+    func testBrowserImageDragBecomesManagedPasteNotLink() throws {
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        pasteboard.setString("https://example.com/cat.webp", forType: .URL)
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setString("public.png", forType: .promisedFileContentType)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(contents.items.count, 1)
+        let managed = contents.items[0].url
+        defer { PastedImageStore.removeIfManaged(managed) }
+        XCTAssertTrue(PastedImageStore.isManaged(managed))
+        XCTAssertEqual(contents.materializedPastes, [managed])
+    }
+
+    func testFilePromiseWithDurableFileKeepsFile() throws {
+        let file = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".scatter-durable-\(UUID().uuidString).png")
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        try png.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        pasteboard.writeObjects([file as NSURL])
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(contents.items.map { $0.url.resolvingSymlinksInPath().path }, [file.resolvingSymlinksInPath().path])
+        XCTAssertEqual(contents.materializedPastes, [])
+    }
+
     func testFilePromiseAbsentKeepsNormalFileURL() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-normal-\(UUID().uuidString).png")

@@ -128,14 +128,17 @@ extension CanvasView {
 
     /// Add a batch so it reads on the grid in the order it was dropped or pasted.
     /// Items that share one drop point each take that cell and push the previous arrival right,
-    /// so they go in last-to-first. Items that already have their own free cell are unaffected.
+    /// so they go in last-to-first. Items with their own precomputed points (keyboard ⌘V) go
+    /// first-to-last: each point assumes the earlier items already fill their rows, and the drop
+    /// snap measures row pitch against the collection as it is when the item arrives.
     /// `openWithWorkspaceApp` is the handler resolved for the whole batch (nil = unset).
     private func addInPasteboardOrder(
         _ items: [LauncherItem],
         openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil,
         openWithWorkspaceAppIDs: Set<UUID> = []
     ) {
-        for item in items.reversed() {
+        let sharesDropPoint = items.allSatisfy { $0.position == items.first?.position }
+        for item in sharesDropPoint ? Array(items.reversed()) : items {
             if item.kind == .url {
                 store.addWebLink(item)
             } else {
@@ -151,19 +154,36 @@ extension CanvasView {
             x: max(0, canvasPoint.x - tileWidth / 2),
             y: max(0, canvasPoint.y - tileHeight / 2)
         )
-        guard let urls = AddItemsPanel.run() else { return }
-        let items = urls.compactMap { LauncherItemFactory.makeItem(from: $0, at: dropPoint) }
-        commitIngest(items)
+        guard let urls = AddItemsPanel.run(),
+              let contents = owningManagedPastes(PasteboardContents(items: urls.map { .init(url: $0, title: nil) }))
+        else { return }
+        let items = contents.items.compactMap { LauncherItemFactory.makeItem(from: $0.url, at: dropPoint) }
+        commitIngest(items, ownedPastes: contents.materializedPastes)
+    }
+
+    /// `PasteboardContents.owningManagedPastes`, or nil after recycling the batch’s own pastes
+    /// (the failed copy already beeped).
+    private func owningManagedPastes(_ contents: PasteboardContents) -> PasteboardContents? {
+        if let owned = contents.owningManagedPastes() { return owned }
+        discardOwnedPastes(contents.materializedPastes)
+        return nil
     }
 
     /// AppKit canvas drop: `location` is in the empty-canvas view (flipped).
     /// URL drops from a non-default browser pre-set Always Open in that browser (frontmost heuristic).
     /// A sole `.scatterlib` file restores the library (confirm first) instead of ingesting a tile.
     func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) {
+        // A restore in flight would discard the tiles; a second `.scatterlib` would race it.
+        if store.isPresentingBlockingUI {
+            discardOwnedPastes(contents.materializedPastes)
+            Feedback.somethingWentWrong()
+            return
+        }
         if let snapshotURL = LibrarySnapshot.soleSnapshotURL(in: contents) {
             presentSnapshotRestore(from: snapshotURL)
             return
         }
+        guard let contents = owningManagedPastes(contents) else { return }
         let dropPoint = CGPoint(
             x: max(0, location.x - tileWidth / 2),
             y: max(0, location.y - tileHeight / 2)
@@ -202,6 +222,8 @@ extension CanvasView {
             }
             contents = .materializedPaste(fileURL)
         }
+        guard let owned = owningManagedPastes(contents) else { return }
+        contents = owned
         let bindSafari = PasteboardIngest.containsLinkPresentationMetadata(on: pasteboard)
 
         let location = canvasPoint ?? canvasPointUnderMouse()
