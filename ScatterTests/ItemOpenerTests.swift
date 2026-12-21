@@ -135,6 +135,59 @@ final class ItemOpenerTests: XCTestCase {
         XCTAssertNil(plan.openWithURL)
     }
 
+    // MARK: - Saved Open With that no longer resolves (no silent fallback)
+
+    private let missingBundleID = "com.kakabaev.scatter.tests.no-such-app"
+
+    /// Bookmark to an `.app` that was then deleted.
+    private func deletedAppBookmark(in dir: URL) throws -> Data {
+        let app = dir.appendingPathComponent("Gone Helper.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let bookmark = try XCTUnwrap(MinimalBookmark.data(for: app))
+        try FileManager.default.removeItem(at: app)
+        return bookmark
+    }
+
+    func testPrepareOpenFailsForFileWhenSavedOpenWithBundleIDMissing() throws {
+        let file = try makeTempDir().appendingPathComponent("doc.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        var item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+        item.openWithBundleIdentifier = missingBundleID
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)
+        XCTAssertEqual(failureMessage(result), ItemOpener.missingOpenWithMessage(applicationURL: nil))
+    }
+
+    func testPrepareOpenFailsForFileWhenSavedOpenWithBookmarkMissing() throws {
+        let dir = try makeTempDir()
+        let file = dir.appendingPathComponent("doc.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        var item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+        item.openWithBookmarkData = try deletedAppBookmark(in: dir)
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)
+        XCTAssertEqual(failureMessage(result), ItemOpener.missingOpenWithMessage(applicationURL: nil))
+    }
+
+    func testPrepareOpenFailsForURLWhenSavedOpenWithMissing() throws {
+        var item = LauncherItem(kind: .url, urlString: "https://example.com", displayName: "Example", position: .zero)
+        item.openWithBundleIdentifier = missingBundleID
+        item.openWithBookmarkData = try deletedAppBookmark(in: makeTempDir())
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)
+        XCTAssertEqual(failureMessage(result), ItemOpener.missingOpenWithMessage(applicationURL: nil))
+    }
+
+    func testPrepareOpenIgnoresStoredOpenWithForApps() throws {
+        let dir = try makeTempDir()
+        let app = dir.appendingPathComponent("Fake.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        var item = LauncherItem(kind: .app, urlString: app.path, displayName: "Fake", position: .zero)
+        item.openWithBundleIdentifier = missingBundleID
+        item.openWithBookmarkData = try deletedAppBookmark(in: dir)
+        let plan = try ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default).get()
+        XCTAssertTrue(plan.isApp)
+        XCTAssertNil(plan.openWithURL)
+        XCTAssertEqual(plan.url.path, app.path)
+    }
+
     func testPrepareRevealSkipsURLItems() {
         let item = LauncherItem(kind: .url, urlString: "https://example.com", displayName: "Example", position: .zero)
         XCTAssertNil(ItemOpener.prepareReveal(item))

@@ -12,7 +12,8 @@ enum AppIdentity {
     static let productReverseDNS = "com.kakabaev.scatter"
 
     static var applicationSupportDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let base = testApplicationSupportBase
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
                 .appendingPathComponent("Library/Application Support", isDirectory: true)
 
@@ -20,6 +21,19 @@ enum AppIdentity {
 
         return base.appendingPathComponent(folderName, isDirectory: true)
     }
+
+    /// Unit tests run inside the dev app (test host), which bootstraps its library before any test
+    /// starts. Give that process a throwaway `…/Application Support` so neither the host launch nor
+    /// the tests read, prune, or write the real `Scatter Dev` library.
+    private static let testApplicationSupportBase: URL? = {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
+            || environment["XCTestSessionIdentifier"] != nil else { return nil }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+            .appendingPathComponent("Application Support", isDirectory: true)
+    }()
 
     /// Xcode builds (`com.kakabaev.scatter.dev`), including Release and Profile.
     static let isDevelopmentBuild = Bundle.main.bundleIdentifier == "com.kakabaev.scatter.dev"

@@ -314,6 +314,8 @@ open "build/Build/Products/Debug/Scatter Dev.app"
 scripts/test.sh   # ScatterTests
 ```
 
+Tests run inside the Dev app as test host; under XCTest `AppIdentity.applicationSupportDirectory` points at a throwaway `$TMPDIR/scatter-tests-<pid>/Application Support/…`, so tests never read or write the real Dev library.
+
 Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install/Scatter.app`. Install + relaunch: `scripts/install.sh`.
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.

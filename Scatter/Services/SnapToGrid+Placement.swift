@@ -185,7 +185,6 @@ extension SnapToGrid {
         }
         var occupied = Set(assignments.values)
         for (id, preferred) in duplicates {
-            occupied.remove(assignments[id]!)
             let free = nearestFreeCell(from: preferred, occupied: occupied, bounds: bounds)
             assignments[id] = free
             occupied.insert(free)

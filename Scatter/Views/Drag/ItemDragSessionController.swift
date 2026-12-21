@@ -146,6 +146,11 @@ final class ItemDragSessionController {
             else { return nil }
             return (id, frame)
         }
+        return Self.collectionID(atScreenPoint: point, rowFrames: frames)
+    }
+
+    /// Row hit for `point` given visible row screen frames in list order (top first).
+    static func collectionID(atScreenPoint point: CGPoint, rowFrames frames: [(id: UUID, frame: CGRect)]) -> UUID? {
         guard !frames.isEmpty else { return nil }
 
         for entry in frames where entry.frame.contains(point) {

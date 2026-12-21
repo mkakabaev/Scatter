@@ -475,6 +475,120 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(after["B"]?.gridRow, 1)
     }
 
+    func testInsertAndDeleteEmptyColumnShiftsGrid() {
+        var items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 1, row: 0, name: "B"),
+            item(column: 2, row: 1, name: "C"),
+        ]
+        SnapToGrid.insertEmptyColumn(before: 1, items: &items, settings: settings)
+        var byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
+        XCTAssertEqual(byName["A"]?.gridColumn, 0)
+        XCTAssertEqual(byName["B"]?.gridColumn, 2)
+        XCTAssertEqual(byName["C"]?.gridColumn, 3)
+        XCTAssertEqual(byName["C"]?.gridRow, 1)
+        XCTAssertTrue(SnapToGrid.canDeleteEmptyColumn(1, items: items))
+
+        SnapToGrid.deleteEmptyColumn(1, items: &items, settings: settings)
+        byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
+        XCTAssertEqual(byName["A"]?.gridColumn, 0)
+        XCTAssertEqual(byName["B"]?.gridColumn, 1)
+        XCTAssertEqual(byName["C"]?.gridColumn, 2)
+    }
+
+    func testCanDeleteEmptyRowAndColumnRejectOccupiedOrTrailing() {
+        let items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 2, row: 2, name: "C"),
+        ]
+        // Occupied.
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(0, items: items))
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(2, items: items))
+        // Empty but nothing below / right to shift.
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(3, items: items))
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(3, items: items))
+        // Negative indices clamp to 0, which is occupied.
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(-1, items: items))
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(-1, items: items))
+        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(1, items: []))
+        // Empty with something after it.
+        XCTAssertTrue(SnapToGrid.canDeleteEmptyRow(1, items: items))
+        XCTAssertTrue(SnapToGrid.canDeleteEmptyColumn(1, items: items))
+
+        var unchanged = items
+        SnapToGrid.deleteEmptyRow(0, items: &unchanged, settings: settings)
+        XCTAssertEqual(unchanged.map(\.gridRow), items.map(\.gridRow))
+    }
+
+    func testTextInsertShiftStopsAtFirstGap() {
+        let items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 1, row: 0, name: "B"),
+            item(column: 3, row: 0, name: "D"),
+            item(column: 0, row: 1, name: "X"),
+        ]
+        let landOn0 = SnapToGrid.positionForGrid(row: 0, column: 0, items: items, settings: settings)
+        let placed = SnapToGrid.placeReplacing(
+            itemID: items[3].id,
+            proposed: landOn0,
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        let byName = Dictionary(uniqueKeysWithValues: placed.map { ($0.displayName, $0) })
+        XCTAssertEqual(byName["X"]?.gridColumn, 0)
+        XCTAssertEqual(byName["X"]?.gridRow, 0)
+        XCTAssertEqual(byName["A"]?.gridColumn, 1)
+        XCTAssertEqual(byName["B"]?.gridColumn, 2, "B fills the gap at column 2")
+        XCTAssertEqual(byName["D"]?.gridColumn, 3, "past the first gap nothing moves")
+    }
+
+    func testPlaceReplacingResolvesDuplicateCellsOfOtherItems() {
+        // Two items persisted on the same cell (e.g. a corrupted or merged layout).
+        let items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 0, row: 0, name: "A2"),
+            item(column: 2, row: 1, name: "M"),
+        ]
+        let land = SnapToGrid.positionForGrid(row: 1, column: 0, items: items, settings: settings)
+        let placed = SnapToGrid.placeReplacing(
+            itemID: items[2].id,
+            proposed: land,
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        let cells = placed.map { SnapToGrid.Cell(column: $0.gridColumn, row: $0.gridRow) }
+        XCTAssertEqual(Set(cells).count, placed.count, "every item ends on its own cell")
+        let byName = Dictionary(uniqueKeysWithValues: placed.map { ($0.displayName, $0) })
+        XCTAssertEqual(byName["M"]?.gridColumn, 0)
+        XCTAssertEqual(byName["M"]?.gridRow, 1)
+    }
+
+    func testNearestFreeCellPastFullBoundsAddsRow() {
+        let bounds = SnapToGrid.Cell(column: 1, row: 1)
+        let occupied: Set<SnapToGrid.Cell> = [
+            .init(column: 0, row: 0), .init(column: 1, row: 0),
+            .init(column: 0, row: 1), .init(column: 1, row: 1),
+        ]
+        let free = SnapToGrid.nearestFreeCell(from: .init(column: 0, row: 0), occupied: occupied, bounds: bounds)
+        XCTAssertFalse(occupied.contains(free))
+        XCTAssertLessThanOrEqual(free.column, bounds.column, "never past the placement column bound")
+        XCTAssertEqual(free, SnapToGrid.Cell(column: 0, row: 2))
+    }
+
+    func testDragGridLinesPinRightEdgeToCanvas() {
+        let cellW = SnapToGrid.cellWidth(settings: settings)
+        for fraction in stride(from: 0.05, through: 0.95, by: 0.15) {
+            let width = SnapToGrid.origin.x + cellW * (3 + fraction)
+            let size = CGSize(width: width, height: 400)
+            let lines = SnapToGrid.dragGridLines(items: [], settings: settings, canvasSize: size)
+            XCTAssertEqual(lines.columnEdges.last ?? -1, width, accuracy: 0.001, "width \(width)")
+            XCTAssertEqual(lines.columnEdges, lines.columnEdges.sorted(), "edges stay ordered")
+            XCTAssertEqual(Set(lines.columnEdges).count, lines.columnEdges.count, "no duplicate edge")
+        }
+    }
+
     func testNextFreePlacementSkipsOccupiedOrigin() {
         let a = item(column: 0, row: 0, name: "A")
         let placement = SnapToGrid.nextFreePlacement(
