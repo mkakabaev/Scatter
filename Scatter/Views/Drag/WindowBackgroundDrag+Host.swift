@@ -18,7 +18,11 @@ extension WindowBackgroundDragView {
                 identifier = isCanvasDropTarget ? Self.canvasDropIdentifier : nil
             }
         }
-        var itemFrames: [WindowBackgroundDragView.ItemFrame] = []
+        var itemFrames: [WindowBackgroundDragView.ItemFrame] = [] {
+            didSet {
+                if itemFrames != oldValue { updateItemToolTips() }
+            }
+        }
         var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
         var itemContextMenuBlockedRects: [CGRect] = []
         var itemDragHandling: WindowBackgroundDragView.ItemDragHandling?
@@ -142,5 +146,26 @@ extension WindowBackgroundDragView {
 
             trackWindowDrag(event: event)
         }
+
+        // MARK: - Tooltips
+
+        private func updateItemToolTips() {
+            removeAllToolTips()
+            for item in itemFrames where !item.toolTip.isEmpty {
+                addToolTip(item.frame, owner: self, userData: nil)
+            }
+        }
+    }
+}
+
+extension WindowBackgroundDragView.Host: NSViewToolTipOwner {
+    func view(
+        _ view: NSView,
+        stringForToolTip tag: NSView.ToolTipTag,
+        point: NSPoint,
+        userData data: UnsafeMutableRawPointer?
+    ) -> String {
+        guard let id = itemID(at: point) else { return "" }
+        return itemFrames.last(where: { $0.id == id })?.toolTip ?? ""
     }
 }

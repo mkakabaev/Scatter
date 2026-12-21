@@ -77,9 +77,11 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         }
     }
 
-    struct ItemFrame {
+    struct ItemFrame: Equatable {
         var id: UUID
         var frame: CGRect
+        /// Hover tooltip. Empty shows none.
+        var toolTip: String = ""
     }
 
     /// Canvas tile pointer + internal drop (nil on sidebar chrome / pass-through overlay).
@@ -122,7 +124,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// When true, ordinary clicks pass through (`hitTest` returns nil). Drag routing still
     /// uses registered pasteboard types and z-order, so this view can sit above tiles.
     var passesMouseEventsThrough: Bool = false
-    /// Canvas item frames in this view’s flipped coordinates (for item context-menu hit-testing).
+    /// Canvas item frames in this view’s flipped coordinates (item hit-testing and tooltips —
+    /// tiles are display-only, so SwiftUI `.help` on them never fires).
     var itemFrames: [ItemFrame] = []
     /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
     /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).

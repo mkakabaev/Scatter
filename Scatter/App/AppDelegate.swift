@@ -306,6 +306,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.toolbar = nil
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
+        // Nonactivating: shown by hotkey / status item the app stays inactive, and AppKit
+        // suppresses `.help` tooltips for inactive apps unless this is set.
+        window.allowsToolTipsWhenApplicationIsInactive = true
         window.isMovableByWindowBackground = true
         // Appear on the Space the user is currently viewing (not the Space where the panel last lived).
         window.collectionBehavior.insert(.moveToActiveSpace)

@@ -80,7 +80,8 @@ struct CanvasView: View {
                                 y: origin.y,
                                 width: tileWidth,
                                 height: paintedHeight(for: $0)
-                            )
+                            ),
+                            toolTip: canvasContextMenusBlocked ? "" : $0.displayName
                         )
                     },
                     itemContextMenuItems: { itemID in

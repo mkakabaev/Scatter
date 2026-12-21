@@ -57,7 +57,6 @@ struct LauncherItemView: View {
                 .strokeBorder(selectionStroke, lineWidth: selectionStrokeWidth)
                 .frame(height: huggedFillHeight, alignment: .top)
         }
-        .help(item.displayName)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.displayName)
         .accessibilityValue(item.kind.accessibilityValue)
