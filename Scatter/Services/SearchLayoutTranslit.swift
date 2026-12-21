@@ -21,7 +21,8 @@ enum SearchLayoutTranslit {
 
     // MARK: - Detection
 
-    /// True if any Russian keyboard layout / input source is installed (enabled or not).
+    /// True if a Russian keyboard layout / input source is enabled. macOS bundles Russian layouts
+    /// on every Mac, so the all-installed list would always say yes.
     private static var isRussianInputInstalled: Bool {
         if let cached = cachedRussianInstalled { return cached }
         let value = detectRussianInputInstalled()
@@ -37,12 +38,7 @@ enum SearchLayoutTranslit {
     private static var cachedRussianInstalled: Bool?
 
     private static func detectRussianInputInstalled() -> Bool {
-        if sourcesContainRussian(includeAllInstalled: false) { return true }
-        return sourcesContainRussian(includeAllInstalled: true)
-    }
-
-    private static func sourcesContainRussian(includeAllInstalled: Bool) -> Bool {
-        guard let cfList = TISCreateInputSourceList(nil, includeAllInstalled),
+        guard let cfList = TISCreateInputSourceList(nil, false),
               let sources = cfList.takeRetainedValue() as? [TISInputSource]
         else { return false }
 

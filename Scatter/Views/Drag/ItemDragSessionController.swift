@@ -22,10 +22,6 @@ final class ItemDragSessionController {
     /// Last cursor in canvas drop-view coords from `draggingSession:movedTo:` (sidebar drop must
     /// reuse this — `NSEvent.mouseLocation` at mouse-up can disagree with the highlight probe).
     @ObservationIgnored private(set) var lastCursorInCanvasView: CGPoint?
-    /// Escape (or other cancel) during the session — blocks `endedAt` hover commit.
-    @ObservationIgnored private(set) var wasCancelled = false
-    /// Local Escape monitor for the in-flight session (`nonisolated(unsafe)` for `end` cleanup).
-    @ObservationIgnored nonisolated(unsafe) private var cancelMonitor: Any?
     /// Cursor of the last sidebar hover probe (`movedTo` and `draggingUpdated` both ask per move).
     @ObservationIgnored private var probedCursorInCanvasView: CGPoint?
     /// Canvas drop view for icon-center → screen conversion (looked up once per session).
@@ -48,7 +44,6 @@ final class ItemDragSessionController {
     private var isMulti: Bool { draggingItemIDs.count >= 2 }
 
     func begin(itemIDs: Set<UUID>, primaryID: UUID, hideSource: Bool, grabOffset: CGSize) {
-        removeCancelMonitor()
         draggingItemIDs = itemIDs
         primaryItemID = primaryID
         // Multi: never use the single-item ghost flag — originals stay put at reduced opacity.
@@ -57,13 +52,6 @@ final class ItemDragSessionController {
         self.grabOffset = grabOffset
         lastCursorInCanvasView = nil
         resetSessionCaches()
-        wasCancelled = false
-        cancelMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == UInt16(KeyCode.escape.rawValue) {
-                self?.wasCancelled = true
-            }
-            return event
-        }
     }
 
     func setHidesSource(_ hide: Bool) {
@@ -97,7 +85,6 @@ final class ItemDragSessionController {
     }
 
     func end() {
-        removeCancelMonitor()
         draggingItemIDs = []
         primaryItemID = nil
         hidesSource = false
@@ -105,7 +92,6 @@ final class ItemDragSessionController {
         grabOffset = .zero
         lastCursorInCanvasView = nil
         resetSessionCaches()
-        wasCancelled = false
     }
 
     private func resetSessionCaches() {
@@ -194,13 +180,6 @@ final class ItemDragSessionController {
     func pruneHoverCollection(validIDs: Set<UUID>) {
         guard let id = hoverCollectionID, !validIDs.contains(id) else { return }
         hoverCollectionID = nil
-    }
-
-    private func removeCancelMonitor() {
-        if let cancelMonitor {
-            NSEvent.removeMonitor(cancelMonitor)
-            self.cancelMonitor = nil
-        }
     }
 
     /// Opacity for a canvas tile while this session is active (`1` when not a drag source).

@@ -38,6 +38,19 @@ final class ItemOpenerTests: XCTestCase {
         XCTAssertTrue(pathOrHome)
     }
 
+    func testInheritableEnvironmentDropsScatterProcessKeys() {
+        let filtered = ItemOpener.inheritableEnvironment([
+            "PATH": "/usr/bin",
+            "HOME": "/Users/me",
+            "__CFBundleIdentifier": "com.example.scatter",
+            "XPC_SERVICE_NAME": "application.com.example.scatter.1",
+            "DYLD_INSERT_LIBRARIES": "/tmp/lib.dylib",
+            "__XPC_DYLD_LIBRARY_PATH": "/tmp",
+            "__XPC_TZ": "UTC",
+        ])
+        XCTAssertEqual(filtered, ["PATH": "/usr/bin", "HOME": "/Users/me", "__XPC_TZ": "UTC"])
+    }
+
     func testOpenConfigurationSkipsTZWhenApplyTimeZoneOff() {
         var settings = AppState.Settings.default
         settings.timeZoneIdentifier = "Europe/Moscow"

@@ -203,8 +203,7 @@ extension CanvasView {
                 syncItemDragSidebarHover(cursorInView: cursorInView)
             },
             onSidebarHoverCommit: { itemIDs, isCopy in
-                guard !itemDragSession.wasCancelled,
-                      let dest = itemDragSession.hoverCollectionID else { return false }
+                guard let dest = itemDragSession.hoverCollectionID else { return false }
                 if isCopy {
                     store.copyItems(itemIDs, toCollection: dest)
                 } else {

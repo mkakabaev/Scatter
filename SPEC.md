@@ -190,7 +190,7 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 - Open via `LauncherOpen` → `ItemOpener` / `ItemURLResolver` only. Bookmarks via `MinimalBookmark` (no security scope — see [Must never](#must-never)).
 - `ItemOpener` never touches `AppStore`: it returns a plan or `Failure` (`prepareOpen` / `prepareReveal`) and one launch result. `LauncherOpen` applies them (stale bookmarks, launch gate, hide, alerts).
 - Prefer bookmark over `urlString` when the bookmark target still exists; else fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Stale bookmarks: `AppStore.refreshStaleBookmarks`.
-- **Apps:** no Open With; always open the app itself. Launch / TZ env merge: `ItemOpener` (never replace the whole environment with `["TZ": …]` alone).
+- **Apps:** no Open With; always open the app itself. Launch / TZ env merge: `ItemOpener` (never replace the whole environment with `["TZ": …]` alone; Scatter's own process identity and `DYLD_*` are not forwarded).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal.
 - Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts, and not when the launcher was hidden and shown again before the confirmation (`AppStore.mainWindowShowCount`).
 - Missing target or missing Open With app → alert; do not call `NSWorkspace`.
@@ -233,7 +233,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 
 - Explicit session; empty query keeps overlay.
 - Results A–Z across collections; canvas underneath unfiltered.
-- Optional EN↔RU layout translit when Russian input is installed and query length > 1 (`SearchLayoutTranslit`).
+- Optional EN↔RU layout translit when a Russian input source is enabled (not merely bundled with macOS) and query length > 1 (`SearchLayoutTranslit`).
 - Highlight: `searchSession.selectedItemID` — solid `selectedControlColor` row fill. Row colors resolve for the overlay’s system appearance, not the canvas fill. Moving the selection scrolls instantly (no animation) so the selected row keeps the same gap from the top and bottom edges as the list's own top/bottom padding (`SearchOverlayView.listEdgeGap`, `reveal`).
 - Item swatch paints a plate behind the row icon only (selection never changes it); titles keep system label colors.
 - URL items also match on stored `urlString` (no disk/bookmark resolution), skipping `scheme://` and a leading `www.`.

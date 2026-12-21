@@ -331,12 +331,23 @@ enum ItemOpener {
         guard !tz.isEmpty else { return configuration }
         // `OpenConfiguration.environment` replaces inheritance when non-nil — merge onto the
         // current process environment so PATH/HOME/etc. survive, then overlay TZ / __XPC_TZ.
-        var environment = ProcessInfo.processInfo.environment
+        var environment = inheritableEnvironment(ProcessInfo.processInfo.environment)
         for (key, value) in tz {
             environment[key] = value
         }
         configuration.environment = environment
         return configuration
+    }
+
+    /// Scatter's own environment minus keys that describe Scatter's process rather than the user's
+    /// session: its bundle / launchd identity, and Xcode's dylib injection (`DYLD_*`, also XPC-forwarded).
+    static func inheritableEnvironment(_ environment: [String: String]) -> [String: String] {
+        environment.filter { key, _ in
+            key != "__CFBundleIdentifier"
+                && key != "XPC_SERVICE_NAME"
+                && !key.hasPrefix("DYLD_")
+                && !key.hasPrefix("__XPC_DYLD_")
+        }
     }
 
     /// `nil` for URL items (nothing on disk to reveal).

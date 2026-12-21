@@ -495,7 +495,9 @@ extension SnapToGrid {
             return free
         }
 
-        for radius in 1...64 {
+        // From the origin the scan above already covered every cell within `limit`.
+        let scannedAll = start == Cell(column: 0, row: 0)
+        for radius in 1...64 where !scannedAll {
             for row in (start.row - radius)...(start.row + radius) {
                 for column in (start.column - radius)...(start.column + radius) {
                     if abs(row - start.row) != radius && abs(column - start.column) != radius {

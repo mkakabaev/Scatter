@@ -2,7 +2,7 @@
 
 Remaining findings from the full-app review. The high and medium findings were fixed in `b0cf122`; everything below is still open. Each item was traced in code but not reproduced in the running app unless noted.
 
-**Status (after `c437c9b`):** fixed 1–5, 7, 9–16, 18–20, the flaky `KeyMonitorTests` test, and a found-later bug where tile drops hit only the topmost sidebar row (`SidebarRowFrameNSView.screenFrame`, covered by `SidebarRowFrameTests`); added `WebHTMLTests`, host-less URL and grid-cleanup tests; `SPEC.md` updated. Skipped on purpose: 6 (the restore replaces the library anyway), 8 and 22 (optional cleanup), 17 (harmless without Russian enabled), 21 and 23 (about a millisecond; measured hashing at ~0.25 ms per 500 KB). The four manual checks below are still open.
+**Status (after `c437c9b`):** fixed 1–5, 7, 9–16, 18–20, the flaky `KeyMonitorTests` test, and a found-later bug where tile drops hit only the topmost sidebar row (`SidebarRowFrameNSView.screenFrame`, covered by `SidebarRowFrameTests`); added `WebHTMLTests`, host-less URL and grid-cleanup tests; `SPEC.md` updated. Later also fixed: 8, 17, 21 and 22. Skipped on purpose: 6 (the restore replaces the library anyway) and 23 (measured hashing at ~0.25 ms per 500 KB). The four manual checks below passed (confirmed by the owner). What remains is the test coverage list at the end.
 
 **Before starting:** read `SPEC.md` and `AGENTS.md`. Update `SPEC.md` when a contract changes, and finish with `scripts/test.sh` (it runs `xcodegen generate`, builds, and runs `ScatterTests`). Locations are given as symbols first; line numbers are as of `c437c9b`.
 
@@ -12,7 +12,7 @@ Remaining findings from the full-app review. The high and medium findings were f
 - **Browser image drags make image tiles** (`PasteboardIngest.readMaterializingFilePromises`).
 - **Item drags have no slide-back animation** (`WindowBackgroundDrag+ItemSession.swift`, `beginItemDraggingSession`). The Escape check in `sessionEndedByCancel` depends on it.
 
-## Still needs a manual check (from `b0cf122`)
+## Manual checks (from `b0cf122`) — passed
 
 1. Escape during a tile drag over another collection's sidebar row leaves the tile in place.
 2. Dropping a tile in the gap beside a highlighted sidebar row still moves it there.
