@@ -39,13 +39,17 @@ enum WebHTML {
 
     /// Prefer `<title>` (browser tab title), then Open Graph / Twitter. Decodes common HTML entities.
     /// Drops titles that still contain U+FFFD (wrong encoding) so the host label stays until a good fetch.
+    /// Capped at `maxTitleLength` characters (the title becomes the tile name, saved and searched).
     static func pageTitle(in html: String) -> String? {
         let raw = htmlTitle(in: html)
             ?? metaContent(in: html, property: "og:title")
             ?? metaContent(in: html, name: "twitter:title")
         guard let raw, !hasReplacementCharacters(raw) else { return nil }
-        return raw
+        guard raw.count > maxTitleLength else { return raw }
+        return String(raw.prefix(maxTitleLength)).trimmingCharacters(in: .whitespaces)
     }
+
+    static let maxTitleLength = 256
 
     static func metaContent(in html: String, property: String? = nil, name: String? = nil) -> String? {
         guard let regex = try? NSRegularExpression(
@@ -149,31 +153,37 @@ enum WebHTML {
         return decoded.isEmpty ? nil : decoded
     }
 
-    private static func decodeHTMLEntities(_ string: String) -> String {
-        var result = string
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&apos;", with: "'")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
-        // Numeric entities: &#123; / &#x1F4A9;
-        if let regex = try? NSRegularExpression(pattern: #"&#(x?[0-9A-Fa-f]+);"#) {
-            let ns = result as NSString
-            let matches = regex.matches(in: result, range: NSRange(location: 0, length: ns.length))
-            for match in matches.reversed() {
-                let body = ns.substring(with: match.range(at: 1))
-                let scalar: Unicode.Scalar?
-                if body.lowercased().hasPrefix("x") {
-                    scalar = UInt32(body.dropFirst(), radix: 16).flatMap(Unicode.Scalar.init)
-                } else {
-                    scalar = UInt32(body).flatMap(Unicode.Scalar.init)
-                }
-                guard let scalar else { continue }
-                result = (result as NSString).replacingCharacters(in: match.range, with: String(scalar))
-            }
+    private static let namedEntities: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",
+    ]
+
+    /// One pass, so decoded text is never decoded again (`&amp;lt;` → `&lt;`, not `<`).
+    /// Control characters (`&#0;`, raw tabs / newlines) become spaces.
+    static func decodeHTMLEntities(_ string: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"&(?:#([0-9]+)|#[xX]([0-9A-Fa-f]+)|([A-Za-z]+));"#) else {
+            return string
         }
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ns = string as NSString
+        var result = ""
+        var cursor = 0
+        for match in regex.matches(in: string, range: NSRange(location: 0, length: ns.length)) {
+            result += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            cursor = match.range.location + match.range.length
+            let replacement: String?
+            if match.range(at: 1).location != NSNotFound {
+                replacement = UInt32(ns.substring(with: match.range(at: 1))).flatMap(Unicode.Scalar.init).map(String.init)
+            } else if match.range(at: 2).location != NSNotFound {
+                replacement = UInt32(ns.substring(with: match.range(at: 2)), radix: 16)
+                    .flatMap(Unicode.Scalar.init).map(String.init)
+            } else {
+                replacement = namedEntities[ns.substring(with: match.range(at: 3)).lowercased()]
+            }
+            result += replacement ?? ns.substring(with: match.range)
+        }
+        result += ns.substring(from: cursor)
+        let cleaned = String(String.UnicodeScalarView(result.unicodeScalars.map {
+            $0.properties.generalCategory == .control ? " " : $0
+        }))
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

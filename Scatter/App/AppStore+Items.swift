@@ -51,9 +51,11 @@ extension AppStore {
     }
 
     /// Option-drag copy onto the same collection: insert a clone and place it at `point`.
-    func copyItem(_ itemID: UUID, toPoint point: CGPoint, canvasSize: CGSize) {
-        guard let original = findItem(itemID) else { return }
-        guard let clone = makeItemClone(of: original) else { return }
+    /// - Returns: `false` when nothing was copied (missing item, or the managed-paste clone failed).
+    @discardableResult
+    func copyItem(_ itemID: UUID, toPoint point: CGPoint, canvasSize: CGSize) -> Bool {
+        guard let original = findItem(itemID) else { return false }
+        guard let clone = makeItemClone(of: original) else { return false }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 for ci in $0.collections.indices {
@@ -70,6 +72,7 @@ extension AppStore {
                 }
             }
         }
+        return true
     }
 
     /// Option-drag copy of one or more tiles onto another collection. Atomic: if any managed-paste

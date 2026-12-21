@@ -14,6 +14,7 @@
 		0B3FCBB621264098FE265F14 /* NSColor+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDFC89D0FFEE26DF8DE56B2 /* NSColor+Hex.swift */; };
 		0D0A438B602370BA53E34896 /* CanvasView+OpenWithContextMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F847F0FB0F5787F805D055 /* CanvasView+OpenWithContextMenus.swift */; };
 		0E0EA7383DBB03AF7A381165 /* AppStore+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00D5703C3DAF3C572656A1C /* AppStore+Settings.swift */; };
+		0ECD8CEA1003D70F087011B3 /* WebHTMLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CF8090E4C7D96E98447EB1 /* WebHTMLTests.swift */; };
 		0FE2E78321B7D9996089758F /* AppIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABABE689BBFAF1B6DFC2BE97 /* AppIdentity.swift */; };
 		10C7D5806A0A47B9270C64C2 /* SnapToGrid+Placement.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE34B9B10DB64BA6417443CE /* SnapToGrid+Placement.swift */; };
 		1C098848ABA684E945AD9E22 /* SidebarSplitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3311836E1FA204DA5D639153 /* SidebarSplitter.swift */; };
@@ -63,6 +64,7 @@
 		8700E5646BA872218FA2936D /* StatePersisterLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD550F3115ECC9FCD97B175 /* StatePersisterLogicTests.swift */; };
 		8848FCCE69DA1B8682BE91FF /* CanvasView+Ingest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406A94872CF301CF0ED2B0B3 /* CanvasView+Ingest.swift */; };
 		89DAA8AF5FF4D3E18B08B5C0 /* KeyMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B755EE0A507A329F4B1F30 /* KeyMonitorTests.swift */; };
+		8D28BEC8A00ABE35D8A9CE91 /* SidebarRowFrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0C061E946B741EFB6A84F6 /* SidebarRowFrameTests.swift */; };
 		8DF8CBC9693C9C952DE807E7 /* WindowBackgroundDragView+CanvasLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AA88305391FE97B3DBE651 /* WindowBackgroundDragView+CanvasLookup.swift */; };
 		907EFDC3E3ED3A891BBEE417 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBC7706031E3C496AD80F5F /* MainWindowView.swift */; };
 		92B20238159EA5862AD379F7 /* CodeWorkspaceAppLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01C7F7EB4316B9D3FD49C53 /* CodeWorkspaceAppLocator.swift */; };
@@ -195,6 +197,7 @@
 		9B291E5B408A418F90C3E5B8 /* ItemURLWeblocTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemURLWeblocTests.swift; sourceTree = "<group>"; };
 		9BB4330B4363382E9131F15D /* QuickLookUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookUI.framework; path = System/Library/Frameworks/QuickLookUI.framework; sourceTree = SDKROOT; };
 		9FBC7706031E3C496AD80F5F /* MainWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowView.swift; sourceTree = "<group>"; };
+		A5CF8090E4C7D96E98447EB1 /* WebHTMLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebHTMLTests.swift; sourceTree = "<group>"; };
 		A73FABCCDC7564378D0E30B9 /* AppStatePersistTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStatePersistTests.swift; sourceTree = "<group>"; };
 		ABABE689BBFAF1B6DFC2BE97 /* AppIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIdentity.swift; sourceTree = "<group>"; };
 		ACF7A780034705AC3BED49C1 /* AppStore+Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Search.swift"; sourceTree = "<group>"; };
@@ -220,6 +223,7 @@
 		D9F108215F4496EB74C4356F /* CollectionWheelMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionWheelMonitor.swift; sourceTree = "<group>"; };
 		DA2306A8B3F7E563827A6516 /* PastedImageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PastedImageStoreTests.swift; sourceTree = "<group>"; };
 		DD34F2881CE2C64129FF6E2C /* IconProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconProvider.swift; sourceTree = "<group>"; };
+		DF0C061E946B741EFB6A84F6 /* SidebarRowFrameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarRowFrameTests.swift; sourceTree = "<group>"; };
 		E02E9B0AC76D9DD2DDD88904 /* LibrarySnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySnapshotTests.swift; sourceTree = "<group>"; };
 		E43962771CC512A997810394 /* FileExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileExtension.swift; sourceTree = "<group>"; };
 		E542CBFFFE722CF5359C961B /* ItemURLWebloc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemURLWebloc.swift; sourceTree = "<group>"; };
@@ -389,8 +393,10 @@
 				510110F90FCB2265FD807D2A /* OpenWithResolverTests.swift */,
 				72AE66ABD2AF1A1E2B558D6D /* PasteboardIngestTests.swift */,
 				DA2306A8B3F7E563827A6516 /* PastedImageStoreTests.swift */,
+				DF0C061E946B741EFB6A84F6 /* SidebarRowFrameTests.swift */,
 				1B73765DD094A085A58414F5 /* SnapToGridTests.swift */,
 				2DD550F3115ECC9FCD97B175 /* StatePersisterLogicTests.swift */,
+				A5CF8090E4C7D96E98447EB1 /* WebHTMLTests.swift */,
 				6BD0C2F51BB73869D768D27A /* WebLinkHTTPTests.swift */,
 			);
 			path = ScatterTests;
@@ -596,8 +602,10 @@
 				0AE004D905CAF32DDC604147 /* OpenWithResolverTests.swift in Sources */,
 				36C1A3E51BF40C897F338C02 /* PasteboardIngestTests.swift in Sources */,
 				28CF0DB81556A82F2AACB7A7 /* PastedImageStoreTests.swift in Sources */,
+				8D28BEC8A00ABE35D8A9CE91 /* SidebarRowFrameTests.swift in Sources */,
 				7090011C1C6D0E0C5C2709AE /* SnapToGridTests.swift in Sources */,
 				8700E5646BA872218FA2936D /* StatePersisterLogicTests.swift in Sources */,
+				0ECD8CEA1003D70F087011B3 /* WebHTMLTests.swift in Sources */,
 				3AE3AE7D3BA27FD5A6B6A451 /* WebLinkHTTPTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

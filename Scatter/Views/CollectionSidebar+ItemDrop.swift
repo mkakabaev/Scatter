@@ -44,7 +44,9 @@ final class SidebarRowFrameNSView: NSView {
     /// a window or scrolled fully out of view (a hidden row must not take icon-center drops).
     var screenFrame: CGRect? {
         guard let window else { return nil }
-        let visible = visibleRect
+        // `visibleRect` is not limited to `bounds` when this view and its host do not clip
+        // (`clipsToBounds` is false by default) — it would report the whole scroll viewport.
+        let visible = visibleRect.intersection(bounds)
         guard !visible.isEmpty else { return nil }
         return window.convertToScreen(convert(visible, to: nil))
     }

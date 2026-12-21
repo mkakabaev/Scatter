@@ -18,10 +18,15 @@ enum WebLinkFetcher {
 
         if let page = await WebLinkHTTP.fetchPrefix(from: pageURL, limit: WebLinkHTTP.htmlByteLimit, policy: policy) {
             if Task.isCancelled { return PageAssets() }
-            if WebFavicon.looksLikeImage(page.data), let rendered = await WebFavicon.renderedPNG(from: page.data) {
-                // The link is the picture itself: square crop like image-file thumbnails.
-                let png = FileThumbnailGenerator.squarePNGData(fromImageData: rendered.png) ?? rendered.png
-                return PageAssets(png: png, title: nil)
+            if WebFavicon.looksLikeImage(page.data) {
+                // A cut-off prefix would draw half the picture: fetch the whole body (nil over the image cap).
+                let whole = page.isComplete ? page.data : await WebLinkHTTP.downloadImage(pageURL, policy: policy)
+                if Task.isCancelled { return PageAssets() }
+                if let whole, let rendered = await WebFavicon.renderedPNG(from: whole) {
+                    // The link is the picture itself: square crop like image-file thumbnails.
+                    let png = FileThumbnailGenerator.squarePNGData(fromImageData: rendered.png) ?? rendered.png
+                    return PageAssets(png: png, title: nil)
+                }
             }
             let html = WebHTML.decode(page.data, contentTypeCharset: page.charset)
             if let html {

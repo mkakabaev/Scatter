@@ -25,10 +25,16 @@ extension URL {
         return scheme == "http" || scheme == "https"
     }
 
-    /// Trims whitespace; returns nil unless the string is a valid http(s) URL.
+    /// http(s) with a non-empty host — `https://` or `http: hello` would make a dead tile.
+    var isHTTPWithHost: Bool {
+        guard isHTTP, let host, !host.isEmpty else { return false }
+        return true
+    }
+
+    /// Trims whitespace; returns nil unless the string is a valid http(s) URL with a host.
     static func httpURL(from string: String) -> URL? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), url.isHTTP else { return nil }
+        guard let url = URL(string: trimmed), url.isHTTPWithHost else { return nil }
         return url
     }
 }

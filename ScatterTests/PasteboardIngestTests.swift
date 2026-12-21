@@ -64,6 +64,15 @@ final class PasteboardIngestTests: XCTestCase {
         XCTAssertEqual(contents.items[0].url.absoluteString, "https://example.com/path")
     }
 
+    func testHTTPStringWithoutHostIsNotIngested() {
+        for text in ["https://", "http: hello world", "https:///path"] {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            XCTAssertTrue(PasteboardIngest.read(from: pasteboard).isEmpty, text)
+            XCTAssertFalse(PasteboardIngest.containsIngestiblePayload(on: pasteboard), text)
+        }
+    }
+
     func testVSCodeFileListAllMissingYieldsEmpty() {
         let missing = "file:///tmp/scatter-code-list-\(UUID().uuidString).swift"
         pasteboard.setData(Data(missing.utf8), forType: .vsCodeFileList)

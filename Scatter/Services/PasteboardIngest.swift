@@ -192,7 +192,7 @@ enum PasteboardIngest {
             // Same missing-path rule as the file-URL-only branch: drop absent files. Other schemes
             // (`vnc:`, `mailto:`, …) have no tile kind.
             let kept = urls.filter { url in
-                url.isFileURL ? FileManager.default.fileExists(atPath: url.path) : url.isHTTP
+                url.isFileURL ? FileManager.default.fileExists(atPath: url.path) : url.isHTTPWithHost
             }
             if urls.contains(where: \.isFileURL) {
                 return .untitled(kept, offeredFilePaths: true)
@@ -271,7 +271,7 @@ enum PasteboardIngest {
                let url = URL.httpURL(from: plist) {
                 return url
             }
-            if let url = URL(dataRepresentation: data, relativeTo: nil), url.isHTTP {
+            if let url = URL(dataRepresentation: data, relativeTo: nil), url.isHTTPWithHost {
                 return url
             }
         }

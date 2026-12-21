@@ -113,6 +113,8 @@ enum WebLinkHTTP {
         var data: Data
         var finalURL: URL
         var charset: String?
+        /// False when the body was cut at `limit` or by a stream error.
+        var isComplete: Bool
     }
 
     /// The pasted page itself is always fetched; `policy` guards its redirects.
@@ -125,21 +127,25 @@ enum WebLinkHTTP {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
             var data = Data()
             data.reserveCapacity(min(limit, 64 * 1024))
+            var isComplete = true
             do {
                 for try await byte in bytes {
                     data.append(byte)
                     if data.count >= limit {
                         bytes.task.cancel()
+                        isComplete = false
                         break
                     }
                 }
             } catch {
                 if data.isEmpty { return nil }
+                isComplete = false
             }
             return PagePrefix(
                 data: data,
                 finalURL: response.url ?? url,
-                charset: charsetFromContentType(http.value(forHTTPHeaderField: "Content-Type"))
+                charset: charsetFromContentType(http.value(forHTTPHeaderField: "Content-Type")),
+                isComplete: isComplete
             )
         } catch {
             return nil

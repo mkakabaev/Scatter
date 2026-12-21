@@ -120,9 +120,9 @@ Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `Qu
 - Codable `AppState`; debounced save via `StatePersister` (cancelled debounce must not write; flush on quit). Save failures → alert — except quit flush (`Feedback.report` only). Bootstrap writes (seed / refresh, at launch or after restore) surface via `bootstrapSaveFailed`; **Save Snapshot…** aborts with an alert when its flush fails.
 - Unreadable / undecodable `state.json`: see [Must never](#must-never) (rotate up to 3 backups, starter seed, launch alert naming the backup). If an older slot cannot shift, the backup goes to a unique `state.json.bak.<uuid>` — never over the newest backup.
 - One bad item or collection shell is skipped (lossy); same backup + launch alert with count. Invalid settings `HexColor` → default background; invalid item hex → clear swatch — neither fails decode / seeds.
-- Launch bootstrap: strip Open With from **app** items; recompute `position` from `gridColumn`/`gridRow`; prune orphan icons / unreferenced pastes only on clean load (skip prune when `loadProblem`). Prune also keeps sidecars referenced by any `state.json.bak*` (raw JSON ids / file paths) and is skipped while a backup cannot be parsed — the launch after a load problem looks clean.
+- Launch bootstrap: strip Open With from **app** items; move negative or shared grid cells to free ones (`SnapToGrid.resolveInvalidCells`); recompute `position` from `gridColumn`/`gridRow`. Rewrite `state.json` only when a stored field changed or after a load problem — never for `position` alone (memory-only). Prune orphan icons / unreferenced pastes only on clean load (skip prune when `loadProblem`). Prune also keeps sidecars referenced by any `state.json.bak*` (raw JSON ids / file paths) and is skipped while a backup cannot be parsed — the launch after a load problem looks clean.
 - Unknown JSON keys ignored on decode, dropped on next save.
-- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; export and restore's unzip/validate run off the main thread; restore's stage-swap runs on the main actor, then `StatePersister.reloadFromDisk` (cancel pending save right before the swap — never flush stale memory over the restore). Validation requires at least one decodable collection and rejects any symlink or special file in the unpacked archive; a symlinked live `pasted-images/` owns nothing (`isManaged` false) and a symlinked `icons/` is never pruned. The post-restore reload repoints file items that reference another library’s `pasted-images/<name>` at this library’s same-named copy, and points a bookmark that moved away (e.g. into the Trash) back at an existing managed `urlString` (`adoptRestoredPastes`; never on normal launch). Prune keeps a managed `urlString` path even when the bookmark resolves elsewhere. While a confirmed restore unpacks, `AppStore.isRestoringSnapshot` blocks UI and survives hide; a second restore beeps. Failed restore: roll back only what was moved/installed, keep memory as the library (rewrite it, no reload) and show the alert; if rollback itself fails, keep `.restore-backup-*` in Application Support and name it in the alert. Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Status-menu **Save Snapshot…** flushes then exports (`AppDelegate`).
+- **Library snapshot (`.scatterlib`):** zip of `state.json` + `icons/` + `pasted-images/` + `manifest.json` (`format`, `source` dev|prod, `createdAt`). Omit `state.json.bak*`. `LibrarySnapshot` export/restore; export and restore's unzip/validate run off the main thread; restore's stage-swap runs on the main actor, then `StatePersister.reloadFromDisk` (cancel pending save right before the swap — never flush stale memory over the restore). Validation requires at least one decodable collection and rejects any symlink or special file in the unpacked archive; a symlinked live `pasted-images/` owns nothing (`isManaged` false) and a symlinked `icons/` is never pruned. The post-restore reload repoints file items that reference another library’s `pasted-images/<name>` at this library’s same-named copy, and points a bookmark that moved away (e.g. into the Trash) back at an existing managed `urlString` (`adoptRestoredPastes`; never on normal launch). Prune keeps a managed `urlString` path even when the bookmark resolves elsewhere. While a confirmed restore unpacks, `AppStore.isRestoringSnapshot` blocks UI and survives hide; a second restore beeps. Failed restore: roll back only what was moved/installed, keep memory as the library (rewrite it, no reload) and show the alert; if rollback itself fails, keep `.restore-backup-*` in Application Support and name it in the alert. Dropping a sole `.scatterlib` onto the canvas confirms then restores **this** process’s Application Support without restart (explicit cross-identity copy OK; not auto-migrate). Status-menu **Save Snapshot…** activates the app for its panel, flushes before and again after the panel, then exports (`AppDelegate`). Export replaces an existing file at the destination only once the new archive is written — a failed export leaves the old snapshot intact (`LibrarySnapshot.export`).
 
 ### Domain model
 
@@ -168,7 +168,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible. Invoking either brings that window frontmost (above the other if both exist).
 - Stay `.accessory` always.
 - Close traffic light only; resizable; no Dock miniaturize.
-- Content size persisted; each show centers on the **display under the mouse**.
+- Content size persisted; each show centers on the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved).
 - Layout: left collections sidebar + right canvas.
 - Overflow chevrons (and post-drop past-edge) expand to fit (`CanvasView+Overflow`).
 - Empty canvas drag moves the window.
@@ -192,7 +192,7 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 - Prefer bookmark over `urlString` when the bookmark target still exists; else fall back to an existing `urlString` path. HTTP(S) uses `urlString`. Stale bookmarks: `AppStore.refreshStaleBookmarks`.
 - **Apps:** no Open With; always open the app itself. Launch / TZ env merge: `ItemOpener` (never replace the whole environment with `["TZ": …]` alone).
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal.
-- Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts.
+- Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts, and not when the launcher was hidden and shown again before the confirmation (`AppStore.mainWindowShowCount`).
 - Missing target or missing Open With app → alert; do not call `NSWorkspace`.
 - LS/`open` accept = success even if the app exits at once.
 - Quarantine advice: `ItemOpener` only (advise-only; never clear xattrs).
@@ -205,7 +205,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
 - Multi: open / arrows / Space off. Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
-- Collection switch and empty-canvas click clear the set.
+- Collection switch and empty-canvas click clear the set. Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
 - Also clear multi on Escape (once search is closed) / Settings.
 - Selected tiles: accent ring only (no fill wash).
 - Click / arrows set membership; drag and item context menus do not — menu target is the tile under the pointer.
@@ -272,13 +272,13 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
 - Hide clears `pendingDrop`. Hide / library reload also clears every view-owned alert (rename, collection alerts, Open With sheet) via `AppStore.dismissViewModalsRequestID` — never only `activeBlockingModals`.
 - Pastes written for an ingest (`PasteboardContents.materializedPastes`: bitmap ⌘V, file-promise drop) are recycled when the batch does not land (busy, no collection, Cancel, hide).
-- Only file and http(s) URLs become tiles; other schemes (`vnc:`, `mailto:`, …) are dropped by `PasteboardIngest` / `LauncherItemFactory`.
+- Only file and http(s) URLs become tiles; other schemes (`vnc:`, `mailto:`, …) are dropped by `PasteboardIngest` / `LauncherItemFactory`. Pasteboard http(s) needs a non-empty host (`URL.isHTTPWithHost`) — `https://` alone is not a link.
 - Image/movie posters: `FileThumbnailEnricher` (cancel on remove/hide; hide-cancelled work resumes on the next show — `resumeInterruptedEnrichment`).
 - ⌘V bitmap only when `PasteboardIngest.read` is empty — then `PastedImageStore` + file ingest. Not for Finder/browser drop. File-promise image drops (Screenshot UI): `readMaterializingFilePromises` on drop commit only — never in drag-update `read` — unless `read` holds a durable (non-`/var/folders`) file URL; one managed paste per promised bitmap. Browser image drags become image tiles, not links. File-path fallthrough: see [Must never](#must-never).
 - Web links: http(s) only; no Open With dialog.
 - URL tile context **Copy Link** (`PasteboardIngest.writeLink`): plain text and `public.url` are the absolute URL; `public.url-name` and `WebURLsWithTitles` when the tile name is a usable title. No file URL, private item id, or Link Presentation metadata.
 - Drag / Safari-paste may pre-set Always Open via `BrowserLocator`; Add… leaves unset.
-- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters). A link whose response is itself an image uses that picture, square-cropped like image-file posters (`FileThumbnailGenerator.squarePNGData`). Icon / manifest downloads over their byte cap are rejected, never truncated (`WebLinkHTTP`); icon frames over `WebFavicon.maxSourcePixels` are skipped before decode. Page-chosen URLs (icons, manifests, redirects) never reach loopback / private / link-local hosts unless the pasted link is itself local, and redirects never downgrade https → http (`WebLinkHTTP.FetchPolicy`).
+- Favicon/title: `WebLinkEnricher` (cancel on remove/hide; resumes on next show like posters). A link whose response is itself an image (PNG / JPEG / GIF / ICO / WebP) uses that picture, square-cropped like image-file posters (`FileThumbnailGenerator.squarePNGData`); when the page prefix was cut, the whole body is fetched under the image cap. Page titles: entities decoded in one pass, control characters dropped, capped at `WebHTML.maxTitleLength`. Icon / manifest downloads over their byte cap are rejected, never truncated (`WebLinkHTTP`); icon frames over `WebFavicon.maxSourcePixels` are skipped before decode. Page-chosen URLs (icons, manifests, redirects) never reach loopback / private / link-local hosts unless the pasted link is itself local, and redirects never downgrade https → http (`WebLinkHTTP.FetchPolicy`).
 
 ### Open With
 
@@ -305,7 +305,7 @@ Canonical rules (do not restate elsewhere):
 
 ### Login item
 
-`SMAppService` only on Settings toggle or `--register-login-item` (`scripts/install.sh`). Cold launch does not register/unregister. Mirror into `launchAtLogin` when Settings appears; caption while `.requiresApproval`; revert on toggle failure (`LoginItemManager`).
+`SMAppService` only on Settings toggle or `--register-login-item` (`scripts/install.sh`). Cold launch does not register/unregister. Mirror into `launchAtLogin` each time Settings opens and after `--register-login-item` (`AppStore.syncLaunchAtLoginFromSystem`); `.requiresApproval` counts as on everywhere. Caption while `.requiresApproval`; on toggle failure re-read the system status (`LoginItemManager`).
 
 ## Build / run
 
@@ -322,7 +322,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), and editor eligibility (`EditorOpenableDetectorTests`). Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles (`WebHTMLTests`), and editor eligibility (`EditorOpenableDetectorTests`). Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 
@@ -348,7 +348,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Drag preview uses a custom `NSDraggingImageComponent` key (`itemDragImageComponentKey`), not `.icon` — Finder Desktop hover replaces `.icon`.
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
-- Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
+- Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
 - Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
 - Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, lattice without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

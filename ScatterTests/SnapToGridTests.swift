@@ -5,6 +5,28 @@ final class SnapToGridTests: XCTestCase {
     private var settings: AppState.Settings { .default }
     private let canvas = CGSize(width: 800, height: 600)
 
+    func testResolveInvalidCellsMovesNegativeAndDuplicateCells() {
+        var items = [
+            item(column: 0, row: 0, name: "A"),
+            item(column: 0, row: 0, name: "Duplicate"),
+            item(column: -1, row: -2, name: "Negative"),
+            item(column: 2, row: 1, name: "B"),
+        ]
+        XCTAssertTrue(SnapToGrid.resolveInvalidCells(&items))
+
+        let cells = items.map(SnapToGrid.cell(of:))
+        XCTAssertEqual(cells[0], .init(column: 0, row: 0), "First owner keeps its cell")
+        XCTAssertEqual(cells[3], .init(column: 2, row: 1), "Valid cells never move")
+        XCTAssertEqual(Set(cells).count, cells.count, "No two items share a cell")
+        XCTAssertTrue(cells.allSatisfy { $0.column >= 0 && $0.row >= 0 })
+    }
+
+    func testResolveInvalidCellsLeavesValidLayoutAlone() {
+        var items = [item(column: 0, row: 0, name: "A"), item(column: 3, row: 2, name: "B")]
+        XCTAssertFalse(SnapToGrid.resolveInvalidCells(&items))
+        XCTAssertEqual(items.map(SnapToGrid.cell(of:)), [.init(column: 0, row: 0), .init(column: 3, row: 2)])
+    }
+
     func testPlaceReplacingOntoEmptyCellUpdatesGrid() {
         let a = item(column: 0, row: 0, name: "A")
         let proposed = SnapToGrid.positionForGrid(

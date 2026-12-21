@@ -196,6 +196,11 @@ final class KeyMonitorTests: XCTestCase {
         XCTAssertFalse(ql.isSessionActive)
         XCTAssertFalse(ql.isSticky)
         XCTAssertFalse(panel.isVisible)
+        // Key status comes back asynchronously after the panel closes (slower in a full run).
+        let keyDeadline = Date().addingTimeInterval(2)
+        while !LauncherWindow.isKey, Date() < keyDeadline {
+            pump(0.05)
+        }
         XCTAssertTrue(LauncherWindow.isKey)
     }
 }

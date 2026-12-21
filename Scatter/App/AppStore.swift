@@ -44,6 +44,9 @@ final class AppStore {
     var isMultiSelecting: Bool { selectedItemIDs.count >= 2 }
     
     var isMainWindowVisible: Bool = false
+    /// Bumped on every hidden → visible show. A slow launch confirmed after a hide + re-show
+    /// compares it so it never hides the window the user brought back.
+    @ObservationIgnored var mainWindowShowCount = 0
 
     /// Incremented each time the canvas should paste from the clipboard (⌘V).
     var pasteRequestID: Int = 0

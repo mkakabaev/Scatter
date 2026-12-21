@@ -466,6 +466,26 @@ extension SnapToGrid {
         return (point, free)
     }
 
+    /// Negative or shared cells (hand edits, older builds) draw tiles on top of each other.
+    /// Each valid cell keeps its first owner in array order; the rest move to the nearest free cell.
+    /// - Returns: `true` when any item moved.
+    static func resolveInvalidCells(_ items: inout [LauncherItem]) -> Bool {
+        var occupied = Set<Cell>()
+        var displaced: [Int] = []
+        for index in items.indices {
+            let cell = cell(of: items[index])
+            if cell.column >= 0, cell.row >= 0, occupied.insert(cell).inserted { continue }
+            displaced.append(index)
+        }
+        for index in displaced {
+            let free = nearestFreeCell(from: cell(of: items[index]), occupied: occupied)
+            items[index].gridColumn = free.column
+            items[index].gridRow = free.row
+            occupied.insert(free)
+        }
+        return !displaced.isEmpty
+    }
+
     static func nearestFreeCell(from preferred: Cell, occupied: Set<Cell>, bounds: Cell? = nil) -> Cell {
         let start = Cell(column: max(0, preferred.column), row: max(0, preferred.row))
         if !occupied.contains(start) { return start }

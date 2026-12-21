@@ -33,4 +33,13 @@ extension AppStore {
             }
         }
     }
+
+    /// Mirror ServiceManagement into `launchAtLogin`; never registers or unregisters.
+    /// `.requiresApproval` counts as on (the user already opted in; System Settings has to allow it).
+    func syncLaunchAtLoginFromSystem() {
+        let systemOn = LoginItemManager.isRegistered
+        if state.settings.launchAtLogin != systemOn {
+            updateSettings { $0.launchAtLogin = systemOn }
+        }
+    }
 }

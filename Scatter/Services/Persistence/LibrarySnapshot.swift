@@ -103,10 +103,22 @@ enum LibrarySnapshot {
         defer { try? fm.removeItem(at: zipURL) }
         try zipContents(of: staging, to: zipURL)
 
-        if fm.fileExists(atPath: destination.path) {
-            try fm.removeItem(at: destination)
+        guard fm.fileExists(atPath: destination.path) else {
+            try fm.copyItem(at: zipURL, to: destination)
+            return
         }
-        try fm.copyItem(at: zipURL, to: destination)
+        // Replace, not delete-then-copy: a failed write must leave the existing snapshot intact.
+        // The replacement has to sit on the destination's volume.
+        let replacementDir = try fm.url(
+            for: .itemReplacementDirectory,
+            in: .userDomainMask,
+            appropriateFor: destination,
+            create: true
+        )
+        defer { try? fm.removeItem(at: replacementDir) }
+        let staged = replacementDir.appendingPathComponent(destination.lastPathComponent)
+        try fm.copyItem(at: zipURL, to: staged)
+        _ = try fm.replaceItemAt(destination, withItemAt: staged)
     }
 
     /// A validated archive unpacked into temp, ready for `install`. Call `discard()` when done.

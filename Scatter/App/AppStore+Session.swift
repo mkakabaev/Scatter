@@ -30,6 +30,7 @@ extension AppStore {
         isMainWindowVisible = true
         clearSearch()
         if !wasVisible {
+            mainWindowShowCount += 1
             IconProvider.invalidateTileImages()
             onMainWindowVisibilityChanged?(true)
             resumeInterruptedEnrichment()

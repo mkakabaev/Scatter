@@ -71,10 +71,9 @@ final class StatePersister {
 
         Self.normalizeSelectedCollectionID(&state)
 
-        if let refreshed = Self.refreshedPositionsOnLaunch(state) {
-            state = refreshed
-            persistDuringBootstrap(state)
-        } else if clearedOpenWith || adoptedPastes {
+        let movedCells = Self.refreshPositionsOnLaunch(&state)
+        // A lossy load already backed up the original bytes; rewrite so the next launch loads clean.
+        if movedCells || clearedOpenWith || adoptedPastes || loadProblem != nil {
             persistDuringBootstrap(state)
         }
 
@@ -338,26 +337,20 @@ final class StatePersister {
         return changed
     }
 
-    /// Apply compressed empty-row pitch from stored `gridRow`/`gridColumn`. Never re-infer
-    /// grid from absolute Y on launch — compressed positions map to the wrong uniform row
-    /// and would erase intentional empty-row gaps across restarts.
-    /// - Returns: updated state when anything changed; `nil` if unchanged.
-    private static func refreshedPositionsOnLaunch(_ state: AppState) -> AppState? {
-        var copy = state
-        var changed = false
-        for ci in copy.collections.indices {
-            var items = copy.collections[ci].items
-            guard !items.isEmpty else { continue }
-
-            let beforePositions = items.map(\.position)
-            let beforeRows = items.map(\.gridRow)
-            SnapToGrid.applyCompressedPositions(items: &items, settings: copy.settings)
-            if items.map(\.position) != beforePositions || items.map(\.gridRow) != beforeRows {
-                changed = true
+    /// Move negative / shared grid cells to free ones, then apply compressed empty-row pitch from
+    /// stored `gridRow`/`gridColumn`. Never re-infer grid from absolute Y on launch — compressed
+    /// positions map to the wrong uniform row and would erase intentional empty-row gaps across restarts.
+    /// - Returns: `true` when a stored grid cell changed (positions are memory-only, never a reason to write).
+    static func refreshPositionsOnLaunch(_ state: inout AppState) -> Bool {
+        var cellsChanged = false
+        for ci in state.collections.indices {
+            guard !state.collections[ci].items.isEmpty else { continue }
+            if SnapToGrid.resolveInvalidCells(&state.collections[ci].items) {
+                cellsChanged = true
             }
-            copy.collections[ci].items = items
+            SnapToGrid.applyCompressedPositions(items: &state.collections[ci].items, settings: state.settings)
         }
-        return changed ? copy : nil
+        return cellsChanged
     }
 
     /// Keep up to 3 backups of a file that could not be used as-is: `state.json.bak`, `.bak.1`,

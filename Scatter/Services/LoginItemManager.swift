@@ -7,18 +7,13 @@ enum LoginItemManager {
         SMAppService.mainApp.status
     }
 
-    /// True when the login item is fully enabled (not merely awaiting approval).
-    static var isEnabled: Bool {
-        status == .enabled
-    }
-
     /// Registered but waiting for the user to allow Scatter in System Settings → Login Items.
     static var requiresApproval: Bool {
         status == .requiresApproval
     }
 
     /// True when ServiceManagement already has this app (enabled or waiting for Login Items approval).
-    private static var isRegistered: Bool {
+    static var isRegistered: Bool {
         switch status {
         case .enabled, .requiresApproval:
             return true

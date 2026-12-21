@@ -39,11 +39,13 @@ enum LauncherOpen {
         // LS accepts — hiding an LSUIElement app first can abort or bounce-then-kill some targets.
         store.beginExternalLaunch()
         let itemName = item.displayName
+        // LS can confirm seconds later (quarantine check); a hide + re-show since then wins.
+        let showCount = store.mainWindowShowCount
         ItemOpener.launch(plan) { result in
             store.endExternalLaunch()
             switch result {
             case .success:
-                if hideOnSuccess { store.hideMainWindow() }
+                if hideOnSuccess, store.mainWindowShowCount == showCount { store.hideMainWindow() }
             case .failure(let failure):
                 store.reportOpenFailure(
                     itemName: itemName,

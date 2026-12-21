@@ -349,7 +349,10 @@ extension CanvasView {
         )
         guard frame != .null else { return false }
         if isCopy {
-            store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize)
+            guard store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize) else {
+                publishDropTarget(nil)
+                return false
+            }
         } else {
             store.finalizeItemPlacement(itemID, at: proposed, canvasSize: canvasSize)
         }

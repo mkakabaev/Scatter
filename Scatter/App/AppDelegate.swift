@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindowIsFrontmost = false
     /// Blocks `applicationDidBecomeActive` from raising the launcher while Settings / About activate.
     private var suppressMainWindowRaise = false
+    /// Set while a show fits the saved size to the screen — that resize must not be persisted.
+    private var isApplyingRestoredSize = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // macOS 26+ injects SF Symbols onto standard menu actions (Settings → gear, Quit, …).
@@ -38,10 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func registerLoginItemIfRequested() {
         guard CommandLine.arguments.contains("--register-login-item") else { return }
         guard LoginItemManager.registerIfNeeded() else { return }
-        let systemOn = LoginItemManager.isEnabled
-        if store.state.settings.launchAtLogin != systemOn {
-            store.updateSettings { $0.launchAtLogin = systemOn }
-        }
+        store.syncLaunchAtLoginFromSystem()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -258,7 +257,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.nameFieldStringValue = LibrarySnapshot.defaultFileName()
+        // Accessory app: without activating, the panel can open behind the frontmost app.
+        NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Edits, favicons, or a debounced save may have landed while the panel was open.
+        guard store.flushPendingSave() else {
+            showSnapshotExportFailure(AppStore.saveFailureMessage)
+            return
+        }
         let support = AppIdentity.applicationSupportDirectory
         Task { @MainActor in
             // Zipping a large library would freeze the UI; export only reads the live files.
@@ -281,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let window = mainWindow, window.isVisible {
             alert.beginSheetModal(for: window)
         } else {
+            NSApp.activate()
             alert.runModal()
         }
     }
@@ -360,10 +367,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Saved size, capped to the display under the mouse. The saved size itself is kept, so a
+    /// larger display gets it back on the next show.
     private func applyRestoredContentSize(to window: NSWindow) {
-        let width = WindowMetrics.clampedWidth(store.state.settings.windowWidth)
-        let height = WindowMetrics.clampedHeight(store.state.settings.windowHeight)
-        window.setContentSize(NSSize(width: width, height: height))
+        var size = NSSize(
+            width: WindowMetrics.clampedWidth(store.state.settings.windowWidth),
+            height: WindowMetrics.clampedHeight(store.state.settings.windowHeight)
+        )
+        if let screen = screenUnderMouse() {
+            let fits = window.contentRect(forFrameRect: screen.visibleFrame).size
+            size.width = min(size.width, fits.width)
+            size.height = min(size.height, fits.height)
+        }
+        isApplyingRestoredSize = true
+        window.setContentSize(size)
+        isApplyingRestoredSize = false
     }
 
     /// Screen containing the mouse cursor (the display the user is working on).
@@ -408,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow = window
         }
         guard let window = settingsWindow else { return }
+        // The window is reused, so SwiftUI `onAppear` would sync only on the first open.
+        store.syncLaunchAtLoginFromSystem()
         presentAuxiliaryWindow(window, maxContentHeight: SettingsView.maxContentHeight)
     }
 
@@ -549,7 +569,7 @@ extension AppDelegate: NSWindowDelegate {
     func windowDidResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === mainWindow else { return }
         // Every settings write invalidates all `store.state` readers; persist once when the drag ends.
-        guard !window.inLiveResize else { return }
+        guard !window.inLiveResize, !isApplyingRestoredSize else { return }
         persistMainWindowSize(window)
     }
 

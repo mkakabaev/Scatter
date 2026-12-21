@@ -13,6 +13,12 @@ extension AppStore {
     }
 
     func selectCollection(_ id: UUID) {
+        // Re-selecting the open collection is not a switch: keep the canvas selection, no save.
+        guard id != selectedCollection?.id else {
+            clearSearch()
+            backgroundPicker = nil
+            return
+        }
         mutate { $0.settings.selectedCollectionID = id }
         clearCollectionSwitchTransients()
     }

@@ -21,10 +21,13 @@ extension MainWindowView {
         }
 
         // Sticky QL makes the panel key — Space must still close via AppStore (SPEC), not QL alone.
+        // A Rename field or alert keeps its Space.
         if event.type == .keyDown,
            Self.isPlainSpace(event),
            !event.isARepeat,
-           QuickLookPreview.shared.isSticky {
+           QuickLookPreview.shared.isSticky,
+           !store.isPresentingBlockingUI,
+           !Self.isEditingText() {
             store.handleSpacePreviewKeyDown()
             return nil
         }

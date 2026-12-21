@@ -52,6 +52,12 @@ enum WebFavicon {
         if data.starts(with: [0xFF, 0xD8, 0xFF]) { return true }
         if data.starts(with: [0x47, 0x49, 0x46]) { return true }
         if data.starts(with: [0x00, 0x00, 0x01, 0x00]) { return true }
+        // WebP: `RIFF` <size> `WEBP`
+        let head = Array(data.prefix(12))
+        if head.count == 12, head[0..<4].elementsEqual([0x52, 0x49, 0x46, 0x46]),
+           head[8..<12].elementsEqual([0x57, 0x45, 0x42, 0x50]) {
+            return true
+        }
         return false
     }
 
