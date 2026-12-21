@@ -22,7 +22,7 @@ Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, pa
 - Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**). **Copy Link** puts the URL on the clipboard
 - Drag a tile to rearrange on the grid; **⌥-drag** leaves a copy behind (including when dropping onto another collection). With a multi-selection, drag moves or copies the whole set to another collection or out of Scatter (same-canvas rearrange stays single-tile)
 
-Type to search across every collection.
+Type to search across every collection — by name, or by address for web links. Matches are highlighted.
 
 <p align="center">
   <img src="docs/screenshot_2.webp" alt="Scatter type-to-search" width="800">
