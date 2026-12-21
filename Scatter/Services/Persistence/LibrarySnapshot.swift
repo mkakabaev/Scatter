@@ -24,6 +24,7 @@ enum LibrarySnapshot {
         case undecodableState
         case zipFailed(String)
         case stagingFailed
+        case rollbackFailed(backupPath: String)
 
         var errorDescription: String? {
             switch self {
@@ -38,6 +39,9 @@ enum LibrarySnapshot {
                 return trimmed.isEmpty ? "Could not read or write the snapshot archive." : trimmed
             case .stagingFailed:
                 return "Could not replace the on-disk library."
+            case .rollbackFailed(let backupPath):
+                return "The restore failed and the previous library could not be put back. "
+                    + "Its files are kept in \(backupPath)."
             }
         }
     }
@@ -122,17 +126,33 @@ enum LibrarySnapshot {
         try copySidecarDirectory(named: "icons", from: root, to: incoming)
         try copySidecarDirectory(named: "pasted-images", from: root, to: incoming)
 
-        let backup = try temporaryDirectory(prefix: "scatter-snap-backup-")
-        defer { try? fm.removeItem(at: backup) }
+        // Beside the live files so moves are same-volume renames and a kept backup outlives temp cleanup.
+        let backup = supportDirectory
+            .appendingPathComponent(".restore-backup-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: backup, withIntermediateDirectories: true)
+        var keepBackup = false
+        defer {
+            if !keepBackup { try? fm.removeItem(at: backup) }
+        }
 
+        var movedAside: [String] = []
+        var installed: [String] = []
         do {
-            try moveAsideLiveLibrary(from: supportDirectory, into: backup)
-            try installIncoming(from: incoming, into: supportDirectory)
-        } catch {
-            // Best-effort rollback so a half-applied restore does not strand the user.
-            try? removeLiveLibraryFiles(in: supportDirectory)
-            try? installIncoming(from: backup, into: supportDirectory)
-            throw error
+            try moveAsideLiveLibrary(from: supportDirectory, into: backup, moved: &movedAside)
+            try installIncoming(from: incoming, into: supportDirectory, installed: &installed)
+        } catch let restoreError {
+            do {
+                try rollBack(
+                    installed: installed,
+                    movedAside: movedAside,
+                    backup: backup,
+                    support: supportDirectory
+                )
+            } catch {
+                keepBackup = true
+                throw SnapshotError.rollbackFailed(backupPath: backup.path)
+            }
+            throw restoreError
         }
     }
 
@@ -206,28 +226,22 @@ enum LibrarySnapshot {
         }
     }
 
-    private static func moveAsideLiveLibrary(from support: URL, into backup: URL) throws {
+    private static let libraryEntryNames = ["state.json", "icons", "pasted-images"]
+
+    private static func moveAsideLiveLibrary(from support: URL, into backup: URL, moved: inout [String]) throws {
         let fm = FileManager.default
-        for name in ["state.json", "icons", "pasted-images"] {
+        for name in libraryEntryNames {
             let src = support.appendingPathComponent(name)
             guard fm.fileExists(atPath: src.path) else { continue }
             try fm.moveItem(at: src, to: backup.appendingPathComponent(name))
+            moved.append(name)
         }
     }
 
-    private static func removeLiveLibraryFiles(in support: URL) throws {
+    /// Runs only after every live entry was moved aside, so `support` holds no originals here.
+    private static func installIncoming(from incoming: URL, into support: URL, installed: inout [String]) throws {
         let fm = FileManager.default
-        for name in ["state.json", "icons", "pasted-images"] {
-            let url = support.appendingPathComponent(name)
-            if fm.fileExists(atPath: url.path) {
-                try fm.removeItem(at: url)
-            }
-        }
-    }
-
-    private static func installIncoming(from incoming: URL, into support: URL) throws {
-        let fm = FileManager.default
-        for name in ["state.json", "icons", "pasted-images"] {
+        for name in libraryEntryNames {
             let src = incoming.appendingPathComponent(name)
             guard fm.fileExists(atPath: src.path) else { continue }
             let dest = support.appendingPathComponent(name)
@@ -235,9 +249,25 @@ enum LibrarySnapshot {
                 try fm.removeItem(at: dest)
             }
             try fm.moveItem(at: src, to: dest)
+            installed.append(name)
         }
         guard fm.fileExists(atPath: support.appendingPathComponent("state.json").path) else {
             throw SnapshotError.stagingFailed
+        }
+    }
+
+    /// Undo a partial restore: drop installed entries, then move the moved-aside originals back.
+    /// Entries that were never moved aside are still the originals and stay untouched.
+    private static func rollBack(installed: [String], movedAside: [String], backup: URL, support: URL) throws {
+        let fm = FileManager.default
+        for name in installed {
+            let url = support.appendingPathComponent(name)
+            if fm.fileExists(atPath: url.path) {
+                try fm.removeItem(at: url)
+            }
+        }
+        for name in movedAside {
+            try fm.moveItem(at: backup.appendingPathComponent(name), to: support.appendingPathComponent(name))
         }
     }
 

@@ -154,6 +154,8 @@ final class AppStore {
 
     /// Replace the on-disk library from a `.scatterlib` and reload into memory (no process restart).
     /// Cancels any pending save first so stale memory cannot overwrite the restore.
+    /// On failure memory is still the live library: write it back (the cancelled save, or a
+    /// `state.json` a failed rollback left missing) and keep the session so the alert shows.
     func restoreSnapshot(from snapshotURL: URL) {
         persister.cancelPendingSave()
         do {
@@ -163,11 +165,13 @@ final class AppStore {
             )
         } catch {
             Feedback.report("snapshot restore failed", error: error)
+            persister.flush(state)
             reportIngestFailure(
                 error.localizedDescription.isEmpty
                     ? "Couldn’t restore that snapshot."
                     : error.localizedDescription
             )
+            return
         }
         applyReloadedLibrary(persister.reloadFromDisk())
     }

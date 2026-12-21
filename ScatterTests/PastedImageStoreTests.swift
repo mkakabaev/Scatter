@@ -47,20 +47,17 @@ final class PastedImageStoreTests: XCTestCase {
         )
     }
 
-    func testLargeManagedPasteDragTempIsSymlink() throws {
-        let source = try makeManagedFile(byteCount: PastedImageStore.dragTempSymlinkMinByteCount)
+    func testLargeManagedPasteDragTempIsCopyNotSymlink() throws {
+        let byteCount: Int64 = 2 * 1_048_576
+        let source = try makeManagedFile(byteCount: byteCount)
         let temp = try XCTUnwrap(PastedImageStore.makeDragTempCopy(of: source))
         createdDragTemps.append(temp)
 
-        // Pasteboard URL must be the temp path (not App Support). `isManaged` follows
-        // symlinks, so it returns true for a symlink into pasted-images — check the link path.
         assertDragTempIsUnderTemporaryDirectory(temp)
-        let values = try temp.resourceValues(forKeys: [.isSymbolicLinkKey])
-        XCTAssertEqual(values.isSymbolicLink, true)
-        XCTAssertEqual(
-            temp.resolvingSymlinksInPath().standardizedFileURL.path,
-            source.resolvingSymlinksInPath().standardizedFileURL.path
-        )
+        XCTAssertFalse(PastedImageStore.isManaged(temp))
+        let values = try temp.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey])
+        XCTAssertEqual(values.isSymbolicLink, false)
+        XCTAssertEqual(Int64(values.fileSize ?? -1), byteCount)
     }
 
     func testCleanupDragTempCopyRemovesFolder() throws {

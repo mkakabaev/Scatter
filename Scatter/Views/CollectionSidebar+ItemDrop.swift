@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Publishes one collection row’s AppKit screen frame for icon-center hit-testing.
+/// Registers one collection row’s view for icon-center hit-testing. The session reads the row’s
+/// screen frame live (`screenFrame`) — a cached rect goes stale when the window moves or the list scrolls.
 /// Does not participate in drops (`hitTest` always nil) — the list-wide surface owns that.
 struct SidebarRowFrameReporter: NSViewRepresentable {
     var collectionID: UUID
-    var onScreenFrameChange: (UUID, CGRect?) -> Void
+    var session: ItemDragSessionController
 
     func makeNSView(context: Context) -> SidebarRowFrameNSView {
         let view = SidebarRowFrameNSView()
@@ -18,42 +19,45 @@ struct SidebarRowFrameReporter: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: SidebarRowFrameNSView, coordinator: ()) {
-        nsView.onScreenFrameChange?(nsView.collectionID, nil)
+        nsView.session?.unregisterSidebarRow(nsView, for: nsView.collectionID)
     }
 
     private func apply(to view: SidebarRowFrameNSView) {
+        if view.collectionID != collectionID {
+            view.session?.unregisterSidebarRow(view, for: view.collectionID)
+        }
         view.collectionID = collectionID
-        view.onScreenFrameChange = onScreenFrameChange
-        view.reportScreenFrame()
+        view.session = session
+        view.registerIfInWindow()
     }
 }
 
 final class SidebarRowFrameNSView: NSView {
     var collectionID: UUID = UUID()
-    var onScreenFrameChange: ((UUID, CGRect?) -> Void)?
+    weak var session: ItemDragSessionController?
 
     override var isFlipped: Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    override func layout() {
-        super.layout()
-        reportScreenFrame()
+    /// Current AppKit screen frame; nil when not in a window.
+    var screenFrame: CGRect? {
+        guard let window else { return nil }
+        return window.convertToScreen(convert(bounds, to: nil))
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil {
-            onScreenFrameChange?(collectionID, nil)
+            session?.unregisterSidebarRow(self, for: collectionID)
         } else {
-            reportScreenFrame()
+            registerIfInWindow()
         }
     }
 
-    fileprivate func reportScreenFrame() {
-        guard let window else { return }
-        let rectInWindow = convert(bounds, to: nil)
-        onScreenFrameChange?(collectionID, window.convertToScreen(rectInWindow))
+    fileprivate func registerIfInWindow() {
+        guard window != nil else { return }
+        session?.registerSidebarRow(self, for: collectionID)
     }
 }
 

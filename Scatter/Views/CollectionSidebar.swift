@@ -136,9 +136,7 @@ struct CollectionSidebar: View {
         .overlay {
             SidebarRowFrameReporter(
                 collectionID: collection.id,
-                onScreenFrameChange: { id, rect in
-                    itemDragSession.updateSidebarRowFrame(id, screenRect: rect)
-                }
+                session: itemDragSession
             )
         }
         .offset(y: draggingCollectionID == collection.id ? dragTranslation : 0)

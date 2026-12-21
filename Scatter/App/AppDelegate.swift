@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         store.showMainWindow()
+        presentMainWindowIfPending()
         return true
     }
 
@@ -113,7 +114,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             store.showMainWindow()
+            presentMainWindowIfPending()
         }
+    }
+
+    /// The store says visible but the panel is off screen: a show while Settings / About was up
+    /// skipped ordering it in. Present now — `showMainWindow()` alone is a no-op in that state.
+    private func presentMainWindowIfPending() {
+        guard store.isMainWindowVisible, let window = mainWindow, !window.isVisible else { return }
+        presentMainWindow()
     }
 
     private var isSettingsVisible: Bool {
@@ -279,6 +288,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Bridge only runs on a visibility transition; relocate when already open.
         if alreadyVisible {
             presentMainWindow()
+        } else {
+            presentMainWindowIfPending()
         }
     }
 
@@ -494,6 +505,12 @@ extension AppDelegate: NSWindowDelegate {
         let window = notification.object as? NSWindow
         if window === mainWindow {
             store.hideMainWindow()
+        } else if window === settingsWindow || window === aboutWindow {
+            // Next turn: the closing window still reports visible here, and a hotkey dismiss
+            // hides the store right after closing it.
+            DispatchQueue.main.async { [weak self] in
+                self?.presentMainWindowIfPending()
+            }
         }
         // Settings / About stay allocated (`isReleasedWhenClosed = false`); next request re-fronts.
     }

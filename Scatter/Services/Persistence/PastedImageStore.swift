@@ -81,52 +81,27 @@ enum PastedImageStore {
         }
     }
 
-    /// Folder name prefix under `temporaryDirectory` for external-drag symlinks / copies.
+    /// Folder name prefix under `temporaryDirectory` for external-drag copies.
     private static let dragTempFolderPrefix = "scatter-paste-"
 
-    /// At or above this size, external drag prefers a symlink (cheap for large pastes;
-    /// Finder resolves it on drop). Smaller files are always copied. Symlink failures
-    /// still fall back to copy. A consumer that follows the link and writes can still
-    /// mutate the owned App Support file.
-    static let dragTempSymlinkMinByteCount: Int64 = 1_048_576
-
-    /// Temp file for external drag under `FileManager.temporaryDirectory` /
-    /// `scatter-paste-<uuid>/<filename>.png`. Small files → copy; large → symlink then
-    /// copy fallback. Never put the live Application Support path on the pasteboard.
+    /// Temp copy for external drag under `FileManager.temporaryDirectory` /
+    /// `scatter-paste-<uuid>/<filename>.png`. Always a real file (never a symlink — a consumer
+    /// could follow it into the owned file); `copyItem` clones on APFS, so large pastes stay cheap.
+    /// Never put the live Application Support path on the pasteboard.
     static func makeDragTempCopy(of url: URL) -> URL? {
         guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return nil }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(dragTempFolderPrefix)\(UUID().uuidString)", isDirectory: true)
         let dest = dir.appendingPathComponent(url.lastPathComponent, isDirectory: false)
-        let preferSymlink = (fileByteCount(of: url) ?? 0) >= dragTempSymlinkMinByteCount
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            if preferSymlink {
-                do {
-                    // Absolute destination so the link works from `/var/.../T/` to App Support.
-                    try FileManager.default.createSymbolicLink(
-                        at: dest,
-                        withDestinationURL: url.resolvingSymlinksInPath().standardizedFileURL
-                    )
-                    return dest
-                } catch {
-                    // Permissions / FS limits → full copy.
-                }
-            }
             try FileManager.default.copyItem(at: url, to: dest)
             return dest
         } catch {
-            Feedback.report("pasted-image drag temp link/copy failed", error: error)
+            Feedback.report("pasted-image drag temp copy failed", error: error)
             try? FileManager.default.removeItem(at: dir)
             return nil
         }
-    }
-
-    /// `nil` when size cannot be read (treat as small → copy).
-    private static func fileByteCount(of url: URL) -> Int64? {
-        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
-              let size = values.fileSize else { return nil }
-        return Int64(size)
     }
 
     /// Removes the unique temp folder that contains `tempFileURL` (from `makeDragTempCopy`).

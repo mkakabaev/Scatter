@@ -15,8 +15,8 @@ final class ItemDragSessionController {
     private(set) var hidesSource = false
     /// Sidebar collection under an in-progress item drag (drop hover). Transient; not persisted.
     private(set) var hoverCollectionID: UUID?
-    /// AppKit screen frames for sidebar collection rows (icon-center hit-testing).
-    @ObservationIgnored private var sidebarRowFramesGlobal: [UUID: CGRect] = [:]
+    /// Sidebar collection row views (icon-center hit-testing); frames are read live per probe.
+    @ObservationIgnored private var sidebarRowViews: [UUID: WeakSidebarRow] = [:]
     /// Mouse position relative to the primary tile origin at drag start (flipped view coords).
     @ObservationIgnored private(set) var grabOffset: CGSize = .zero
     /// Last cursor in canvas drop-view coords from `draggingSession:movedTo:` (sidebar drop must
@@ -75,12 +75,14 @@ final class ItemDragSessionController {
         wasCancelled = false
     }
 
-    func updateSidebarRowFrame(_ id: UUID, screenRect: CGRect?) {
-        if let screenRect {
-            sidebarRowFramesGlobal[id] = screenRect
-        } else {
-            sidebarRowFramesGlobal.removeValue(forKey: id)
-        }
+    func registerSidebarRow(_ view: SidebarRowFrameNSView, for id: UUID) {
+        sidebarRowViews[id] = WeakSidebarRow(view: view)
+    }
+
+    /// Removes `id` only while it still points at `view` (a reused row may already re-register it).
+    func unregisterSidebarRow(_ view: SidebarRowFrameNSView, for id: UUID) {
+        guard sidebarRowViews[id]?.view === view else { return }
+        sidebarRowViews.removeValue(forKey: id)
     }
 
     /// Cross-collection sidebar destination under `point` in AppKit screen coordinates (never `openCollectionID`).
@@ -99,7 +101,10 @@ final class ItemDragSessionController {
 
     private func collectionID(atScreenPoint point: CGPoint, orderedCollectionIDs: [UUID]) -> UUID? {
         let frames: [(id: UUID, frame: CGRect)] = orderedCollectionIDs.compactMap { id in
-            guard let frame = sidebarRowFramesGlobal[id] else { return nil }
+            guard let view = sidebarRowViews[id]?.view,
+                  view.collectionID == id,
+                  let frame = view.screenFrame
+            else { return nil }
             return (id, frame)
         }
         guard !frames.isEmpty else { return nil }
@@ -193,4 +198,8 @@ final class ItemDragSessionController {
         }
         return iconCenterScreenPoint(cursorInCanvasView: cursorInView, settings: settings)
     }
+}
+
+private struct WeakSidebarRow {
+    weak var view: SidebarRowFrameNSView?
 }

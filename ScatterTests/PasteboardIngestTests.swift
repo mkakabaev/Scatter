@@ -71,6 +71,26 @@ final class PasteboardIngestTests: XCTestCase {
 
         let contents = PasteboardIngest.read(from: pasteboard)
         XCTAssertTrue(contents.isEmpty, "Missing code/file-list paths must not fall through to http")
+        XCTAssertTrue(contents.offeredFilePaths)
+    }
+
+    func testMissingFileURLsWithIconBitmapReportOfferedFilePaths() throws {
+        let missing = URL(fileURLWithPath: "/tmp/scatter-missing-\(UUID().uuidString).txt")
+        pasteboard.writeObjects([missing as NSURL])
+        pasteboard.setData(try XCTUnwrap(Self.tinyPNGData()), forType: .png)
+
+        let contents = PasteboardIngest.read(from: pasteboard)
+        XCTAssertTrue(contents.isEmpty)
+        XCTAssertTrue(contents.offeredFilePaths, "⌘V must beep, not save the icon bitmap")
+    }
+
+    func testBitmapOnlyPasteboardDoesNotReportFilePaths() throws {
+        pasteboard.setData(try XCTUnwrap(Self.tinyPNGData()), forType: .png)
+
+        let contents = PasteboardIngest.read(from: pasteboard)
+        XCTAssertTrue(contents.isEmpty)
+        XCTAssertFalse(contents.offeredFilePaths)
+        XCTAssertNotNil(PasteboardIngest.imagePNGData(from: pasteboard))
     }
 
     func testCopyLinkRoundTripKeepsTitleAndURLText() {

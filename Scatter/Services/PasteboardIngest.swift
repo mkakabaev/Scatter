@@ -11,11 +11,14 @@ struct PasteboardContents {
     }
 
     var items: [Item]
+    /// File paths (native file URLs or a VS Code file list) were on the pasteboard, even if all
+    /// were missing. ⌘V must not fall back to a bitmap then — Finder copies carry an icon TIFF.
+    var offeredFilePaths = false
 
     var isEmpty: Bool { items.isEmpty }
 
-    fileprivate static func untitled(_ urls: [URL]) -> PasteboardContents {
-        PasteboardContents(items: urls.map { .init(url: $0, title: nil) })
+    fileprivate static func untitled(_ urls: [URL], offeredFilePaths: Bool = false) -> PasteboardContents {
+        PasteboardContents(items: urls.map { .init(url: $0, title: nil) }, offeredFilePaths: offeredFilePaths)
     }
 }
 
@@ -119,7 +122,7 @@ enum PasteboardIngest {
         ) as? [URL], !files.isEmpty {
             let existing = files.filter { FileManager.default.fileExists(atPath: $0.path) }
             // File URLs were offered: never fall through to text/http when all are missing.
-            return .untitled(existing)
+            return .untitled(existing, offeredFilePaths: true)
         }
 
         // VS Code / Cursor Explorer copy: private type with newline-separated URI strings.
@@ -127,7 +130,7 @@ enum PasteboardIngest {
         // Same as native file URLs: missing paths → empty (beep), never fall through to http(s).
         if let codeList = urlsFromVSCodeFileList(on: pasteboard) {
             let existing = codeList.filter { FileManager.default.fileExists(atPath: $0.path) }
-            return .untitled(existing)
+            return .untitled(existing, offeredFilePaths: true)
         }
 
         if let link = webLink(on: pasteboard) {
@@ -140,7 +143,7 @@ enum PasteboardIngest {
                 !url.isFileURL || FileManager.default.fileExists(atPath: url.path)
             }
             if urls.contains(where: \.isFileURL) {
-                return .untitled(kept)
+                return .untitled(kept, offeredFilePaths: true)
             }
             if !kept.isEmpty {
                 return .untitled(kept)

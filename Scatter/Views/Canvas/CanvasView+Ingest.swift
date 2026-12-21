@@ -194,7 +194,8 @@ extension CanvasView {
         let pasteboard = NSPasteboard.general
         var contents = PasteboardIngest.read(from: pasteboard)
         if contents.isEmpty {
-            guard let png = PasteboardIngest.imagePNGData(from: pasteboard),
+            guard !contents.offeredFilePaths,
+                  let png = PasteboardIngest.imagePNGData(from: pasteboard),
                   let fileURL = PastedImageStore.savePNG(png) else {
                 Feedback.somethingWentWrong()
                 return

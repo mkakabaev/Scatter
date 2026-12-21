@@ -43,8 +43,10 @@ enum ItemDragPasteboard {
                   FileManager.default.fileExists(atPath: url.path) else {
                 return DragWriter(pasteboardWriter: pbItem, allowsExternalCopy: false)
             }
-            if PastedImageStore.isManaged(url),
-               let temp = PastedImageStore.makeDragTempCopy(of: url) {
+            if PastedImageStore.isManaged(url) {
+                guard let temp = PastedImageStore.makeDragTempCopy(of: url) else {
+                    return DragWriter(pasteboardWriter: pbItem, allowsExternalCopy: false)
+                }
                 pbItem.setString(temp.absoluteString, forType: .fileURL)
                 return DragWriter(
                     pasteboardWriter: pbItem,
