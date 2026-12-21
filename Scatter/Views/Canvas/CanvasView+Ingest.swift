@@ -85,7 +85,7 @@ extension CanvasView {
             case .app(let app):
                 commitPendingDrop(openWith: app)
             case .cancel:
-                pendingDrop = nil
+                discardPendingDrop()
             }
         }
     }
@@ -108,7 +108,7 @@ extension CanvasView {
                 $0.url == chosen.url.standardizedFileURL
                     || ($0.bundleIdentifier != nil && $0.bundleIdentifier == chosen.bundleIdentifier)
             }) else {
-                pendingDrop = nil
+                discardPendingDrop()
                 store.reportIngestFailure(
                     "That application could not be found. Install it or choose Default."
                 )
@@ -179,7 +179,7 @@ extension CanvasView {
                 items[i].openWithBookmarkData = bookmark
             }
         }
-        commitIngest(items)
+        commitIngest(items, ownedPastes: contents.materializedPastes)
     }
 
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;
@@ -200,7 +200,7 @@ extension CanvasView {
                 Feedback.somethingWentWrong()
                 return
             }
-            contents = PasteboardContents(items: [.init(url: fileURL, title: nil)])
+            contents = .materializedPaste(fileURL)
         }
         let bindSafari = PasteboardIngest.containsLinkPresentationMetadata(on: pasteboard)
 
@@ -240,7 +240,7 @@ extension CanvasView {
         if bindSafari {
             applySafariOpenWithIfNeeded(&prepared)
         }
-        commitIngest(prepared)
+        commitIngest(prepared, ownedPastes: contents.materializedPastes)
     }
 
     /// Pointer location in the canvas drop view when it sits over that view; else nil (sidebar / outside).
@@ -259,7 +259,7 @@ extension CanvasView {
         if bindSafariIfURL {
             applySafariOpenWithIfNeeded(&items)
         }
-        commitIngest(items)
+        commitIngest(items, ownedPastes: contents.materializedPastes)
     }
 
     /// ⌘V Safari heuristic: Link Presentation metadata implies Safari as source.
@@ -278,10 +278,15 @@ extension CanvasView {
     /// Shared kind branch for drop / paste / Add…. Call sites only choose positions.
     /// When a `.code-workspace` handler exists and any folder or editor-openable file
     /// (non-workspace) needs the dialog, the whole batch waits for confirm/cancel.
-    private func commitIngest(_ items: [LauncherItem]) {
-        guard !items.isEmpty else { return }
+    /// `ownedPastes` are recycled whenever the batch does not land.
+    private func commitIngest(_ items: [LauncherItem], ownedPastes: [URL] = []) {
+        guard !items.isEmpty else {
+            discardOwnedPastes(ownedPastes)
+            return
+        }
         // Do not replace a batch waiting on Open With {App} / Cancel.
-        if pendingDrop != nil {
+        if pendingDrop != nil || store.selectedCollection == nil {
+            discardOwnedPastes(ownedPastes)
             Feedback.somethingWentWrong()
             return
         }
@@ -299,6 +304,18 @@ extension CanvasView {
             addInPasteboardOrder(items)
             return
         }
-        pendingDrop = PendingDrop(items: items, openChoiceIDs: openChoiceIDs)
+        pendingDrop = PendingDrop(items: items, openChoiceIDs: openChoiceIDs, ownedPastes: ownedPastes)
+    }
+
+    /// Drops the batch waiting on the Open With sheet (Cancel, failed confirm, hide / reload).
+    func discardPendingDrop() {
+        if let pending = pendingDrop {
+            discardOwnedPastes(pending.ownedPastes)
+        }
+        pendingDrop = nil
+    }
+
+    private func discardOwnedPastes(_ urls: [URL]) {
+        urls.forEach(PastedImageStore.removeIfManaged)
     }
 }

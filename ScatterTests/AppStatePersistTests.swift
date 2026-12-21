@@ -87,6 +87,28 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.backgroundColor, AppState.Settings.default.backgroundColor)
     }
 
+    func testHexOfValidLengthWithNonHexDigitsIsRejected() {
+        XCTAssertNil(HexColor(parsing: "#GGGGGG"))
+        XCTAssertNil(HexColor(parsing: "#12ZZ56"))
+        XCTAssertNil(HexColor(parsing: "+12345"))
+        XCTAssertNil(HexColor(parsing: "#FF１２３４"))
+        XCTAssertEqual(HexColor(parsing: "#1e1e1e"), HexColor(rawValue: "#1E1E1E"))
+    }
+
+    func testNonHexBackgroundColorOfValidLengthFallsBackToDefault() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "backgroundColor": "#GGGGGG"
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.backgroundColor, AppState.Settings.default.backgroundColor)
+    }
+
     func testMissingSidebarColorFallsBackToDefault() throws {
         let json = """
         {

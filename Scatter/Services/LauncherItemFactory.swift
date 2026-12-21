@@ -12,7 +12,8 @@ enum LauncherItemFactory {
         }
 
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return nil }
+        guard url.isFileURL,
+              FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return nil }
 
         let kind: LauncherItem.Kind
         if isDir.boolValue && url.hasPathExtension(.app) {

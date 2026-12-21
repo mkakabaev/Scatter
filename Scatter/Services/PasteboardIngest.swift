@@ -14,8 +14,16 @@ struct PasteboardContents {
     /// File paths (native file URLs or a VS Code file list) were on the pasteboard, even if all
     /// were missing. ⌘V must not fall back to a bitmap then — Finder copies carry an icon TIFF.
     var offeredFilePaths = false
+    /// `pasted-images/` files written for this read (bitmap ⌘V, file-promise drop). Nothing else
+    /// references them yet — recycle them if the ingest does not land.
+    var materializedPastes: [URL] = []
 
     var isEmpty: Bool { items.isEmpty }
+
+    /// One freshly saved managed paste.
+    static func materializedPaste(_ url: URL) -> PasteboardContents {
+        PasteboardContents(items: [.init(url: url, title: nil)], materializedPastes: [url])
+    }
 
     fileprivate static func untitled(_ urls: [URL], offeredFilePaths: Bool = false) -> PasteboardContents {
         PasteboardContents(items: urls.map { .init(url: $0, title: nil) }, offeredFilePaths: offeredFilePaths)
@@ -66,7 +74,7 @@ enum PasteboardIngest {
         if containsFilePromise(on: pasteboard),
            let png = imagePNGData(from: pasteboard),
            let fileURL = PastedImageStore.savePNG(png) {
-            return PasteboardContents(items: [.init(url: fileURL, title: nil)])
+            return .materializedPaste(fileURL)
         }
         return read(from: pasteboard)
     }
@@ -113,7 +121,8 @@ enum PasteboardIngest {
         return true
     }
 
-    /// Prefer on-disk file URLs; otherwise VS Code/Cursor `code/file-list`; otherwise http(s); otherwise any URL.
+    /// Prefer on-disk file URLs; otherwise VS Code/Cursor `code/file-list`; otherwise http(s); otherwise
+    /// any file or http(s) `NSURL`.
     /// Does not read raw bitmap pastes — those are ⌘V-only via `imagePNGData(from:)`.
     static func read(from pasteboard: NSPasteboard) -> PasteboardContents {
         if let files = pasteboard.readObjects(
@@ -138,9 +147,10 @@ enum PasteboardIngest {
         }
 
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], !urls.isEmpty {
-            // Same missing-path rule as the file-URL-only branch: drop absent files; keep non-files.
+            // Same missing-path rule as the file-URL-only branch: drop absent files. Other schemes
+            // (`vnc:`, `mailto:`, …) have no tile kind.
             let kept = urls.filter { url in
-                !url.isFileURL || FileManager.default.fileExists(atPath: url.path)
+                url.isFileURL ? FileManager.default.fileExists(atPath: url.path) : url.isHTTP
             }
             if urls.contains(where: \.isFileURL) {
                 return .untitled(kept, offeredFilePaths: true)

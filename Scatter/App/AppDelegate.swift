@@ -259,14 +259,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.isExtensionHidden = false
         panel.nameFieldStringValue = LibrarySnapshot.defaultFileName()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try LibrarySnapshot.export(
-                from: AppIdentity.applicationSupportDirectory,
-                to: url
-            )
-        } catch {
-            Feedback.report("snapshot export failed", error: error)
-            showSnapshotExportFailure(error.localizedDescription)
+        let support = AppIdentity.applicationSupportDirectory
+        Task { @MainActor in
+            // Zipping a large library would freeze the UI; export only reads the live files.
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try LibrarySnapshot.export(from: support, to: url) }
+            }.value
+            if case .failure(let error) = result {
+                Feedback.report("snapshot export failed", error: error)
+                showSnapshotExportFailure(error.localizedDescription)
+            }
         }
     }
 

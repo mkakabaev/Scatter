@@ -5,9 +5,9 @@ extension NSColor {
     convenience init?(hex: String) {
         var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if cleaned.hasPrefix("#") { cleaned.removeFirst() }
-        guard cleaned.count == 6 || cleaned.count == 8 else { return nil }
-        var value: UInt64 = 0
-        Scanner(string: cleaned).scanHexInt64(&value)
+        guard cleaned.count == 6 || cleaned.count == 8,
+              cleaned.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let value = UInt64(cleaned, radix: 16) else { return nil }
         let a, r, g, b: Double
         if cleaned.count == 8 {
             a = Double((value & 0xFF000000) >> 24) / 255

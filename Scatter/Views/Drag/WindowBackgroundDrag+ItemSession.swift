@@ -40,13 +40,20 @@ extension WindowBackgroundDragView.Host {
         if !deletedIDs.isEmpty {
             Feedback.draggedToTrash()
             itemDragHandling?.onExternalDelete(deletedIDs)
-        } else if operation.isEmpty, !draggedIDs.isEmpty {
+        } else if operation.isEmpty, !draggedIDs.isEmpty, !Self.sessionEndedByCancel() {
             // No AppKit destination (cursor in a gap / outside row bounds) while icon-center
             // highlight may still be valid — especially with a bottom-edge grab.
             let isCopy = NSEvent.modifierFlags.contains(.option)
             _ = itemDragHandling?.onSidebarHoverCommit?(draggedIDs, isCopy)
         }
         itemDragHandling?.onSessionEnded()
+    }
+
+    /// Escape also ends the session with no operation, but inside AppKit's drag loop — local key
+    /// monitors never see it. A real drop ends on mouse-up; a cancel ends on the key with the button held.
+    private static func sessionEndedByCancel() -> Bool {
+        if NSApp.currentEvent?.type == .keyDown { return true }
+        return NSEvent.pressedMouseButtons & 1 != 0
     }
 
     /// Drop temps from prior sessions before creating new ones.

@@ -127,6 +127,16 @@ final class PasteboardIngestTests: XCTestCase {
         XCTAssertTrue(PasteboardIngest.read(from: pasteboard).isEmpty)
     }
 
+    func testNonFileNonHTTPURLIsNotIngested() {
+        pasteboard.writeObjects([URL(string: "vnc://host/")! as NSURL])
+        XCTAssertTrue(PasteboardIngest.read(from: pasteboard).isEmpty)
+    }
+
+    func testFactoryRejectsNonFileNonHTTPURL() {
+        // `vnc://host/` has path "/" — an existing folder — and must not become a folder tile.
+        XCTAssertNil(LauncherItemFactory.makeItem(from: URL(string: "vnc://host/")!, at: .zero))
+    }
+
     func testExistingFileURLIsKept() {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-ingest-\(UUID().uuidString).txt")

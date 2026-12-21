@@ -106,28 +106,60 @@ enum LibrarySnapshot {
         try fm.copyItem(at: zipURL, to: destination)
     }
 
-    /// Validate archive, then stage-swap `state.json` / `icons` / `pasted-images` under `supportDirectory`.
-    /// Leaves `state.json.bak*` untouched. On failure, attempts to leave the previous library intact.
+    /// A validated archive unpacked into temp, ready for `install`. Call `discard()` when done.
+    struct PreparedRestore: Sendable {
+        fileprivate let unpack: URL
+        fileprivate let incoming: URL
+
+        func discard() {
+            try? FileManager.default.removeItem(at: unpack)
+            try? FileManager.default.removeItem(at: incoming)
+        }
+    }
+
+    /// `prepareRestore` + `install` in one call.
     static func restore(from snapshotURL: URL, into supportDirectory: URL) throws {
+        let prepared = try prepareRestore(from: snapshotURL)
+        defer { prepared.discard() }
+        try install(prepared, into: supportDirectory)
+    }
+
+    /// Unzip and validate the archive and stage its files in temp. Never touches the live library,
+    /// so it may run off the main thread (the slow part for a large library).
+    static func prepareRestore(from snapshotURL: URL) throws -> PreparedRestore {
         let fm = FileManager.default
         let unpack = try temporaryDirectory(prefix: "scatter-snap-unpack-")
-        defer { try? fm.removeItem(at: unpack) }
+        let incoming: URL
+        do {
+            incoming = try temporaryDirectory(prefix: "scatter-snap-incoming-")
+        } catch {
+            try? fm.removeItem(at: unpack)
+            throw error
+        }
+        let prepared = PreparedRestore(unpack: unpack, incoming: incoming)
+        do {
+            try unzip(snapshotURL, to: unpack)
+            let root = try resolvedArchiveRoot(in: unpack)
+            try validateArchive(at: root)
+            try fm.copyItem(
+                at: root.appendingPathComponent("state.json"),
+                to: incoming.appendingPathComponent("state.json")
+            )
+            try copySidecarDirectory(named: "icons", from: root, to: incoming)
+            try copySidecarDirectory(named: "pasted-images", from: root, to: incoming)
+        } catch {
+            prepared.discard()
+            throw error
+        }
+        return prepared
+    }
 
-        try unzip(snapshotURL, to: unpack)
-        let root = try resolvedArchiveRoot(in: unpack)
-        try validateArchive(at: root)
-
+    /// Stage-swap `state.json` / `icons` / `pasted-images` under `supportDirectory`.
+    /// Leaves `state.json.bak*` untouched. On failure, attempts to leave the previous library intact.
+    static func install(_ prepared: PreparedRestore, into supportDirectory: URL) throws {
+        let fm = FileManager.default
+        let incoming = prepared.incoming
         try fm.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
-
-        let incoming = try temporaryDirectory(prefix: "scatter-snap-incoming-")
-        defer { try? fm.removeItem(at: incoming) }
-
-        try fm.copyItem(
-            at: root.appendingPathComponent("state.json"),
-            to: incoming.appendingPathComponent("state.json")
-        )
-        try copySidecarDirectory(named: "icons", from: root, to: incoming)
-        try copySidecarDirectory(named: "pasted-images", from: root, to: incoming)
 
         // Beside the live files so moves are same-volume renames and a kept backup outlives temp cleanup.
         let backup = supportDirectory
@@ -310,16 +342,17 @@ enum LibrarySnapshot {
         process.currentDirectoryURL = currentDirectory
         let err = Pipe()
         process.standardError = err
-        process.standardOutput = Pipe()
+        process.standardOutput = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
             throw SnapshotError.zipFailed(error.localizedDescription)
         }
+        // Drain before waiting: a child blocked on a full stderr pipe never exits.
+        let errorData = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            let detail = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw SnapshotError.zipFailed(detail)
+            throw SnapshotError.zipFailed(String(data: errorData, encoding: .utf8) ?? "")
         }
     }
 }

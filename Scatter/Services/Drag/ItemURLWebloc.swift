@@ -104,7 +104,7 @@ final class ItemURLWebloc: NSObject {
     }
 
     /// Finder-safe base name + `.webloc`.
-    private static func sanitizedFileName(title: String, fallbackHost: String?) -> String {
+    static func sanitizedFileName(title: String, fallbackHost: String?) -> String {
         var base = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if base.isEmpty {
             base = fallbackHost ?? "Link"
@@ -113,15 +113,29 @@ final class ItemURLWebloc: NSObject {
             .union(.newlines)
             .union(.controlCharacters)
         base = base.components(separatedBy: invalid).joined(separator: "-")
-        base = base.trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
-        if base.isEmpty { base = "Link" }
-        if base.count > 200 {
-            base = String(base.prefix(200))
-        }
         let suffix = FileExtension.webloc.dotted
         if base.lowercased().hasSuffix(suffix) {
-            return base
+            base = String(base.dropLast(suffix.count))
         }
-        return base + suffix
+        base = base.trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
+        if base.isEmpty { base = "Link" }
+        return truncated(base, toUTF8Bytes: maxFileNameBytes - suffix.utf8.count) + suffix
+    }
+
+    /// File names are capped at 255 bytes (not characters — Cyrillic / CJK titles hit it early).
+    private static let maxFileNameBytes = 240
+
+    /// Longest prefix of whole characters that fits in `limit` UTF-8 bytes.
+    static func truncated(_ text: String, toUTF8Bytes limit: Int) -> String {
+        guard text.utf8.count > limit else { return text }
+        var result = ""
+        var bytes = 0
+        for character in text {
+            let size = character.utf8.count
+            guard bytes + size <= limit else { break }
+            result.append(character)
+            bytes += size
+        }
+        return result
     }
 }

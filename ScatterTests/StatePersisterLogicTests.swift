@@ -34,9 +34,41 @@ final class StatePersisterLogicTests: XCTestCase {
         }
         """
         let data = try XCTUnwrap(json.data(using: .utf8))
-        XCTAssertEqual(StatePersister.rawItemCount(in: data), 2)
+        XCTAssertEqual(StatePersister.rawCounts(in: data)?.items, 2)
         let decoded = try JSONDecoder().decode(AppState.self, from: data)
         XCTAssertEqual(decoded.collections.first?.items.count, 1)
+    }
+
+    func testRawCountsSeeUndecodableEmptyCollectionShell() throws {
+        let json = """
+        {
+          "collections": [
+            { "id": "\(UUID().uuidString)", "name": "Kept", "sortIndex": 0, "items": [] },
+            { "id": "not-a-uuid", "name": "Broken", "sortIndex": 1, "items": [] }
+          ],
+          "settings": {}
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let raw = try XCTUnwrap(StatePersister.rawCounts(in: data))
+        XCTAssertEqual(raw.collections, 2)
+        XCTAssertEqual(raw.items, 0)
+        let decoded = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(decoded.collections.count, 1, "an empty shell that fails decode must be detectable")
+    }
+
+    func testLoadProblemMessageForSkippedCollectionOnly() {
+        let problem = StatePersister.LoadProblem(
+            skippedItemCount: 0,
+            skippedCollectionCount: 1,
+            backupURL: URL(fileURLWithPath: "/tmp/state.json.bak")
+        )
+        XCTAssertTrue(problem.message.hasPrefix("1 collection in the saved layout could not be read and was left out."))
+    }
+
+    func testLoadProblemMessageForSkippedItemsAndCollections() {
+        let problem = StatePersister.LoadProblem(skippedItemCount: 3, skippedCollectionCount: 1, backupURL: nil)
+        XCTAssertTrue(problem.message.hasPrefix("3 items and 1 collection in the saved layout could not be read and were left out."))
     }
 
     func testRotateStateBackupsWritesNewestAndRotatesOlder() throws {

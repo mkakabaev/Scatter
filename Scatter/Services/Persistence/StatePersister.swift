@@ -18,15 +18,23 @@ final class StatePersister {
         /// `nil` when the whole file was unusable and the starter layout replaced it;
         /// otherwise how many items could not be decoded and were left out.
         var skippedItemCount: Int?
+        /// Collection shells that could not be decoded (their items count in `skippedItemCount`).
+        var skippedCollectionCount = 0
         /// Where the original file was kept. `nil` when the backup itself failed.
         var backupURL: URL?
 
         var message: String {
             let what: String
             if let skippedItemCount {
-                what = skippedItemCount == 1
-                    ? "1 item in the saved layout could not be read and was left out."
-                    : "\(skippedItemCount) items in the saved layout could not be read and were left out."
+                var parts: [String] = []
+                if skippedItemCount > 0 {
+                    parts.append(skippedItemCount == 1 ? "1 item" : "\(skippedItemCount) items")
+                }
+                if skippedCollectionCount > 0 {
+                    parts.append(skippedCollectionCount == 1 ? "1 collection" : "\(skippedCollectionCount) collections")
+                }
+                let verb = skippedItemCount + skippedCollectionCount == 1 ? "was" : "were"
+                what = "\(parts.joined(separator: " and ")) in the saved layout could not be read and \(verb) left out."
             } else {
                 what = "The saved layout could not be read, so \(AppIdentity.displayName) started with the starter layout."
             }
@@ -250,22 +258,33 @@ final class StatePersister {
             loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
             return (.empty, true)
         }
-        let decodedCount = decoded.collections.reduce(0) { $0 + $1.items.count }
-        if let rawCount = Self.rawItemCount(in: data), rawCount > decodedCount {
+        let decodedItems = decoded.collections.reduce(0) { $0 + $1.items.count }
+        if let raw = Self.rawCounts(in: data),
+           raw.items > decodedItems || raw.collections > decoded.collections.count {
             // The next save drops what this build could not decode — keep the original bytes.
-            let skipped = rawCount - decodedCount
+            let skippedItems = max(0, raw.items - decodedItems)
+            let skippedCollections = max(0, raw.collections - decoded.collections.count)
             let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
-            Feedback.report("skipped \(skipped) undecodable item(s); rotated state.json.bak*")
-            loadProblem = LoadProblem(skippedItemCount: skipped, backupURL: backup)
+            Feedback.report(
+                "skipped \(skippedItems) item(s), \(skippedCollections) collection(s); rotated state.json.bak*"
+            )
+            loadProblem = LoadProblem(
+                skippedItemCount: skippedItems,
+                skippedCollectionCount: skippedCollections,
+                backupURL: backup
+            )
         }
         return (decoded, false)
     }
 
-    /// Items present in the JSON, whether or not this build can decode them.
-    static func rawItemCount(in data: Data) -> Int? {
+    /// Collections and items present in the JSON, whether or not this build can decode them.
+    static func rawCounts(in data: Data) -> (collections: Int, items: Int)? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let collections = root["collections"] as? [[String: Any]] else { return nil }
-        return collections.reduce(0) { $0 + (($1["items"] as? [Any])?.count ?? 0) }
+              let collections = root["collections"] as? [Any] else { return nil }
+        let items = collections.reduce(0) { total, collection in
+            total + (((collection as? [String: Any])?["items"] as? [Any])?.count ?? 0)
+        }
+        return (collections.count, items)
     }
 
     /// Load custom tile PNGs (URL favicons + image/video posters) from sidecars into session memory.

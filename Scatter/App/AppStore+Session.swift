@@ -60,6 +60,7 @@ extension AppStore {
         ItemColorPanel.dismiss()
         mainWindowAlert = nil
         activeBlockingModals.removeAll()
+        dismissViewModalsRequestID &+= 1
     }
 
     func setBlockingModal(_ modal: BlockingModal, active: Bool) {

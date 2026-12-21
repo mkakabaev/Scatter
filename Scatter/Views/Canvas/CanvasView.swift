@@ -23,6 +23,8 @@ struct CanvasView: View {
         let items: [LauncherItem]
         /// Files/folders in `items` that need the Open With confirmation (not `*.code-workspace`).
         let openChoiceIDs: Set<UUID>
+        /// Managed pastes written for this batch; recycled if it is discarded.
+        var ownedPastes: [URL] = []
 
         var openChoiceItems: [LauncherItem] {
             items.filter { openChoiceIDs.contains($0.id) }
@@ -211,11 +213,14 @@ struct CanvasView: View {
             // Sheet on `LauncherWindow` (same display; no extra run-loop defer / runModal lag).
             presentOpenChoiceAlertIfNeeded()
         }
+        .onChange(of: store.dismissViewModalsRequestID) { _, _ in
+            // Hide / reload discards an unfinished batch or rename so neither resurrects unblocked.
+            renameItemID = nil
+            dismissOpenChoiceSheetIfNeeded()
+            discardPendingDrop()
+        }
         .onChange(of: store.isMainWindowVisible) { _, visible in
-            // Hide must discard an unfinished batch so the dialog cannot resurrect on next show.
             if !visible {
-                dismissOpenChoiceSheetIfNeeded()
-                pendingDrop = nil
                 dragOverlay.resetExternalDrag()
             }
         }

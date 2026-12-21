@@ -112,6 +112,10 @@ final class AppStore {
     /// Active view-owned blocking modals. Transient; not persisted.
     var activeBlockingModals: Set<BlockingModal> = []
 
+    /// Incremented when hide / library reload tears down the session. Views that own a
+    /// `BlockingModal` must clear their alert state on change, or it reappears unblocked on the next show.
+    var dismissViewModalsRequestID: Int = 0
+
     /// True while an external app launch is in flight. Suppresses main-panel raise on `applicationDidBecomeActive`.
     @ObservationIgnored var isLaunchingExternalApp = false
     /// Nested launch depth behind `isLaunchingExternalApp` (overlapping opens must not clear the guard early).
@@ -174,27 +178,43 @@ final class AppStore {
     }
 
     /// Replace the on-disk library from a `.scatterlib` and reload into memory (no process restart).
-    /// Cancels any pending save first so stale memory cannot overwrite the restore.
-    /// On failure memory is still the live library: write it back (the cancelled save, or a
+    /// Unzip + validation run off the main thread; the live library is only touched by the swap,
+    /// which runs on the main actor right after cancelling any pending save so stale memory cannot
+    /// overwrite the restore. Launcher keys stand down meanwhile (`snapshotRestore` modal).
+    /// On a failed swap memory is still the live library: write it back (the cancelled save, or a
     /// `state.json` a failed rollback left missing) and keep the session so the alert shows.
     func restoreSnapshot(from snapshotURL: URL) {
-        persister.cancelPendingSave()
-        do {
-            try LibrarySnapshot.restore(
-                from: snapshotURL,
-                into: AppIdentity.applicationSupportDirectory
-            )
-        } catch {
-            Feedback.report("snapshot restore failed", error: error)
-            persister.flush(state)
-            reportIngestFailure(
-                error.localizedDescription.isEmpty
-                    ? "Couldn’t restore that snapshot."
-                    : error.localizedDescription
-            )
-            return
+        setBlockingModal(.snapshotRestore, active: true)
+        Task { @MainActor in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                Result { try LibrarySnapshot.prepareRestore(from: snapshotURL) }
+            }.value
+            setBlockingModal(.snapshotRestore, active: false)
+            switch prepared {
+            case .failure(let error):
+                reportSnapshotRestoreFailure(error)
+            case .success(let prepared):
+                defer { prepared.discard() }
+                persister.cancelPendingSave()
+                do {
+                    try LibrarySnapshot.install(prepared, into: AppIdentity.applicationSupportDirectory)
+                } catch {
+                    persister.flush(state)
+                    reportSnapshotRestoreFailure(error)
+                    return
+                }
+                applyReloadedLibrary(persister.reloadFromDisk())
+            }
         }
-        applyReloadedLibrary(persister.reloadFromDisk())
+    }
+
+    private func reportSnapshotRestoreFailure(_ error: Error) {
+        Feedback.report("snapshot restore failed", error: error)
+        reportIngestFailure(
+            error.localizedDescription.isEmpty
+                ? "Couldn’t restore that snapshot."
+                : error.localizedDescription
+        )
     }
 
     /// After disk replace: adopt new state, clear session chrome, notify window size restore.

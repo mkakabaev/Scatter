@@ -159,6 +159,12 @@ struct MainWindowView: View {
         .onChange(of: showNewCollection) { _, _ in syncCollectionAlertFlag() }
         .onChange(of: renameCollectionID) { _, _ in syncCollectionAlertFlag() }
         .onChange(of: deleteCollectionID) { _, _ in syncCollectionAlertFlag() }
+        .onChange(of: store.dismissViewModalsRequestID) { _, _ in
+            showNewCollection = false
+            newCollectionName = ""
+            renameCollectionID = nil
+            deleteCollectionID = nil
+        }
         .onChange(of: store.isMainWindowVisible) { _, visible in
             if !visible { itemDragSession.clearHoverCollection() }
         }
