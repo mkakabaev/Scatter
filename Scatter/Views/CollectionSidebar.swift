@@ -15,23 +15,24 @@ struct CollectionSidebar: View {
     @State private var rowFrames: [UUID: CGRect] = [:]
 
     var body: some View {
-        GeometryReader { geo in
-            ScrollViewReader { scroller in
-                ScrollView {
-                    ZStack(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            // Traffic-light / top chrome — window drag when not in an item session.
-                            WindowBackgroundDragView(onClick: {})
-                                .frame(height: 30)
-                                .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            // Traffic-light / top chrome — window drag when not in an item session. Outside the
+            // scroll view so a scrolled list never slides under the window buttons.
+            WindowBackgroundDragView(onClick: {})
+                .frame(height: 30)
+                .frame(maxWidth: .infinity)
 
+            GeometryReader { geo in
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(store.sortedCollections) { collection in
                                     collectionRow(collection)
                                 }
                             }
                             .padding(.horizontal, 8)
-                            .padding(.bottom, 8)
+                            .padding(.bottom, 4)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             .coordinateSpace(name: "collection-sidebar")
                             .overlay(alignment: .topLeading) { insertionLine }
@@ -53,24 +54,32 @@ struct CollectionSidebar: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         .frame(minHeight: geo.size.height, alignment: .top)
-
-                        // List-wide drop surface: gaps / filler / chrome under the cursor still commit
-                        // when the icon-center highlight is showing (bottom-edge grabs diverge).
-                        SidebarItemDropSurface(
-                            session: itemDragSession,
-                            hasValidDestination: { itemDragSession.hoverCollectionID != nil },
-                            onDrop: commitSidebarItemDrop
-                        )
+                        .animation(.easeOut(duration: 0.16), value: store.sortedCollections.map(\.id))
                     }
-                    .animation(.easeOut(duration: 0.16), value: store.sortedCollections.map(\.id))
-                }
-                // The collection wheel monitor consumes vertical scrolling, so a long list never
-                // scrolls by hand — keep the selected row (wheel / ⌘↑↓ / ⌘1–9 target) in view.
-                .onChange(of: store.state.settings.selectedCollectionID) { _, id in
-                    guard let id else { return }
-                    scroller.scrollTo(id)
+                    // Scrolled rows still draw outside the scroll view unless clipped here.
+                    .clipped()
+                    // The collection wheel monitor consumes vertical scrolling, so a long list never
+                    // scrolls by hand — keep the selected row (wheel / ⌘↑↓ / ⌘1–9 target) in view.
+                    .onChange(of: store.state.settings.selectedCollectionID) { _, id in
+                        guard let id else { return }
+                        scroller.scrollTo(id)
+                    }
                 }
             }
+
+            // Lift the viewport's bottom edge off the window corner.
+            WindowBackgroundDragView(onClick: {})
+                .frame(height: 6)
+                .frame(maxWidth: .infinity)
+        }
+        // List-wide drop surface: chrome / gaps / filler under the cursor still commit when the
+        // icon-center highlight is showing (bottom-edge grabs diverge).
+        .overlay {
+            SidebarItemDropSurface(
+                session: itemDragSession,
+                hasValidDestination: { itemDragSession.hoverCollectionID != nil },
+                onDrop: commitSidebarItemDrop
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(store.state.settings.sidebarColor.color)

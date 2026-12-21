@@ -173,7 +173,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Overflow chevrons (and post-drop past-edge) expand to fit (`CanvasView+Overflow`).
 - Empty canvas drag moves the window.
 - Empty / item Layout menus insert or delete empty rows/columns (`hitTestCell`, `canInsert*` / `canDelete*`).
-- Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change.
+- Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
 - Rename/Delete target the **context-menu row**.
 - Last collection cannot be deleted.
 - Non-empty collection delete asks first (no undo); empty goes at once.

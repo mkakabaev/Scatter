@@ -40,10 +40,13 @@ final class SidebarRowFrameNSView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Current AppKit screen frame; nil when not in a window.
+    /// Current AppKit screen frame of the part not clipped by the scroll viewport; nil when not in
+    /// a window or scrolled fully out of view (a hidden row must not take icon-center drops).
     var screenFrame: CGRect? {
         guard let window else { return nil }
-        return window.convertToScreen(convert(bounds, to: nil))
+        let visible = visibleRect
+        guard !visible.isEmpty else { return nil }
+        return window.convertToScreen(convert(visible, to: nil))
     }
 
     override func viewDidMoveToWindow() {
