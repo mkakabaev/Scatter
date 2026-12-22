@@ -5,9 +5,13 @@ import SwiftUI
 struct LauncherItemIconView: View, Equatable {
     let item: LauncherItem
     let size: CGFloat
+    /// Bump to re-read `IconProvider` after it drops its cache (launcher show) — trashed / missing
+    /// status and moved targets change on disk, not in `item`.
+    var refreshToken: Int = 0
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.size == rhs.size
+            && lhs.refreshToken == rhs.refreshToken
             && lhs.item.id == rhs.item.id
             && lhs.item.kind == rhs.item.kind
             && lhs.item.bookmarkData == rhs.item.bookmarkData
@@ -21,13 +25,18 @@ struct LauncherItemIconView: View, Equatable {
 
     var body: some View {
         let images = IconProvider.tileImages(for: item, size: size, badgeSize: badgeSize)
+        let isUnavailable = images.status != .available
         ZStack(alignment: .bottomTrailing) {
             Image(nsImage: images.icon)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
+                .opacity(isUnavailable ? Self.unavailableIconOpacity : 1)
 
-            if let badge = images.badge {
+            if isUnavailable {
+                statusBadge(images.status)
+                    .offset(x: 2, y: 2)
+            } else if let badge = images.badge {
                 Image(nsImage: badge)
                     .resizable()
                     .interpolation(.high)
@@ -36,5 +45,18 @@ struct LauncherItemIconView: View, Equatable {
             }
         }
         .frame(width: size, height: size)
+    }
+
+    private static let unavailableIconOpacity: Double = 0.4
+
+    private func statusBadge(_ status: ItemURLResolver.TargetStatus) -> some View {
+        let symbol = status == .trashed ? "trash.circle.fill" : "exclamationmark.circle.fill"
+        let fill: Color = status == .trashed ? .gray : .orange
+        return Image(systemName: symbol)
+            .resizable()
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, fill)
+            .frame(width: badgeSize, height: badgeSize)
+            .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
     }
 }

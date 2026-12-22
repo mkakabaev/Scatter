@@ -31,6 +31,19 @@ struct LauncherItem: Codable, Identifiable, Equatable {
             }
         }
 
+        var trashedTargetMessage: String {
+            switch self {
+            case .folder:
+                return "This folder is in the Trash. Put it back in Finder to open it."
+            case .file:
+                return "This file is in the Trash. Put it back in Finder to open it."
+            case .app:
+                return "This application is in the Trash. Put it back in Finder to open it."
+            case .url:
+                return "The item’s location could not be resolved."
+            }
+        }
+
         /// Short kind spoken after the tile name (VoiceOver value).
         var accessibilityValue: String {
             switch self {

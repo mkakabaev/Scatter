@@ -135,7 +135,8 @@ struct CanvasView: View {
                         iconSize: iconSize,
                         labelSize: labelSize,
                         titleLineLimit: titleLineLimit,
-                        isSelected: itemIsSelected(item)
+                        isSelected: itemIsSelected(item),
+                        iconRefreshToken: store.mainWindowShowCount
                     )
                     .frame(width: tileWidth, height: paintedHeight(for: item), alignment: .top)
                     .offset(x: origin.x, y: origin.y)

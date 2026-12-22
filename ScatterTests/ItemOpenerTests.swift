@@ -211,4 +211,60 @@ final class ItemOpenerTests: XCTestCase {
         let item = LauncherItem(kind: .file, urlString: missing.path, displayName: "gone", position: .zero)
         XCTAssertEqual(failureMessage(ItemOpener.prepareReveal(item)), ItemOpener.unresolvedLocationMessage)
     }
+
+    // MARK: - Trashed / missing targets
+
+    private func unavailableTarget<T>(_ result: Result<T, ItemOpener.Failure>?) -> ItemOpener.UnavailableTarget? {
+        guard case .failure(let failure)? = result else { return nil }
+        return failure.unavailableTarget
+    }
+
+    /// File under a `.Trash` path component (stands in for `~/.Trash` without touching it).
+    private func makeTrashedFile() throws -> URL {
+        let trash = try makeTempDir().appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let file = trash.appendingPathComponent("doc.txt")
+        try "hi".write(to: file, atomically: true, encoding: .utf8)
+        return file
+    }
+
+    func testStatusReportsTrashedMissingAndAvailable() throws {
+        let trashed = try makeTrashedFile()
+        let trashedItem = LauncherItem(kind: .file, urlString: trashed.path, displayName: "doc", position: .zero)
+        XCTAssertEqual(ItemURLResolver.status(of: trashedItem, resolved: ItemURLResolver.resolve(trashedItem)), .trashed)
+
+        let missing = try makeTempDir().appendingPathComponent("gone.txt")
+        let missingItem = LauncherItem(kind: .file, urlString: missing.path, displayName: "gone", position: .zero)
+        XCTAssertEqual(ItemURLResolver.status(of: missingItem, resolved: ItemURLResolver.resolve(missingItem)), .missing)
+
+        let urlItem = LauncherItem(kind: .url, urlString: "https://example.com", displayName: "Example", position: .zero)
+        XCTAssertEqual(ItemURLResolver.status(of: urlItem, resolved: ItemURLResolver.resolve(urlItem)), .available)
+    }
+
+    func testPrepareOpenFailsForTrashedTarget() throws {
+        let file = try makeTrashedFile()
+        let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+        let result = ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)
+        XCTAssertEqual(failureMessage(result), LauncherItem.Kind.file.trashedTargetMessage)
+        XCTAssertEqual(unavailableTarget(result), .trashed(URL(fileURLWithPath: file.path)))
+    }
+
+    func testPrepareOpenMarksMissingTarget() throws {
+        let missing = try makeTempDir().appendingPathComponent("gone.txt")
+        let item = LauncherItem(kind: .file, urlString: missing.path, displayName: "gone", position: .zero)
+        XCTAssertEqual(unavailableTarget(ItemOpener.prepareOpen(item, withApplicationAt: nil, settings: .default)), .missing)
+        XCTAssertEqual(unavailableTarget(ItemOpener.prepareReveal(item)), .missing)
+    }
+
+    func testPrepareRevealAllowsTrashedTarget() throws {
+        let file = try makeTrashedFile()
+        let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+        XCTAssertEqual(try ItemOpener.prepareReveal(item)?.get().url.path, file.path)
+    }
+
+    func testTrashedFileDragIsPrivateOnly() throws {
+        let file = try makeTrashedFile()
+        let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+        XCTAssertFalse(ItemDragPasteboard.makeDragWriter(itemID: item.id, item: item).allowsExternalCopy)
+    }
 }

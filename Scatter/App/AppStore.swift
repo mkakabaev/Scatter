@@ -45,8 +45,9 @@ final class AppStore {
     
     var isMainWindowVisible: Bool = false
     /// Bumped on every hidden → visible show. A slow launch confirmed after a hide + re-show
-    /// compares it so it never hides the window the user brought back.
-    @ObservationIgnored var mainWindowShowCount = 0
+    /// compares it so it never hides the window the user brought back. Observed: canvas tiles re-read
+    /// `IconProvider` (cleared on show) to pick up trashed / missing / moved targets.
+    var mainWindowShowCount = 0
 
     /// Incremented each time the canvas should paste from the clipboard (⌘V).
     var pasteRequestID: Int = 0
@@ -67,13 +68,16 @@ final class AppStore {
     /// Transient error alert shown on the main window. Not persisted.
     enum MainWindowAlert: Equatable {
         case openFailure(itemName: String, message: String, recoveryCommand: String? = nil)
+        /// Item's own target is trashed / missing — offers Show in Trash / Locate… / Remove.
+        case unavailableItem(itemID: UUID, itemName: String, message: String, target: ItemOpener.UnavailableTarget)
         case saveFailure(message: String)
         case loadFailure(message: String)
         case ingestFailure(message: String)
 
         var title: String {
             switch self {
-            case .openFailure(let itemName, _, _):
+            case .openFailure(let itemName, _, _),
+                 .unavailableItem(_, let itemName, _, _):
                 "Couldn’t Open \(itemName)"
             case .saveFailure:
                 "Couldn’t Save Layout"
@@ -87,6 +91,7 @@ final class AppStore {
         var message: String {
             switch self {
             case .openFailure(_, let message, _),
+                 .unavailableItem(_, _, let message, _),
                  .saveFailure(let message),
                  .loadFailure(let message),
                  .ingestFailure(let message):

@@ -5,7 +5,7 @@ enum WindowMetrics {
 
     /// Matches SwiftUI `.frame(minWidth:minHeight:)` on the main window.
     static let minWidth: Double = 640
-    static let minHeight: Double = 400
+    static let minHeight: Double = 350
 
     static func clampedWidth(_ width: Double) -> Double {
         max(minWidth, width.rounded())

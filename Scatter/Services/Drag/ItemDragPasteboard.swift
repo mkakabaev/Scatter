@@ -19,7 +19,7 @@ enum ItemDragPasteboard {
         return pbItem
     }
 
-    /// Always writes the private id. Apps and unresolved targets stay private-only.
+    /// Always writes the private id. Apps and trashed / missing targets stay private-only.
     /// Files/folders get `fileURL` (managed pastes use a temp copy); URL items get a temp `.webloc`.
     static func makeDragWriter(itemID: UUID, item: LauncherItem?) -> DragWriter {
         guard let item else {
@@ -40,7 +40,7 @@ enum ItemDragPasteboard {
             let pbItem = makePasteboardItem(itemID: itemID)
             guard let url = ItemURLResolver.resolve(item),
                   url.isFileURL,
-                  FileManager.default.fileExists(atPath: url.path) else {
+                  ItemURLResolver.status(of: item, resolved: url) == .available else {
                 return DragWriter(pasteboardWriter: pbItem, allowsExternalCopy: false)
             }
             if PastedImageStore.isManaged(url) {

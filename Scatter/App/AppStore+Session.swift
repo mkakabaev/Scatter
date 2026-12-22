@@ -125,6 +125,17 @@ extension AppStore {
         showMainWindow()
     }
 
+    /// Same window behavior as `reportOpenFailure`, with trashed / missing recovery buttons.
+    func reportUnavailableItem(
+        itemID: UUID,
+        itemName: String,
+        message: String,
+        target: ItemOpener.UnavailableTarget
+    ) {
+        mainWindowAlert = .unavailableItem(itemID: itemID, itemName: itemName, message: message, target: target)
+        showMainWindow()
+    }
+
     func reportSaveFailure(_ message: String) {
         mainWindowAlert = .saveFailure(message: message)
         showMainWindow()

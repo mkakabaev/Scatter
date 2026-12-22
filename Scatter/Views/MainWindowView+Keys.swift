@@ -90,7 +90,7 @@ extension MainWindowView {
                 store.handleMainWindowCancel()
                 return nil
             }
-            // No open / arrows / Space while multi-selecting (Delete is never batch-remove).
+            // No open / Space while multi-selecting (Delete is never batch-remove).
             // Type-to-search still starts a session; the multi-selection stays under the overlay.
             if handleTypeToSearch(event) {
                 return nil
@@ -114,6 +114,12 @@ extension MainWindowView {
                         return nil
                     }
                 }
+            }
+            switch KeyCode(rawValue: event.keyCode) {
+            case .leftArrow, .rightArrow, .downArrow, .upArrow: // collapse to top-left selected; next arrow navigates
+                collapseMultiSelectionToTopLeft()
+            default:
+                break
             }
             return nil
         }
@@ -279,6 +285,13 @@ extension MainWindowView {
         }
         if let target {
             store.setCanvasSelection(target.id)
+        }
+    }
+
+    private func collapseMultiSelectionToTopLeft() {
+        let selected = store.visibleItems.filter { store.selectedItemIDs.contains($0.id) }
+        if let seed = Self.topLeftItem(in: selected) {
+            store.setCanvasSelection(seed.id)
         }
     }
 

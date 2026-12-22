@@ -18,6 +18,8 @@ enum IconProvider {
         /// Small Open With badge. `nil` when none, apps, or `.code-workspace` (main icon already
         /// reflects Scatter Open With or the Finder/LS handler for that file).
         var badge: NSImage?
+        /// Trashed / missing tiles dim and swap the Open With badge for a status badge.
+        var status: ItemURLResolver.TargetStatus = .available
     }
 
     private struct TileKey: Hashable {
@@ -80,8 +82,9 @@ enum IconProvider {
             icon = scaled(NSImage(named: NSImage.applicationIconName) ?? NSImage(), to: size)
         }
         let badge = isWorkspace ? nil : openWith.map { self.icon(forApplicationAt: $0, size: badgeSize) }
+        let status = ItemURLResolver.status(of: item, resolved: target)
 
-        let images = TileImages(icon: icon, badge: badge)
+        let images = TileImages(icon: icon, badge: badge, status: status)
         if tileImageCache.count >= tileImageCacheLimit {
             tileImageCache.removeAll()
         }

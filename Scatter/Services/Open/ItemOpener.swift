@@ -7,6 +7,13 @@ enum ItemOpener {
     struct Failure: Error, Equatable {
         let message: String
         var recoveryCommand: String? = nil
+        /// Set when the item's own target is trashed / missing (alert offers Show in Trash / Locate… / Remove).
+        var unavailableTarget: UnavailableTarget? = nil
+    }
+
+    enum UnavailableTarget: Equatable {
+        case trashed(URL)
+        case missing
     }
 
     typealias LaunchResult = Result<Void, Failure>
@@ -38,14 +45,20 @@ enum ItemOpener {
         settings: AppState.Settings
     ) -> Result<OpenPlan, Failure> {
         guard let target = ItemURLResolver.resolveDetailed(item) else {
-            return .failure(Failure(message: unresolvedLocationMessage))
+            return .failure(Failure(
+                message: unresolvedLocationMessage,
+                unavailableTarget: item.kind == .url ? nil : .missing
+            ))
         }
         let url = target.url
 
         // Missing targets / Open With apps: do not call NSWorkspace — Launch Services often returns
         // a misleading error (blames the wrong side) and may also surface a Finder alert.
         if item.kind != .url, !FileManager.default.fileExists(atPath: url.path) {
-            return .failure(Failure(message: item.kind.missingTargetMessage))
+            return .failure(Failure(message: item.kind.missingTargetMessage, unavailableTarget: .missing))
+        }
+        if item.kind != .url, ItemURLResolver.isInTrash(url) {
+            return .failure(Failure(message: item.kind.trashedTargetMessage, unavailableTarget: .trashed(url)))
         }
 
         // Apps never use Open With — ignore any explicit helper URL.
@@ -354,10 +367,10 @@ enum ItemOpener {
     static func prepareReveal(_ item: LauncherItem) -> Result<RevealPlan, Failure>? {
         guard item.kind != .url else { return nil }
         guard let target = ItemURLResolver.resolveDetailed(item) else {
-            return .failure(Failure(message: unresolvedLocationMessage))
+            return .failure(Failure(message: unresolvedLocationMessage, unavailableTarget: .missing))
         }
         guard FileManager.default.fileExists(atPath: target.url.path) else {
-            return .failure(Failure(message: item.kind.missingTargetMessage))
+            return .failure(Failure(message: item.kind.missingTargetMessage, unavailableTarget: .missing))
         }
         return .success(RevealPlan(url: target.url, refreshedItemBookmark: target.refreshedBookmarkData))
     }

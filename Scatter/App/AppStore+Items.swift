@@ -25,6 +25,22 @@ extension AppStore {
         }
     }
 
+    /// Point a trashed / missing tile at a user-chosen target (Locate…). Name, color, and placement stay.
+    func relinkItem(_ itemID: UUID, to url: URL) {
+        guard let bookmark = MinimalBookmark.data(for: url) else {
+            Feedback.somethingWentWrong()
+            return
+        }
+        mutate {
+            for ci in $0.collections.indices {
+                guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else { continue }
+                $0.collections[ci].items[ii].bookmarkData = bookmark
+                $0.collections[ci].items[ii].urlString = url.absoluteString
+                return
+            }
+        }
+    }
+
     /// Clone for Option-drag copy — managed paste files and icon sidecars are duplicated here (commit time).
     /// Returns `nil` when the item owns a `pasted-images/` file and that file could not be copied
     /// (never share one managed path across two tiles — Remove/Trash would recycle both).

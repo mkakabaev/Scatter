@@ -81,6 +81,7 @@
 		9DAD0BD31399983EDA7624D1 /* WindowBackgroundDragView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D831EE13AE0739393E41E99D /* WindowBackgroundDragView.swift */; };
 		9F9520658CE1F21D060C776D /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2340129EA24E643580026D56 /* AppStore.swift */; };
 		A105A31C6FECC4A99917CCC9 /* CanvasView+ContextMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 362E6DAB01669A01EE4FC2A1 /* CanvasView+ContextMenus.swift */; };
+		A1FCC6D2B95D2DA93917E796 /* LocateItemPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAC8058204A443C4EC9FAFB0 /* LocateItemPanel.swift */; };
 		A910AA5E2D8189FB6D32EC88 /* AppStatePersistTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73FABCCDC7564378D0E30B9 /* AppStatePersistTests.swift */; };
 		AFB4A9057A2B0FF74016ED22 /* AppStore+Items.swift in Sources */ = {isa = PBXBuildFile; fileRef = C488C208E6D31FF43F532B60 /* AppStore+Items.swift */; };
 		B0A1266F6CD322E9259B976C /* SearchOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04D630646F83650759A15C9 /* SearchOverlayView.swift */; };
@@ -223,6 +224,7 @@
 		C00D5703C3DAF3C572656A1C /* AppStore+Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Settings.swift"; sourceTree = "<group>"; };
 		C24D1ED8A91AD1573B662A64 /* WebFavicon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebFavicon.swift; sourceTree = "<group>"; };
 		C488C208E6D31FF43F532B60 /* AppStore+Items.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Items.swift"; sourceTree = "<group>"; };
+		CAC8058204A443C4EC9FAFB0 /* LocateItemPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocateItemPanel.swift; sourceTree = "<group>"; };
 		CCA2F1FD6C3B86C773B2104E /* CollectionSidebar+ItemDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CollectionSidebar+ItemDrop.swift"; sourceTree = "<group>"; };
 		CE0DCCEE3939E26445503267 /* WebDisplayName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDisplayName.swift; sourceTree = "<group>"; };
 		CE873045E477A8C26E980C42 /* CanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasView.swift; sourceTree = "<group>"; };
@@ -274,6 +276,7 @@
 				11E47E14355CBED608820335 /* ItemOpener.swift */,
 				39FAE0BA07937AE4476C9FF9 /* ItemURLResolver.swift */,
 				8A5B773EBDB4B75471650BE1 /* LauncherOpen.swift */,
+				CAC8058204A443C4EC9FAFB0 /* LocateItemPanel.swift */,
 				1DDA5888426E24581F0DAA0C /* OpenChoiceAlert.swift */,
 				3D3ADC067BAE7069DA41AFF8 /* OpenWithPanel.swift */,
 				EEF5C4D76F6D94E80F566162 /* OpenWithResolver.swift */,
@@ -684,6 +687,7 @@
 				D085D6FAE14E050CCE1F608E /* LauncherOpen.swift in Sources */,
 				F92D32EB81131F2EED8CF771 /* LauncherWindow.swift in Sources */,
 				D6AB9551041CD6CC26702606 /* LibrarySnapshot.swift in Sources */,
+				A1FCC6D2B95D2DA93917E796 /* LocateItemPanel.swift in Sources */,
 				54A1F9DEFA3869978B9993A0 /* LoginItemManager.swift in Sources */,
 				4446576B491407A3DD3C335F /* MainWindowView+Keys.swift in Sources */,
 				907EFDC3E3ED3A891BBEE417 /* MainWindowView.swift in Sources */,
@@ -744,7 +748,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -765,7 +769,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;
@@ -1036,7 +1040,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Scatter/Resources/Info.plist;

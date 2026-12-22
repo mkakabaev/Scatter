@@ -201,6 +201,9 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 - Nest `beginExternalLaunch` / `endExternalLaunch` around open and Reveal.
 - Hide on confirmed success when dismiss-on-open — not before LS/`open` accepts, and not when the launcher was hidden and shown again before the confirmation (`AppStore.mainWindowShowCount`).
 - Missing target or missing Open With app → alert; do not call `NSWorkspace`.
+- Target status (`ItemURLResolver.status`): file / folder / app tiles are **available**, **trashed** (resolved path under `.Trash` / `.Trashes` — path check only), or **missing** (nothing resolves to an existing path). URL tiles are always available.
+- Trashed / missing open → `MainWindowAlert.unavailableItem` (`Failure.unavailableTarget`): trashed offers Show in Trash (Reveal); missing offers Locate… (`LocateItemPanel`, kind-matched → `relinkItem`: new bookmark + `urlString`, name/color/placement kept); both offer Remove from Scatter. Reveal of a trashed target is allowed (shows it in the Trash).
+- Tile appearance: trashed / missing icons dim and swap the Open With badge for a status badge (`LauncherItemIconView`). Status is computed with the cached tile icon (`IconProvider`), so it refreshes on each launcher show (`mainWindowShowCount`) — not live while visible.
 - LS/`open` accept = success even if the app exits at once.
 - Quarantine advice: `ItemOpener` only (advise-only; never clear xattrs).
 - Time zone: item `applyTimeZone` **and** valid Settings IANA id. Toggle under item context **More**.
@@ -210,7 +213,7 @@ Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplit
 Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.swift`.
 
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
-- Multi: open / arrows / Space off. Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
+- Multi: open / Space off; any arrow collapses to the top-left selected tile (no neighbor jump). Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
 - Collection switch and empty-canvas click clear the set. Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
 - Also clear multi on Escape (once search is closed) / Settings.
@@ -233,7 +236,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Sole selection: top-left if unset/stale, else `nearestOnAxis`. Off while multi. Search moves highlight only |
+| Arrows | Sole selection: top-left if unset/stale, else `nearestOnAxis`. Multi → collapse to top-left selected tile. Search moves highlight only |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
@@ -265,7 +268,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Canvas drop only while the grabbed tile’s icon center is in the drag grid area, not over another collection, and not a no-op (single: source cell) — else leave in place (no nearest-cell snap). Landing cell = the cell whose cell rect holds the icon center (`cell(for:)`).
 - Grid bounds (drag and auto-place) count rows that fit at real row heights as well as empty-row pitch (`gridBounds` / `placementGridBounds` with `pitches`), so every visible row stays droppable at high `emptyRowHeightFactor`.
 - Drag grid shows once the grabbed icon center is in the drag grid area (including the source cell — not gated on a different landing). Drop targets only for a non-no-op landing (single: `dropTargetFrame`; multi: one per tile, `groupDropTargetFrames`, cells fully off-canvas omitted); height from the drag grid row pitch, not painted title size.
-- **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`.
+- **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`. Trashed / missing file and folder targets carry the private id only (no `fileURL`, no external copy; Dock Trash still removes).
 - Option outside is a no-op. Successful external copy leaves the tile(s).
 - Dock Trash `.delete` → `removeItems` for all dragged ids (tile only for non-owned targets).
 - Apps: private id + `[.delete]` only (no bundle export — see [Must never](#must-never)).

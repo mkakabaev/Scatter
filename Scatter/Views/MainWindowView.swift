@@ -104,7 +104,11 @@ struct MainWindowView: View {
             ),
             presenting: store.mainWindowAlert
         ) { alert in
-            Button("OK", role: .cancel) { store.clearMainWindowAlert() }
+            if case .unavailableItem(let itemID, _, _, let target) = alert {
+                unavailableItemButtons(itemID: itemID, target: target)
+            } else {
+                Button("OK", role: .cancel) { store.clearMainWindowAlert() }
+            }
             if let command = alert.recoveryCommand {
                 Button("Copy Command") {
                     NSPasteboard.general.clearContents()
@@ -178,6 +182,34 @@ struct MainWindowView: View {
         // (that blue rect flashes around the content, especially during live resize).
         .focusable()
         .focusEffectDisabled()
+    }
+
+    @ViewBuilder
+    private func unavailableItemButtons(itemID: UUID, target: ItemOpener.UnavailableTarget) -> some View {
+        switch target {
+        case .trashed:
+            Button("Show in Trash") {
+                store.clearMainWindowAlert()
+                if let item = store.findItem(itemID) {
+                    LauncherOpen.reveal(item, store: store)
+                }
+            }
+        case .missing:
+            Button("Locate…") {
+                store.clearMainWindowAlert()
+                // Run the panel after the alert has dismissed.
+                DispatchQueue.main.async {
+                    guard let item = store.findItem(itemID),
+                          let url = LocateItemPanel.run(for: item) else { return }
+                    store.relinkItem(itemID, to: url)
+                }
+            }
+        }
+        Button("Remove from \(AppIdentity.displayName)", role: .destructive) {
+            store.clearMainWindowAlert()
+            store.removeItem(itemID)
+        }
+        Button("Cancel", role: .cancel) { store.clearMainWindowAlert() }
     }
 
     private func syncCollectionAlertFlag() {

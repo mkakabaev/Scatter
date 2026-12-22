@@ -7,6 +7,7 @@ struct LauncherItemView: View {
     let labelSize: CGFloat
     let titleLineLimit: Int
     let isSelected: Bool
+    var iconRefreshToken: Int = 0
 
     private var reservedTitleHeight: CGFloat {
         TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
@@ -26,7 +27,7 @@ struct LauncherItemView: View {
         let usedTitleHeight = usedTitleHeight
         let huggedFillHeight = huggedFillHeight(usedTitleHeight: usedTitleHeight)
         VStack(spacing: TileMetrics.iconTitleSpacing) {
-            LauncherItemIconView(item: item, size: iconSize)
+            LauncherItemIconView(item: item, size: iconSize, refreshToken: iconRefreshToken)
                 .equatable()
 
             Text(item.displayName)
@@ -85,7 +86,7 @@ struct LauncherItemView: View {
         isSelected ? Color.accentColor.opacity(0.85) : .clear
     }
 
-    private let selectionStrokeWidth: CGFloat = 3.5
+    private let selectionStrokeWidth: CGFloat = 2
 
     /// `paintedHeight` already holds the TextKit title estimate for the current settings; measure only without it.
     private var estimatedTitleHeight: CGFloat {

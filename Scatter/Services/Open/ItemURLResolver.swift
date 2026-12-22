@@ -8,8 +8,29 @@ enum ItemURLResolver {
         var refreshedBookmarkData: Data? = nil
     }
 
+    /// On-disk availability of a file / folder / app target. URL items are always `.available`.
+    enum TargetStatus: Equatable {
+        case available
+        /// Bookmark followed the target into a Trash folder (still on disk until emptied).
+        case trashed
+        /// Nothing resolves to an existing path.
+        case missing
+    }
+
     static func resolve(_ item: LauncherItem) -> URL? {
         resolveDetailed(item)?.url
+    }
+
+    /// `resolved` is `resolve(item)` (callers usually already have it).
+    static func status(of item: LauncherItem, resolved: URL?) -> TargetStatus {
+        guard item.kind != .url else { return .available }
+        guard let resolved, FileManager.default.fileExists(atPath: resolved.path) else { return .missing }
+        return isInTrash(resolved) ? .trashed : .available
+    }
+
+    /// Home `~/.Trash` or a volume's `.Trashes` (path check only — no Trash directory access).
+    static func isInTrash(_ url: URL) -> Bool {
+        url.standardizedFileURL.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
     }
 
     /// Prefer bookmark when its target still exists (tracks moves; avoids a replaced file at the

@@ -89,8 +89,18 @@ enum LauncherOpen {
     /// Pre-launch failure; raised after the triggering click, key, or menu action finishes handling.
     @MainActor
     private static func report(_ failure: ItemOpener.Failure, for item: LauncherItem, store: AppStore) {
+        let itemID = item.id
         let itemName = item.displayName
         Task { @MainActor in
+            if let target = failure.unavailableTarget {
+                store.reportUnavailableItem(
+                    itemID: itemID,
+                    itemName: itemName,
+                    message: failure.message,
+                    target: target
+                )
+                return
+            }
             store.reportOpenFailure(
                 itemName: itemName,
                 message: failure.message,

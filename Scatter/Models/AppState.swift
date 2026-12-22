@@ -98,17 +98,17 @@ struct AppState: Codable, Equatable {
 
         static let `default` = Settings(
             backgroundColor: HexColor(rawValue: "#F21E1E1E"),
-            sidebarColor: HexColor(rawValue: "#59000000"), // was Color.black.opacity(0.35)
+            sidebarColor: HexColor(rawValue: "#59000000"),
             iconSize: 64,
             labelSize: 12,
             titleLineLimit: 2,
-            gridSpacingHorizontal: 6,
-            gridSpacingVertical: 2,
+            gridSpacingHorizontal: 4,
+            gridSpacingVertical: 4,
             emptyRowHeightFactor: 0.5,
             selectedCollectionID: nil,
-            sidebarWidth: 206,
-            windowWidth: 730,
-            windowHeight: 470,
+            sidebarWidth: 175,
+            windowWidth: 640,
+            windowHeight: 380,
             timeZoneIdentifier: nil,
             launchAtLogin: false
         )
