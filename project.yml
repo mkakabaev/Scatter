@@ -43,8 +43,8 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
-        MARKETING_VERSION: "1.0.9"
-        CURRENT_PROJECT_VERSION: "47"
+        MARKETING_VERSION: "1.0.10"
+        CURRENT_PROJECT_VERSION: "48"
       configs:
         Install:
           PRODUCT_BUNDLE_IDENTIFIER: com.kakabaev.scatter

@@ -1,3 +1,4 @@
+// https://geoffkoh.github.io/c4studio/dsl-reference.html
 workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
 
   !identifiers flat
@@ -23,31 +24,37 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
         description "Single macOS process. Runs as Scatter Dev from Xcode and as Scatter when installed."
         technology "Swift 6 / SwiftUI / AppKit, macOS 14+"
         group "Presentation" {
-          appShell = component "App shell" "Lifecycle, status item and Quick Access menu, launcher panel, Settings/About windows, Save Snapshot…" "AppMain, AppDelegate, LauncherWindow" "AppKit"
-          launcherUI = component "Launcher UI" "Sidebar, icon canvas, search overlay, Settings, About, context menus, key handling." "SwiftUI + AppKit hosts" "UI"
-          inputHandling = component "Input monitors" "Global hotkey, launcher key monitor, collection wheel." "HotkeyManager, KeyMonitor, CollectionWheelMonitor" "AppKit"
-          appShell -> launcherUI "Hosts MainWindowView in the launcher panel"
-          inputHandling -> appShell "Toggles the launcher on ⌥⌘Space"
-          inputHandling -> launcherUI "Delivers key and wheel events while the launcher is key"
+          appShell = component "App shell" "Lifecycle, status item and Quick Access menu, global hotkey, launcher panel, Settings/About windows, Save Snapshot…" "" "AppKit" { 
+            
+          }
+          launcherUI = component "Launcher UI" "Sidebar, icon canvas, search overlay, Settings, About, context menus, key and wheel handling." "" "UI"
+          appShell -> launcherUI "Hosts MainWindowView in the launcher panel" {
+             tags "Relationship1"
+             properties {
+                 "topic" "value1"
+                 "topic2" "value2, value3"
+             }
+          }
         }
         group "Application" {
-          appStore = component "App store" "Single source of truth: AppState plus selection, search, alerts, and item mutations." "AppStore" "Store"
-          domainModel = component "Domain model" "Collections, launcher items, settings, search hits." "AppState, LauncherItem" "Model"
+          appStore = component "App store" "Single source of truth: AppState plus selection, search, alerts, and item mutations." "" "Store"
+          domainModel = component "Domain model" "Collections, launcher items, settings, search hits; item creation from file and http(s) URLs." "" "Model"
           appStore -> domainModel "Owns AppState"
         }
         group "Canvas interaction" {
-          dragAndDrop = component "Drag and drop" "Rearrange, Option-copy, move to another collection, drag out, Dock Trash." "ItemDragSessionController, WindowBackgroundDragView, ItemDragPasteboard" "Interaction"
-          ingest = component "Ingest" "Drop, ⌘V, Add…, and Paste: files, URLs, bitmaps, file promises, .scatterlib." "CanvasView+Ingest, PasteboardIngest, AddItemsPanel" "Interaction"
-          gridLayout = component "Grid layout" "Cells, drop placement, empty-row compression, overflow, row/column insert and delete." "SnapToGrid, TileMetrics, WindowMetrics" "Interaction"
-          dragAndDrop -> gridLayout "Drag preview cell and lattice"
+          dragAndDrop = component "Drag and drop" "Rearrange, Option-copy, move to another collection, drag out, Dock Trash." "" "Interaction"
+          ingest = component "Ingest" "Drop, ⌘V, Add…, and Paste: files, URLs, bitmaps, file promises, .scatterlib." "" "Interaction"
+          gridLayout = component "Grid layout" "Cells, drop placement, empty-row compression, overflow, row/column insert and delete." "" "Interaction"
+          dragAndDrop -> gridLayout "Drop targets and drag grid"
+          dragAndDrop -> ingest "Canvas drop destination reads the payload and hands it to ingest"
           ingest -> gridLayout "nextFreePlacement"
         }
         group "Services" {
-          persistence = component "Persistence" "state.json, icon and pasted-image sidecars, starter seed, backups, .scatterlib." "StatePersister, ItemIconStore, PastedImageStore, LibrarySnapshot" "Service"
-          openAndReveal = component "Open and reveal" "Resolves targets and Open With, then opens or reveals." "LauncherOpen, ItemOpener, ItemURLResolver, OpenWithResolver" "Service"
-          enrichment = component "Enrichment" "Favicons and titles for URL tiles; posters for image and movie files." "WebLinkEnricher, FileThumbnailEnricher" "Service"
-          icons = component "Icons and contrast" "Tile icons, Open With badges, contrasting ink." "IconProvider, SurfaceContrast" "Service"
-          quickLookPreview = component "Quick Look preview" "Space peek and sticky preview sessions." "QuickLookPreview" "Service"
+          persistence = component "Persistence" "state.json, icon and pasted-image sidecars, starter seed, backups, .scatterlib." "" "Service"
+          openAndReveal = component "Open and reveal" "Resolves targets and Open With, then opens or reveals." "" "Service"
+          enrichment = component "Enrichment" "Favicons and titles for URL tiles; posters for image and movie files." "" "Service"
+          icons = component "Icons and contrast" "Tile icons, Open With badges, contrasting ink." "" "Service"
+          quickLookPreview = component "Quick Look preview" "Space peek and sticky preview sessions." "" "Service"
         }
       }
       libraryStore = container "Application Support library" "state.json, icons/, pasted-images/. One folder per identity." "JSON + PNG files" "Database"
@@ -95,34 +102,35 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
     scatterApp -> snapshotArchive "Exports and restores a .scatterlib" "Zip"
 
     # Component relationships
-    macUser -> appShell "Clicks the status item" "Pointer"
-    macUser -> inputHandling "Hotkey, arrows, Space, Escape, collection shortcuts" "Keyboard"
-    macUser -> launcherUI "Organizes collections and tiles, searches, edits settings" "Keyboard / pointer"
+    macUser -> appShell "Clicks the status item; presses ⌥⌘Space" "Pointer / keyboard"
+    macUser -> launcherUI "Organizes collections and tiles, searches, edits settings; arrows, Space, Escape, collection shortcuts" "Keyboard / pointer"
     appShell -> appStore "Creates the store; shows and hides; flushes the save on quit"
     appShell -> persistence "Save Snapshot… export"
     appShell -> openAndReveal "Quick Access opens"
     appShell -> quickLookPreview "Hands over panel preview control; raises stand down during a session"
-    appShell -> macOS "Status item, accessory policy, --register-login-item" "AppKit / SMAppService"
+    appShell -> macOS "Status item, ⌥⌘Space global hotkey, accessory policy, --register-login-item" "AppKit / KeyboardShortcuts / SMAppService"
     launcherUI -> appStore "Reads AppState and issues mutations"
     launcherUI -> domainModel "Renders collections, items, and settings"
     launcherUI -> dragAndDrop "Hosts the canvas drag and drop surface"
     launcherUI -> ingest "Drop, paste, and Add…"
-    launcherUI -> gridLayout "Hit-tests cells, draws the drag lattice, sizes overflow"
+    launcherUI -> gridLayout "Hit-tests cells, draws the drag grid, sizes overflow"
     launcherUI -> openAndReveal "Click, Return, context Open / Reveal / Open With"
     launcherUI -> icons "Tile icons, badges, contrasting ink"
     launcherUI -> quickLookPreview "Space key handling during a preview"
-    launcherUI -> macOS "Login-item toggle in Settings" "SMAppService"
+    launcherUI -> macOS "Login-item toggle and hotkey recorder in Settings" "SMAppService / KeyboardShortcuts"
     appStore -> persistence "Bootstrap, debounced save, sidecars, snapshot restore and reload"
     appStore -> enrichment "Starts and cancels favicon and poster work"
     appStore -> gridLayout "placeReplacing, auto-place, row/column edits"
-    appStore -> quickLookPreview "Space preview sessions"
+    appStore -> quickLookPreview "Space preview sessions: file URL, or temp .webloc for URL tiles"
+    appStore -> icons "Drops cached tile images on each show"
+    appStore -> macOS "Login-item status; enabled input sources for search translit" "SMAppService / Carbon"
     dragAndDrop -> appStore "Commits move, copy, collection change, or Trash remove"
     dragAndDrop -> domainModel "Reads item kind and targets"
     dragAndDrop -> persistence "Temp copies of managed pastes; detects .scatterlib drags"
     dragAndDrop -> pasteboard "Writes the item id and kind-specific types" "NSPasteboard"
     dragAndDrop -> finder "Exports files, folders, and URL weblocs" "NSDragging"
     dragAndDrop -> dock "Trash drop" "NSDragging"
-    finder -> ingest "Drops files, folders, and apps" "NSDragging"
+    finder -> dragAndDrop "Drops files, folders, apps, and .scatterlib on the canvas" "NSDragging"
     ingest -> pasteboard "Reads Finder, browser, editor, and bitmap payloads" "NSPasteboard"
     ingest -> appStore "Adds items; restores a sole .scatterlib"
     ingest -> domainModel "Creates LauncherItem values"
@@ -131,6 +139,7 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
     persistence -> domainModel "Encodes and decodes AppState"
     persistence -> libraryStore "Reads and writes state.json and sidecars" "File I/O"
     persistence -> snapshotArchive "Zips or stage-swaps a .scatterlib" "Zip"
+    persistence -> gridLayout "Bootstrap: resolveInvalidCells, applyCompressedPositions"
     openAndReveal -> appStore "LauncherOpen applies ItemOpener outcomes: stale bookmarks, launch gate, hide on success, alerts"
     openAndReveal -> domainModel "Reads bookmarks, URLs, and Open With"
     openAndReveal -> macOS "Opens files and URLs; resolves bookmarks" "NSWorkspace"
@@ -138,10 +147,11 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
     openAndReveal -> finder "Reveal in Finder" "NSWorkspace"
     enrichment -> appStore "Delivers icons and titles"
     enrichment -> web "Fetches pages and favicons" "HTTPS"
+    enrichment -> macOS "Image and movie posters" "QuickLookThumbnailing"
     icons -> domainModel "Picks the icon source from kind, custom PNG, and Open With"
+    icons -> openAndReveal "Resolves the target and Open With app; .code-workspace fallback editor"
     icons -> installedApps "App and handler icons" "NSWorkspace"
     icons -> macOS "Effective handler for .code-workspace" "NSWorkspace"
-    quickLookPreview -> domainModel "File URL, or temp .webloc for URL tiles"
     quickLookPreview -> quickLook "Presents the preview panel" "QLPreviewPanel"
     gridLayout -> domainModel "gridColumn / gridRow are the source of truth"
   }
@@ -156,17 +166,17 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
       include *
       autoLayout lr
     }
+    // component scatterApp "Components" "Major building blocks inside the Scatter process." {
+    //   include *
+    //   autoLayout tb
+    // }
     component scatterApp "Components" "Major building blocks inside the Scatter process." {
-      include *
-      autoLayout tb
-    }
-    component scatterApp "Components_2" "Major #2 building blocks inside the Scatter process." {
         include "element.parent==scatterApp"
         exclude domainModel
         autoLayout tb
     }
     component scatterApp "Presentation" "Windows, chrome, and input." {
-      include appShell launcherUI inputHandling appStore macUser macOS
+      include appShell launcherUI appStore macUser macOS
       autoLayout lr
     }
     component scatterApp "CanvasInteraction" "Drag, ingest, and grid commit." {
@@ -179,10 +189,9 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
     }
 
     dynamic scatterApp "ShowLauncher" "⌥⌘Space toggles the launcher." {
-      macUser -> inputHandling "Presses ⌥⌘Space"
-      inputHandling -> appShell "Toggles the launcher"
+      macUser -> appShell "Presses ⌥⌘Space"
       appShell -> appStore "showMainWindow"
-      appShell -> launcherUI "Orders the panel front on the display under the mouse"
+      appShell -> launcherUI "Presents the panel with MainWindowView on the display under the mouse"
       autoLayout lr
     }
     dynamic scatterApp "OpenTile" "Click a tile, resolve the target, launch, hide on success." {
@@ -195,7 +204,8 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
       autoLayout lr
     }
     dynamic scatterApp "IngestDrop" "Finder drop creates tiles and commits grid positions." {
-      finder -> ingest "Drops files, folders, or apps"
+      finder -> dragAndDrop "Drops files, folders, or apps on the canvas"
+      dragAndDrop -> ingest "handleCanvasDrop"
       ingest -> pasteboard "Reads payload types in order"
       ingest -> openAndReveal "Asks for Open With when editors are installed"
       ingest -> appStore "Adds items at the drop cell"
@@ -214,8 +224,8 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
       autoLayout lr
     }
     dynamic scatterApp "RestoreSnapshot" "A sole .scatterlib drop replaces this identity’s library." {
-      macUser -> launcherUI "Drops a .scatterlib on the canvas"
-      launcherUI -> ingest "Hands off the drop"
+      finder -> dragAndDrop "Drops a sole .scatterlib on the canvas"
+      dragAndDrop -> ingest "handleCanvasDrop"
       ingest -> persistence "SnapshotRestoreAlert confirm"
       ingest -> appStore "restoreSnapshot"
       appStore -> persistence "Cancels the pending save, restores, reloads"
@@ -282,6 +292,11 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
         background #c9daf8
         color #000000
       }
+        relationship "Relationship1" {
+            color #e23636
+            style Solid
+            thickness 3
+        }
     }
   }
 
