@@ -176,11 +176,10 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible. Invoking either brings that window frontmost (above the other if both exist).
 - Stay `.accessory` always.
 - Close traffic light only; resizable; no Dock miniaturize.
-- Content size persisted; each show centers on the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved).
+- Content size persisted; each show goes to the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved). Position: the top-left where the launcher last hid on that display (in memory only, never persisted), pulled fully inside the visible frame; centered on a display it never hid on. Show while already open only raises (no move).
 - Layout: left collections sidebar + right canvas.
 - Overflow chevrons (and post-drop past-edge) expand to fit (`CanvasView+Overflow`).
-- Empty canvas drag moves the window.
-- Empty / item Layout menus insert or delete empty rows/columns (`hitTestCell`, `canInsert*` / `canDelete*`).
+- Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) — none left when the list fills the sidebar; accepted.
 - Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
 - Rename/Delete target the **context-menu row**.
 - Last collection cannot be deleted.
@@ -216,7 +215,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Collection switch and empty-canvas click clear the set. Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
 - Also clear multi on Escape (once search is closed) / Settings.
 - Selected tiles: accent ring only (no fill wash).
-- Click / arrows set membership; drag and item context menus do not — menu target is the tile under the pointer.
+- Click / arrows / selection box set membership; item drag and item context menus do not — menu target is the tile under the pointer.
 - Return / Space with missing/stale singleton → `ensureCanvasSelection(fallbackItemID:)` (pointer hit supplied by `MainWindowView+Keys`) or beep. Off while multi.
 
 | Input | Contract |
@@ -228,6 +227,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
+| Empty-canvas drag | Selection box: set = every tile whose tile frame (icon + title) the box touches, live; box clamped to the canvas. Replaces the set — no Shift / ⌘ variants. Never opens. Press without movement = empty-canvas click. Escape mid-box restores the prior set (`WindowBackgroundDrag+Marquee`) |
 | Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. One step per Escape: the duplicate AppKit cancel after closing search / palette / Colors does nothing (`suppressHideFromCancel`). Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |
@@ -273,7 +273,6 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Managed-paste external drag: temp copy only — see [Must never](#must-never).
 - Empty **rows** compress (`emptyRowHeightFactor`); empty **columns** do not. Consecutive empty rows preserved.
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
-- Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
 - Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved: a shared drop point adds last-to-first; keyboard ⌘V's precomputed free cells add first-to-last). Canvas drops are refused (beep, owned pastes recycled) while blocking UI is up, including a restore in flight. Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
 - Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `BlockingModal.snapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no drag grid while hovering.
 - Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
@@ -355,9 +354,10 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop.
 - Managed-paste external drag: see [Must never](#must-never). Do not subclass `NSFilePromiseProvider` in Swift; URL weblocs are eager temps (`ItemURLWebloc`).
 - Drag preview uses a custom `NSDraggingImageComponent` key (`itemDragImageComponentKey`), not `.icon` — Finder Desktop hover replaces `.icon`.
+- Many-item `beginDraggingSession` lays items out on a concurrent queue: anything AppKit calls there on the drag source (`isFlipped`, `imageComponentsProvider`) must be `nonisolated` or Swift 6 traps (`dispatch_assert_queue_fail`, ~16+ tiles).
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
 - Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
-- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, drag grid without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).
+- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, drag grid without the new tile) — a probe at the tile's top-left lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

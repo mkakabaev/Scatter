@@ -26,6 +26,7 @@ extension WindowBackgroundDragView {
         var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
         var itemContextMenuBlockedRects: [CGRect] = []
         var itemDragHandling: WindowBackgroundDragView.ItemDragHandling?
+        var marqueeHandling: WindowBackgroundDragView.MarqueeHandling?
 
         var lastMenuPoint: CGPoint = .zero
         /// Retains leaf-item targets for the open context menu.
@@ -64,7 +65,9 @@ extension WindowBackgroundDragView {
         /// Non-standard key so Finder does not replace the tile snapshot with a file glyph.
         static let itemDragImageComponentKey = NSDraggingItem.ImageComponentKey("scatter.itemDragPreview")
 
-        override var isFlipped: Bool { true }
+        /// `nonisolated`: with many dragging items AppKit converts their frames on a concurrent queue
+        /// (`beginDraggingSession` → `convertRect:toView:`), and a main-actor getter traps there.
+        nonisolated override var isFlipped: Bool { true }
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             if passesMouseEventsThrough { return nil }
@@ -99,6 +102,9 @@ extension WindowBackgroundDragView {
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+        /// The panel is movable by background; a selection-box surface must never move it.
+        override var mouseDownCanMoveWindow: Bool { marqueeHandling == nil }
+
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             registerDraggedTypes()
@@ -132,7 +138,7 @@ extension WindowBackgroundDragView {
             }
         }
 
-        // MARK: - Pointer: item drag session or window drag
+        // MARK: - Pointer: item drag session, selection box, or window drag
 
         override func mouseDown(with event: NSEvent) {
             guard event.type == .leftMouseDown, window != nil else { return }
@@ -141,6 +147,11 @@ extension WindowBackgroundDragView {
             if let handling = itemDragHandling,
                let itemID = itemID(at: local) {
                 trackItemPointer(event: event, itemID: itemID, handling: handling)
+                return
+            }
+
+            if let marqueeHandling {
+                trackMarquee(event: event, handling: marqueeHandling)
                 return
             }
 

@@ -28,6 +28,12 @@ extension AppStore {
         selectedItemIDs = [id]
     }
 
+    /// Selection box on empty canvas: the set becomes exactly the tiles it touches (live while dragging).
+    func replaceCanvasSelection(_ ids: Set<UUID>) {
+        guard selectedItemIDs != ids else { return }
+        selectedItemIDs = ids
+    }
+
     func clearCanvasSelection() {
         guard !selectedItemIDs.isEmpty else { return }
         selectedItemIDs = []

@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var suppressMainWindowRaise = false
     /// Set while a show fits the saved size to the screen — that resize must not be persisted.
     private var isApplyingRestoredSize = false
+    /// Launcher top-left per display, recorded on hide. In memory only — a relaunch centers again.
+    private var launcherTopLeftByDisplay: [CGDirectDisplayID: NSPoint] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // macOS 26+ injects SF Symbols onto standard menu actions (Settings → gear, Quit, …).
@@ -141,11 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Size, center on the display under the mouse, then make key and order front (nonactivating).
+    /// Size, place on the display under the mouse, then make key and order front (nonactivating).
     private func presentMainWindow() {
         guard let window = mainWindow else { return }
         applyRestoredContentSize(to: window)
-        centerOnActiveScreen(window)
+        placeOnActiveScreen(window)
         bringMainWindowToFront()
     }
 
@@ -302,9 +304,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showWindow() {
         let alreadyVisible = store.isMainWindowVisible && (mainWindow?.isVisible ?? false)
         store.showMainWindow()
-        // Bridge only runs on a visibility transition; relocate when already open.
+        // Bridge only runs on a visibility transition; an open launcher stays where it is.
         if alreadyVisible {
-            presentMainWindow()
+            bringMainWindowToFront()
         } else {
             presentMainWindowIfPending()
         }
@@ -407,6 +409,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
+    /// Launcher: back where it was last hidden on the display under the mouse, pulled fully inside
+    /// that display’s visible frame; centered on a display it was never hidden on.
+    private func placeOnActiveScreen(_ window: NSWindow) {
+        guard let screen = screenUnderMouse(),
+              let id = Self.displayID(of: screen),
+              let topLeft = launcherTopLeftByDisplay[id] else {
+            centerOnActiveScreen(window)
+            return
+        }
+        let visible = screen.visibleFrame
+        let size = window.frame.size
+        let x = min(max(topLeft.x, visible.minX), visible.maxX - size.width)
+        let y = min(max(topLeft.y - size.height, visible.minY), visible.maxY - size.height)
+        window.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    /// Top-left anchor so a different saved size or display cap still opens from the same corner.
+    private func rememberLauncherPosition(_ window: NSWindow) {
+        guard window.isVisible, let screen = window.screen, let id = Self.displayID(of: screen) else { return }
+        launcherTopLeftByDisplay[id] = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+    }
+
+    private static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
     private func showSettingsWindow() {
         if settingsWindow == nil {
             let root = SettingsView()
@@ -496,8 +524,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if visible {
                 self.mainWindow?.backgroundColor = .clear
                 self.presentMainWindow()
-            } else {
-                self.mainWindow?.orderOut(nil)
+            } else if let window = self.mainWindow {
+                self.rememberLauncherPosition(window)
+                window.orderOut(nil)
             }
         }
 

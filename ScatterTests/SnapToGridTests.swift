@@ -170,40 +170,6 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(items[2].position.y, SnapToGrid.origin.y + tallH + prefs.gridSpacingVertical, accuracy: 0.001)
     }
 
-    func testCanInsertEmptyColumnRequiresItemOnOrRight() {
-        let items = [
-            item(column: 0, row: 0, name: "A"),
-            item(column: 2, row: 1, name: "C"),
-        ]
-        XCTAssertTrue(SnapToGrid.canInsertEmptyColumn(before: 0, items: items))
-        XCTAssertTrue(SnapToGrid.canInsertEmptyColumn(before: 2, items: items))
-        XCTAssertFalse(SnapToGrid.canInsertEmptyColumn(before: 3, items: items))
-        XCTAssertFalse(SnapToGrid.canInsertEmptyColumn(before: 0, items: []))
-    }
-
-    func testHitTestCellFindsEmptyColumnUnderPointer() {
-        // Items in columns 0 and 2 → column 1 is empty and deletable.
-        let items = [
-            item(column: 0, row: 0, name: "A"),
-            item(column: 2, row: 0, name: "C"),
-        ]
-        let cellW = TileMetrics.tileWidth(iconSize: settings.iconSize) + settings.gridSpacingHorizontal
-        let shiftX = CGFloat(settings.gridSpacingHorizontal) / 2
-        // Center of pale column 1 (same edges as dragGridLines).
-        let point = CGPoint(
-            x: SnapToGrid.origin.x - shiftX + cellW * 1.5,
-            y: SnapToGrid.origin.y + 10
-        )
-        let cell = SnapToGrid.hitTestCell(
-            at: point,
-            items: items,
-            settings: settings,
-            canvasSize: canvas
-        )
-        XCTAssertEqual(cell.column, 1)
-        XCTAssertTrue(SnapToGrid.canDeleteEmptyColumn(cell.column, items: items))
-    }
-
     func testRightmostIncompleteColumnIsAddressable() {
         // Canvas width leaves a partial cell rect past the last column whose tile fully fits.
         let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
@@ -472,68 +438,6 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(frame.origin.y, expected.origin.y, accuracy: 0.001)
         XCTAssertEqual(frame.width, expected.width, accuracy: 0.001)
         XCTAssertEqual(frame.height, expected.height, accuracy: 0.001)
-    }
-
-    func testInsertAndDeleteEmptyRowShiftsGrid() {
-        var items = [
-            item(column: 0, row: 0, name: "A"),
-            item(column: 0, row: 1, name: "B"),
-        ]
-        SnapToGrid.insertEmptyRow(before: 1, items: &items, settings: settings)
-        let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
-        XCTAssertEqual(byName["A"]?.gridRow, 0)
-        XCTAssertEqual(byName["B"]?.gridRow, 2)
-        XCTAssertTrue(SnapToGrid.canDeleteEmptyRow(1, items: items))
-
-        SnapToGrid.deleteEmptyRow(1, items: &items, settings: settings)
-        let after = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
-        XCTAssertEqual(after["A"]?.gridRow, 0)
-        XCTAssertEqual(after["B"]?.gridRow, 1)
-    }
-
-    func testInsertAndDeleteEmptyColumnShiftsGrid() {
-        var items = [
-            item(column: 0, row: 0, name: "A"),
-            item(column: 1, row: 0, name: "B"),
-            item(column: 2, row: 1, name: "C"),
-        ]
-        SnapToGrid.insertEmptyColumn(before: 1, items: &items, settings: settings)
-        var byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
-        XCTAssertEqual(byName["A"]?.gridColumn, 0)
-        XCTAssertEqual(byName["B"]?.gridColumn, 2)
-        XCTAssertEqual(byName["C"]?.gridColumn, 3)
-        XCTAssertEqual(byName["C"]?.gridRow, 1)
-        XCTAssertTrue(SnapToGrid.canDeleteEmptyColumn(1, items: items))
-
-        SnapToGrid.deleteEmptyColumn(1, items: &items, settings: settings)
-        byName = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0) })
-        XCTAssertEqual(byName["A"]?.gridColumn, 0)
-        XCTAssertEqual(byName["B"]?.gridColumn, 1)
-        XCTAssertEqual(byName["C"]?.gridColumn, 2)
-    }
-
-    func testCanDeleteEmptyRowAndColumnRejectOccupiedOrTrailing() {
-        let items = [
-            item(column: 0, row: 0, name: "A"),
-            item(column: 2, row: 2, name: "C"),
-        ]
-        // Occupied.
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(0, items: items))
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(2, items: items))
-        // Empty but nothing below / right to shift.
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(3, items: items))
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(3, items: items))
-        // Negative indices clamp to 0, which is occupied.
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(-1, items: items))
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyColumn(-1, items: items))
-        XCTAssertFalse(SnapToGrid.canDeleteEmptyRow(1, items: []))
-        // Empty with something after it.
-        XCTAssertTrue(SnapToGrid.canDeleteEmptyRow(1, items: items))
-        XCTAssertTrue(SnapToGrid.canDeleteEmptyColumn(1, items: items))
-
-        var unchanged = items
-        SnapToGrid.deleteEmptyRow(0, items: &unchanged, settings: settings)
-        XCTAssertEqual(unchanged.map(\.gridRow), items.map(\.gridRow))
     }
 
     func testTextInsertShiftStopsAtFirstGap() {

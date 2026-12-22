@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Empty-area hit target: click runs `onClick`; drag past a small threshold moves the window.
+/// Empty-area hit target: click runs `onClick`; drag past a small threshold moves the window,
+/// or draws a selection box when `marqueeHandling` is set (canvas).
 /// Uses AppKit so `performDrag(with:)` receives the original mouse-down event.
 /// Finder / browser drops are handled here too — SwiftUI `.onDrop` on an `NSViewRepresentable`
 /// often shows the green-plus cursor but never completes `NSItemProvider` loads for regular files.
@@ -112,6 +113,15 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var onSidebarHoverCommit: ((Set<UUID>, Bool /* isCopy */) -> Bool)?
     }
 
+    /// Empty-area drag selects every tile in `itemFrames` the box touches instead of moving the window.
+    struct MarqueeHandling {
+        /// Selection when the box starts; Escape puts it back.
+        var selection: () -> Set<UUID>
+        var setSelection: (Set<UUID>) -> Void
+        /// Box in this view’s flipped coordinates; `nil` when it ends.
+        var showBox: (CGRect?) -> Void
+    }
+
     var onClick: () -> Void
     /// Right-click menu for empty canvas / sidebar padding (AppKit — reliable over NSView).
     var contextMenuItems: [MenuItem] = []
@@ -134,6 +144,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// in the same flipped coordinates as `itemFrames`. A right-click inside one is not an item hit.
     var itemContextMenuBlockedRects: [CGRect] = []
     var itemDragHandling: ItemDragHandling? = nil
+    var marqueeHandling: MarqueeHandling? = nil
 
     func makeNSView(context: Context) -> Host {
         let view = Host()
@@ -158,6 +169,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         view.itemContextMenuItems = itemContextMenuItems
         view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
         view.itemDragHandling = itemDragHandling
+        view.marqueeHandling = marqueeHandling
         view.updateItemContextMenuMonitoring()
         view.registerDraggedTypes()
     }

@@ -12,6 +12,8 @@ final class CanvasDragOverlayModel {
     /// Last non-empty drop targets — kept while fading out so they can animate.
     private(set) var animatedDropTargetFrames: [CGRect] = []
     private(set) var dropTargetVisible = false
+    /// Empty-canvas selection box in canvas coordinates; `nil` when none.
+    private(set) var marqueeRect: CGRect?
 
     /// `nil` = no item drag in the drag grid area; empty = drag grid without a drop target.
     @ObservationIgnored private var dropTargetFrames: [CGRect]?
@@ -40,6 +42,11 @@ final class CanvasDragOverlayModel {
         } else {
             applyDropTargets(frames)
         }
+    }
+
+    func setMarqueeRect(_ rect: CGRect?) {
+        guard marqueeRect != rect else { return }
+        marqueeRect = rect
     }
 
     func noteExternalDrag(_ active: Bool) {
@@ -139,7 +146,30 @@ struct CanvasDropTargetOverlayView: View {
     }
 }
 
+/// Empty-canvas selection box. Only this view updates as the pointer moves.
+struct CanvasMarqueeOverlayView: View {
+    let model: CanvasDragOverlayModel
+
+    var body: some View {
+        if let rect = model.marqueeRect {
+            Rectangle()
+                .fill(Color.accentColor.opacity(0.14))
+                .overlay(Rectangle().strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 1))
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+        }
+    }
+}
+
 extension CanvasView {
+    var marqueeHandling: WindowBackgroundDragView.MarqueeHandling {
+        WindowBackgroundDragView.MarqueeHandling(
+            selection: { store.selectedItemIDs },
+            setSelection: { store.replaceCanvasSelection($0) },
+            showBox: { dragOverlay.setMarqueeRect($0) }
+        )
+    }
+
     var itemDragHandling: WindowBackgroundDragView.ItemDragHandling {
         WindowBackgroundDragView.ItemDragHandling(
             dragItemIDs: { pressedID in

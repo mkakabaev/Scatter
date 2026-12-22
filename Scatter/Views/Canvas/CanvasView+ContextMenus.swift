@@ -3,10 +3,7 @@ import SwiftUI
 
 extension CanvasView {
     var emptyCanvasContextMenuItems: [WindowBackgroundDragView.MenuItem] {
-        let items = store.visibleItems
-        let settings = store.state.settings
-        let size = canvasSize
-        return [
+        [
             .init(title: "Add…") { point in pickAndAdd(at: point) },
             .separator(),
             .init(
@@ -15,74 +12,6 @@ extension CanvasView {
                 isEnabled: { _ in PasteboardIngest.containsIngestiblePayload(on: .general) },
                 action: { point in pasteFromPasteboard(at: point) }
             ),
-            .separator(),
-            .submenu(title: "Layout", children: [
-                .init(
-                    title: "Delete Row",
-                    isEnabled: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: items,
-                            settings: settings,
-                            canvasSize: size
-                        )
-                        // Enabled only for a fully empty row that delete would collapse.
-                        return SnapToGrid.canDeleteEmptyRow(cell.row, items: items)
-                    },
-                    action: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: store.visibleItems,
-                            settings: store.state.settings,
-                            canvasSize: canvasSize
-                        )
-                        store.deleteEmptyRow(cell.row)
-                    }
-                ),
-                .init(
-                    title: "Insert Column to the Left",
-                    isEnabled: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: items,
-                            settings: settings,
-                            canvasSize: size
-                        )
-                        return SnapToGrid.canInsertEmptyColumn(before: cell.column, items: items)
-                    },
-                    action: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: store.visibleItems,
-                            settings: store.state.settings,
-                            canvasSize: canvasSize
-                        )
-                        store.insertEmptyColumn(before: cell.column)
-                    }
-                ),
-                .init(
-                    title: "Delete Column",
-                    isEnabled: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: items,
-                            settings: settings,
-                            canvasSize: size
-                        )
-                        // Enabled only for a fully empty column that delete would collapse.
-                        return SnapToGrid.canDeleteEmptyColumn(cell.column, items: items)
-                    },
-                    action: { point in
-                        let cell = SnapToGrid.hitTestCell(
-                            at: point,
-                            items: store.visibleItems,
-                            settings: store.state.settings,
-                            canvasSize: canvasSize
-                        )
-                        store.deleteEmptyColumn(cell.column)
-                    }
-                ),
-            ]),
         ]
     }
 
@@ -173,21 +102,6 @@ extension CanvasView {
             items.append(.submenu(title: "More", children: moreChildren))
         }
         items.append(.separator())
-        let visible = store.visibleItems
-        items.append(.submenu(title: "Layout", children: [
-            .init(
-                title: "Insert Row Above",
-                isEnabled: { _ in SnapToGrid.canInsertEmptyRow(before: item.gridRow, items: visible) },
-                action: { _ in store.insertEmptyRow(beforeItem: item.id) }
-            ),
-            .init(
-                title: "Insert Column to the Left",
-                isEnabled: { _ in
-                    SnapToGrid.canInsertEmptyColumn(before: item.gridColumn, items: visible)
-                },
-                action: { _ in store.insertEmptyColumn(beforeItem: item.id) }
-            ),
-        ]))
         let selectedID = store.selectedCollection?.id
         items.append(.submenu(title: "Move to Collection", children: store.sortedCollections.map { collection in
             .init(

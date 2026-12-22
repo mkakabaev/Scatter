@@ -93,7 +93,8 @@ struct CanvasView: View {
                         return itemAppKitContextMenu(item)
                     },
                     itemContextMenuBlockedRects: contextMenuBlockedRects,
-                    itemDragHandling: itemDragHandling
+                    itemDragHandling: itemDragHandling,
+                    marqueeHandling: marqueeHandling
                 )
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
 
@@ -143,6 +144,10 @@ struct CanvasView: View {
                     // Pointer is owned by `WindowBackgroundDragView` (NSDraggingSession).
                     .allowsHitTesting(false)
                 }
+
+                CanvasMarqueeOverlayView(model: dragOverlay)
+                    .allowsHitTesting(false)
+                    .zIndex(1_000)
 
                 if store.backgroundPicker != nil {
                     Color.black.opacity(0.001)

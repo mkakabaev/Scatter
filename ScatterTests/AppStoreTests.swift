@@ -107,6 +107,21 @@ final class AppStoreTests: XCTestCase {
         XCTAssertFalse(f.store.isSearching)
     }
 
+    func testSelectionBoxReplacesSetAndCardinalityFollows() {
+        let f = makeFixture()
+        f.store.setCanvasSelection(f.items[0])
+
+        f.store.replaceCanvasSelection([f.items[1], f.items[2]])
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[1], f.items[2]])
+        XCTAssertTrue(f.store.isMultiSelecting)
+
+        f.store.replaceCanvasSelection([f.items[1]])
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "a box touching one tile is a normal singleton")
+
+        f.store.replaceCanvasSelection([])
+        XCTAssertTrue(f.store.selectedItemIDs.isEmpty)
+    }
+
     func testReselectingOpenCollectionKeepsSelectionButEndsSearch() {
         let f = makeFixture()
         f.store.setCanvasSelection(f.items[0])
