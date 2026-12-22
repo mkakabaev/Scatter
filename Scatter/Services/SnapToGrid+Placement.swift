@@ -9,23 +9,22 @@ extension SnapToGrid {
     struct DragGeometry {
         let pitches: RowPitches
         let bounds: Cell
-        /// Pale lattice bounds (`dragGridFrame`); `.null` when there is no lattice.
-        let gridFrame: CGRect
+        /// Drag grid area (`dragGridArea`); `.null` when there is no drag grid.
+        let dragGridArea: CGRect
 
         init(items: [LauncherItem], settings: AppState.Settings, canvasSize: CGSize) {
             pitches = RowPitches.make(items: items, settings: settings)
             bounds = gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
-            gridFrame = SnapToGrid.dragGridFrame(
+            dragGridArea = SnapToGrid.dragGridArea(
                 lines: dragGridLines(pitches: pitches, bounds: bounds, settings: settings, canvasSize: canvasSize)
             )
         }
     }
 
-    /// Dashed drop-target frame for `itemID` (full pale cell bounds).
-    /// Landing cell is whichever pale cell contains the **icon center**.
+    /// Drop target for `itemID`. Landing cell is whichever cell rect contains the **icon center**.
     /// Returns `.null` when the landing is the item’s current cell (no-op drop).
     /// Origin row stays occupied until drop commits. Pass `geometry` built from the same inputs to skip rebuilding it.
-    static func previewFrame(
+    static func dropTargetFrame(
         itemID: UUID,
         proposed: CGPoint,
         items: [LauncherItem],
@@ -42,28 +41,163 @@ extension SnapToGrid {
             geometry: geometry
         ) else { return .null }
 
-        let geometry = resolved.pitches
-        let top = geometry.position(row: resolved.landing.row, column: resolved.landing.column)
-        // Pale cell height from current lattice (empty strips stay empty-height).
-        let rowH = geometry.height(row: resolved.landing.row)
-        let cellW = geometry.columnWidth
-        guard cellW > 0, rowH > 0 else { return .null }
-
-        // Same shift as `dragGridLines`: tiles stay at the geometric top-left, and the
-        // pale cell is drawn around them. Clip to the canvas so an overhanging rightmost
-        // column’s dashed target sits in the visible strip.
-        var cell = CGRect(
-            x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2,
-            y: top.y - CGFloat(settings.gridSpacingVertical) / 2,
-            width: cellW,
-            height: rowH
-        )
-        if cell.maxX > canvasSize.width, canvasSize.width > cell.minX {
-            cell.size.width = canvasSize.width - cell.minX
-        }
-        return cell
+        return dropTarget(at: resolved.landing, pitches: resolved.pitches, settings: settings, canvasSize: canvasSize)
+            ?? .null
     }
 
+    /// Shortest drop target on a squeezed empty row (gutter inset gives way first).
+    private static let minDropTargetHeight: CGFloat = 6
+
+    /// Drop target for `cell`: its cell rect inset by half the gutter per side, so adjacent
+    /// targets keep the same gutter as tiles. `nil` when it has no visible area.
+    private static func dropTarget(
+        at cell: Cell,
+        pitches: RowPitches,
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> CGRect? {
+        let top = pitches.position(row: cell.row, column: cell.column)
+        // Row pitch from the drag grid (empty rows stay empty-row height).
+        let rowH = pitches.height(row: cell.row)
+        let cellW = pitches.columnWidth
+        guard cellW > 0, rowH > 0 else { return nil }
+
+        let spacingX = CGFloat(settings.gridSpacingHorizontal)
+        let spacingY = CGFloat(settings.gridSpacingVertical)
+        let insetY = min(spacingY, max(0, rowH - minDropTargetHeight))
+        // Cell rects sit half a gutter up-left of the tile’s geometric top-left (`dragGridLines`).
+        // Clip to the canvas so an overhanging rightmost column’s target sits in the visible strip.
+        var frame = CGRect(
+            x: top.x,
+            y: top.y - spacingY / 2 + insetY / 2,
+            width: max(1, cellW - spacingX),
+            height: rowH - insetY
+        )
+        guard frame.minX < canvasSize.width, frame.minY < canvasSize.height else { return nil }
+        if frame.maxX > canvasSize.width {
+            frame.size.width = canvasSize.width - frame.minX
+        }
+        return frame
+    }
+
+    // MARK: - Multi-item drag
+
+    /// Landing cell for every dragged tile in `itemIDs`: the grabbed (`primaryID`) tile takes the
+    /// cell whose cell rect holds its icon center, and each other tile keeps its column/row offset from it.
+    /// The block shifts right/down so no tile lands left of column 0 or above row 0; it may run
+    /// past the right/bottom bounds. Returns `nil` when the primary is unknown or every tile would
+    /// land on its own cell (no-op drop).
+    static func groupLanding(
+        primaryID: UUID,
+        itemIDs: Set<UUID>,
+        proposed: CGPoint,
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize,
+        geometry: DragGeometry? = nil
+    ) -> [UUID: Cell]? {
+        guard let primary = items.first(where: { $0.id == primaryID }) else { return nil }
+        let dragged = items.filter { itemIDs.contains($0.id) || $0.id == primaryID }
+
+        let pitches = geometry?.pitches ?? RowPitches.make(items: items, settings: settings)
+        let bounds = geometry?.bounds ?? gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
+        let target = clamp(
+            cell(for: proposed, pitches: pitches, settings: settings, bounds: bounds),
+            to: bounds
+        )
+        let source = cell(of: primary)
+        var deltaColumn = target.column - source.column
+        var deltaRow = target.row - source.row
+        let minColumn = dragged.map { $0.gridColumn + deltaColumn }.min() ?? 0
+        let minRow = dragged.map { $0.gridRow + deltaRow }.min() ?? 0
+        deltaColumn -= min(0, minColumn)
+        deltaRow -= min(0, minRow)
+        guard deltaColumn != 0 || deltaRow != 0 else { return nil }
+
+        var landing: [UUID: Cell] = [:]
+        for item in dragged {
+            landing[item.id] = Cell(column: item.gridColumn + deltaColumn, row: item.gridRow + deltaRow)
+        }
+        return landing
+    }
+
+    /// Drop targets (one per dragged tile, same inset as `dropTargetFrame`) for a multi-item drag.
+    /// Empty when the drop would be a no-op; cells entirely off the canvas are omitted.
+    static func groupDropTargetFrames(
+        primaryID: UUID,
+        itemIDs: Set<UUID>,
+        proposed: CGPoint,
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize,
+        geometry: DragGeometry? = nil
+    ) -> [CGRect] {
+        guard let landing = groupLanding(
+            primaryID: primaryID,
+            itemIDs: itemIDs,
+            proposed: proposed,
+            items: items,
+            settings: settings,
+            canvasSize: canvasSize,
+            geometry: geometry
+        ) else { return [] }
+        let pitches = geometry?.pitches ?? RowPitches.make(items: items, settings: settings)
+        return landing.values
+            .sorted { ($0.row, $0.column) < ($1.row, $1.column) }
+            .compactMap { dropTarget(at: $0, pitches: pitches, settings: settings, canvasSize: canvasSize) }
+    }
+
+    /// Multi-item drop commit. Tiles in `landing` take exactly those cells. In each row, other
+    /// tiles in the way keep their left-to-right order and move right into the next free cell,
+    /// skipping landing cells; they stop at the first gap and never wrap to another row.
+    /// Cells of moved tiles that are not landing cells become gaps.
+    static func placeGroup(
+        _ landing: [UUID: Cell],
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> [LauncherItem] {
+        var others: [UUID: Cell] = [:]
+        for item in items where landing[item.id] == nil {
+            others[item.id] = cell(of: item)
+        }
+        let bounds = gridBounds(
+            canvasSize: canvasSize,
+            settings: settings,
+            pitches: RowPitches.make(items: items, settings: settings)
+        )
+        resolveDuplicateAssignments(bounds: bounds, assignments: &others)
+
+        var pinnedColumnsByRow: [Int: Set<Int>] = [:]
+        for cell in landing.values {
+            pinnedColumnsByRow[cell.row, default: []].insert(cell.column)
+        }
+        let othersByRow = Dictionary(grouping: others, by: { $0.value.row })
+        for (row, pinned) in pinnedColumnsByRow {
+            // Stable order so ties (duplicate cells resolved above) do not depend on hash order.
+            let inRow = (othersByRow[row] ?? []).sorted {
+                ($0.value.column, $0.key.uuidString) < ($1.value.column, $1.key.uuidString)
+            }
+            var nextFree = Int.min
+            for (id, cell) in inRow {
+                var column = max(cell.column, nextFree)
+                while pinned.contains(column) {
+                    column += 1
+                }
+                others[id] = Cell(column: column, row: row)
+                nextFree = column + 1
+            }
+        }
+
+        var result = items
+        applyAssignments(others.merging(landing) { _, pinned in pinned }, to: &result, settings: settings)
+        return result
+    }
+
+    /// Single-tile drop commit (drag move, Option-copy clone, Finder / paste ingest). `itemID` takes
+    /// the landing cell under its icon center; on that row, tiles at or after it shift right to the
+    /// first gap — no wrap, so they may run past the canvas. Landing on its own unclaimed cell
+    /// changes no cell, only snaps `position` back to the grid.
     static func placeReplacing(
         itemID: UUID,
         proposed: CGPoint,
@@ -106,7 +240,7 @@ extension SnapToGrid {
         var assignments: [UUID: Cell] // others only
     }
 
-    /// Lightweight landing cell resolution shared by `previewFrame` (every drag-move) and
+    /// Lightweight landing cell resolution shared by `dropTargetFrame` (every drag-move) and
     /// `placementPlan` (drop commit). Returns `nil` when `itemID` is unknown, or the landing
     /// is the item’s current cell and no other tile claims that cell (true move no-op).
     private static func resolveLanding(
@@ -129,7 +263,7 @@ extension SnapToGrid {
             to: bounds
         )
         let source = cell(of: dragging)
-        // Same column/row as the source — leave in place (no dashed target / no commit),
+        // Same column/row as the source — leave in place (no drop target / no commit),
         // unless another item already occupies that cell (Finder ingest provisional grid
         // on an occupied landing — still need text-insert).
         if target == source {
@@ -220,11 +354,11 @@ extension SnapToGrid {
         }
     }
 
-    /// Column and row edges of the snap grid, in top-leading canvas coordinates.
-    /// Row pitch matches drop preview: occupied rows use max painted height (the dragged
+    /// Drag grid: column and row edges of the cell rects, in top-leading canvas coordinates.
+    /// Row pitch matches the drop target: occupied rows use max painted height (the dragged
     /// item’s origin row is still occupied until drop). Lines stop at the canvas edge.
-    /// Edges are shifted by half the column and row spacing so a top-left tile reads as
-    /// centered in its pale cell. Snap positions are not affected.
+    /// Edges are shifted by half the gutter so a top-left tile reads as centered in its
+    /// cell rect. Snap positions are not affected.
     struct DragGridLines {
         var columnEdges: [CGFloat]
         var rowEdges: [CGFloat]
@@ -276,12 +410,12 @@ extension SnapToGrid {
         }
 
         // Tiles occupy the top-left of each cell; the gutter is the spacing to the right and below.
-        // Slide the pale lattice by half that gutter. Cell sizes and item positions stay put.
+        // Slide the drag grid by half that gutter. Cell sizes and item positions stay put.
         let shiftX = -CGFloat(settings.gridSpacingHorizontal) / 2
         let shiftY = -CGFloat(settings.gridSpacingVertical) / 2
         var shiftedColumns = columnEdges.map { $0 + shiftX }
-        // Columns don't compress; pin the lattice’s right edge to the canvas so the
-        // last pale cell’s visible strip matches the window (may overhang logically).
+        // Columns don't compress; pin the drag grid’s right edge to the canvas so the
+        // last cell rect’s visible strip matches the window (may overhang logically).
         if let last = shiftedColumns.last {
             if last < limitX {
                 shiftedColumns.append(limitX)
@@ -295,16 +429,17 @@ extension SnapToGrid {
         )
     }
 
-    /// Axis-aligned bounds of the pale drag lattice in canvas coordinates (same edges as `dragGridLines`).
-    static func dragGridFrame(
+    /// Drag grid area: outer rectangle of the drag grid in canvas coordinates (same edges as `dragGridLines`).
+    /// A drag only targets the canvas while the grabbed icon center is inside it.
+    static func dragGridArea(
         items: [LauncherItem],
         settings: AppState.Settings,
         canvasSize: CGSize
     ) -> CGRect {
-        dragGridFrame(lines: dragGridLines(items: items, settings: settings, canvasSize: canvasSize))
+        dragGridArea(lines: dragGridLines(items: items, settings: settings, canvasSize: canvasSize))
     }
 
-    private static func dragGridFrame(lines: DragGridLines) -> CGRect {
+    private static func dragGridArea(lines: DragGridLines) -> CGRect {
         guard let minX = lines.columnEdges.first, let maxX = lines.columnEdges.last,
               let minY = lines.rowEdges.first, let maxY = lines.rowEdges.last,
               maxX > minX, maxY > minY
@@ -312,6 +447,7 @@ extension SnapToGrid {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
+    /// Grid bounds: last column / row a drag can land on (a cell, not a rect).
     /// Pass `pitches` for the collection being laid out so every visible row stays addressable.
     static func gridBounds(canvasSize: CGSize?, settings: AppState.Settings, pitches: RowPitches? = nil) -> Cell {
         let columnWidth = cellWidth(settings: settings)
@@ -321,7 +457,7 @@ extension SnapToGrid {
         }
         let usableWidth = max(columnWidth, canvasSize.width - origin.x)
         // Any column whose left edge is still left of the canvas right — the tile may
-        // overhang (overflow chevron / fit). Keeps the rightmost pale strip droppable.
+        // overhang (overflow chevron / fit). Keeps the rightmost cell rect droppable.
         let maxColumn = max(0, Int(floor((usableWidth - 1) / columnWidth)))
         return Cell(
             column: maxColumn,
@@ -331,7 +467,7 @@ extension SnapToGrid {
 
     /// Auto-place bounds (sidebar move/copy, paste). Columns require the tile to fit fully
     /// inside the canvas so packing does not introduce a right overflow chevron.
-    /// Drag lattice still uses `gridBounds` (overhanging pale strip stays droppable).
+    /// The drag grid still uses `gridBounds` (overhanging cell rect stays droppable).
     static func placementGridBounds(
         canvasSize: CGSize?,
         settings: AppState.Settings,
@@ -355,7 +491,7 @@ extension SnapToGrid {
     /// Last row whose full-height tile still fits above the canvas bottom. Counting by empty-row
     /// pitch keeps half-height strips addressable; with `pitches`, rows laid out at their real
     /// heights count too — filled rows shorter than an empty one (high `emptyRowHeightFactor`)
-    /// would otherwise sit on screen past the lattice.
+    /// would otherwise sit on screen past the drag grid.
     private static func maxRow(
         canvasHeight: CGFloat,
         emptyH: CGFloat,
@@ -397,8 +533,8 @@ extension SnapToGrid {
         )
     }
 
-    /// Drop targeting: pale cell (same edges as `dragGridLines`) that contains the icon center.
-    /// `point` is the item tile’s top-left. Outside the lattice clamps to `bounds`.
+    /// Landing cell: the cell whose cell rect (same edges as `dragGridLines`) contains the icon center.
+    /// `point` is the item tile’s top-left. Outside the drag grid clamps to `bounds`.
     static func cell(
         for point: CGPoint,
         items: [LauncherItem],

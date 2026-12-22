@@ -14,9 +14,9 @@ extension WindowBackgroundDragView.Host {
             return updateInternalDrag(sender, itemIDs: itemIDs)
         }
         let operation: NSDragOperation = canAcceptExternal(sender) ? .copy : []
-        // Snapshot restore is not tile ingest — keep the pale lattice off.
-        let showLattice = operation == .copy && !isLibrarySnapshotDrag(sender)
-        setExternalDragActive(showLattice)
+        // Snapshot restore is not tile ingest — keep the drag grid off.
+        let showDragGrid = operation == .copy && !isLibrarySnapshotDrag(sender)
+        setExternalDragActive(showDragGrid)
         setInternalDragActive(false)
         return operation
     }

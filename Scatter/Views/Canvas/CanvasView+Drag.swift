@@ -2,42 +2,43 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Isolated drag-grid / dashed-target chrome state.
+/// Isolated drag grid / drop target chrome state.
 /// `@Observable` ensures only the tiny overlay views subscribe — `CanvasView.body` (and its tile
 /// list / AppKit drop hosts) never re-evaluate as the pointer moves across cells.
 @MainActor
 @Observable
 final class CanvasDragOverlayModel {
     private(set) var showsDragGrid = false
-    /// Last non-null landing cell — kept while fading out so the dashed chrome can animate.
-    private(set) var animatedDropTargetFrame: CGRect?
+    /// Last non-empty drop targets — kept while fading out so they can animate.
+    private(set) var animatedDropTargetFrames: [CGRect] = []
     private(set) var dropTargetVisible = false
 
-    @ObservationIgnored private var dropTargetFrame: CGRect?
+    /// `nil` = no item drag in the drag grid area; empty = drag grid without a drop target.
+    @ObservationIgnored private var dropTargetFrames: [CGRect]?
     /// Finder/browser drags over this canvas. A depth covers the back drop view and the
     /// pass-through overlay both reporting enter/exit for one drag.
     @ObservationIgnored private var externalDropDepth = 0
-    /// Latest requested target (including coalesced `.eventTracking` updates).
-    @ObservationIgnored private var desiredDropTargetFrame: CGRect?
+    /// Latest requested targets (including coalesced `.eventTracking` updates).
+    @ObservationIgnored private var desiredDropTargetFrames: [CGRect]?
     @ObservationIgnored private var hasScheduledDropTargetApply = false
 
     private static let dropTargetAnimation = Animation.easeInOut(duration: 0.15)
 
-    /// Drag tracking runs in `.eventTracking` — coalesce onto the main actor so the pale grid
+    /// Drag tracking runs in `.eventTracking` — coalesce onto the main actor so the drag grid
     /// paints mid-drag without spawning a Task or mutating state on unchanged pointer moves.
-    func publishDropTarget(_ frame: CGRect?) {
-        guard !Self.framesEqual(desiredDropTargetFrame, frame) else { return }
-        desiredDropTargetFrame = frame
+    func publishDropTargets(_ frames: [CGRect]?) {
+        guard desiredDropTargetFrames != frames else { return }
+        desiredDropTargetFrames = frames
         if RunLoop.current.currentMode == .eventTracking {
             guard !hasScheduledDropTargetApply else { return }
             hasScheduledDropTargetApply = true
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.hasScheduledDropTargetApply = false
-                self.applyDropTarget(self.desiredDropTargetFrame)
+                self.applyDropTargets(self.desiredDropTargetFrames)
             }
         } else {
-            applyDropTarget(frame)
+            applyDropTargets(frames)
         }
     }
 
@@ -54,15 +55,15 @@ final class CanvasDragOverlayModel {
         syncShowsDragGrid()
     }
 
-    private func applyDropTarget(_ frame: CGRect?) {
-        if !Self.framesEqual(dropTargetFrame, frame) {
-            dropTargetFrame = frame
+    private func applyDropTargets(_ frames: [CGRect]?) {
+        if dropTargetFrames != frames {
+            dropTargetFrames = frames
             syncShowsDragGrid()
         }
-        if let frame, !frame.isNull {
+        if let frames, !frames.isEmpty {
             // Cell hops snap; only opacity is animated for appear / disappear.
-            if animatedDropTargetFrame != frame {
-                animatedDropTargetFrame = frame
+            if animatedDropTargetFrames != frames {
+                animatedDropTargetFrames = frames
             }
             guard !dropTargetVisible else { return }
             withAnimation(Self.dropTargetAnimation) {
@@ -76,27 +77,14 @@ final class CanvasDragOverlayModel {
     }
 
     private func syncShowsDragGrid() {
-        let next = dropTargetFrame != nil || externalDropDepth > 0
+        let next = dropTargetFrames != nil || externalDropDepth > 0
         if showsDragGrid != next {
             showsDragGrid = next
         }
     }
-
-    private static func framesEqual(_ lhs: CGRect?, _ rhs: CGRect?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil):
-            return true
-        case let (a?, b?):
-            if a.isNull && b.isNull { return true }
-            if a.isNull || b.isNull { return false }
-            return a == b
-        default:
-            return false
-        }
-    }
 }
 
-/// Pale lattice of snap cells: single-item canvas drag once the icon is in the lattice
+/// Drag grid: canvas item drag once the grabbed icon center is in the drag grid area
 /// (including the source cell), and during Finder/browser drags. Observes only `showsDragGrid`.
 struct CanvasDragGridOverlayView: View {
     let model: CanvasDragOverlayModel
@@ -130,22 +118,24 @@ struct CanvasDragGridOverlayView: View {
     }
 }
 
-/// Dashed landing cell highlight. Only this view updates when hopping between cells.
+/// Drop targets (dashed, one per dragged tile). Only this view updates when hopping between cells.
 struct CanvasDropTargetOverlayView: View {
     let model: CanvasDragOverlayModel
 
     var body: some View {
-        if let frame = model.animatedDropTargetFrame {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.14))
-                )
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: frame.minX, y: frame.minY)
-                .opacity(model.dropTargetVisible ? 1 : 0)
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(model.animatedDropTargetFrames.enumerated()), id: \.offset) { _, frame in
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.14))
+                    )
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+            }
         }
+        .opacity(model.dropTargetVisible ? 1 : 0)
     }
 }
 
@@ -184,7 +174,7 @@ extension CanvasView {
                 itemDragSession.setHidesSource(hide)
             },
             onSessionEnded: {
-                publishDropTarget(nil)
+                publishDropTargets(nil)
                 itemDragSession.end()
             },
             onExternalDelete: { itemIDs in
@@ -194,7 +184,7 @@ extension CanvasView {
                 updateInternalCanvasDrag(itemIDs: itemIDs, cursorInView: cursorInView)
             },
             onInternalDragExited: {
-                publishDropTarget(nil)
+                publishDropTargets(nil)
             },
             onInternalDrop: { itemIDs, cursorInView, isCopy in
                 commitInternalCanvasDrop(itemIDs: itemIDs, cursorInView: cursorInView, isCopy: isCopy)
@@ -282,43 +272,53 @@ extension CanvasView {
         )
     }
 
-    /// Single-item: snap UI when the icon center is in the lattice (and not over another collection).
-    /// Multi-item: sidebar collection only — no pale grid / canvas reposition.
+    /// Snap UI when the grabbed icon center is in the drag grid area (and not over another collection).
+    /// Multi-item drags show one drop target per dragged tile (`SnapToGrid.groupDropTargetFrames`).
     private func updateInternalCanvasDrag(itemIDs: Set<UUID>, cursorInView: CGPoint) -> Bool {
         if syncItemDragSidebarHover(cursorInView: cursorInView) != nil {
-            publishDropTarget(nil)
+            publishDropTargets(nil)
             return true
         }
-        if itemIDs.count >= 2 {
-            publishDropTarget(nil)
-            return false
-        }
-        guard let itemID = itemIDs.first else {
-            publishDropTarget(nil)
+        guard let primaryID = dragPrimaryID(in: itemIDs) else {
+            publishDropTargets(nil)
             return false
         }
         let proposed = tileOrigin(forCursor: cursorInView)
         guard let collection = store.selectedCollection else {
-            publishDropTarget(nil)
+            publishDropTargets(nil)
             return false
         }
         let geometry = dragGeometry(for: collection)
-        guard isIconCenterInGrid(forTileOrigin: proposed, geometry: geometry) else {
-            publishDropTarget(nil)
+        guard isIconCenterInDragGridArea(forTileOrigin: proposed, geometry: geometry) else {
+            publishDropTargets(nil)
             return false
         }
-        // `.null` when landing is the item’s own cell — still publish so the pale grid
-        // shows after a small drag shift; dashed target only draws for a real frame.
-        let frame = SnapToGrid.previewFrame(
-            itemID: itemID,
-            proposed: proposed,
-            items: collection.items,
-            settings: store.state.settings,
-            canvasSize: canvasSize,
-            geometry: geometry
-        )
-        publishDropTarget(frame)
-        return frame != .null
+        // Empty when the landing is the tiles’ own cells — still publish so the drag grid
+        // shows after a small drag shift; drop targets only draw for real frames.
+        let frames: [CGRect]
+        if itemIDs.count >= 2 {
+            frames = SnapToGrid.groupDropTargetFrames(
+                primaryID: primaryID,
+                itemIDs: itemIDs,
+                proposed: proposed,
+                items: collection.items,
+                settings: store.state.settings,
+                canvasSize: canvasSize,
+                geometry: geometry
+            )
+        } else {
+            let frame = SnapToGrid.dropTargetFrame(
+                itemID: primaryID,
+                proposed: proposed,
+                items: collection.items,
+                settings: store.state.settings,
+                canvasSize: canvasSize,
+                geometry: geometry
+            )
+            frames = frame == .null ? [] : [frame]
+        }
+        publishDropTargets(frames)
+        return !frames.isEmpty
     }
 
     private func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
@@ -329,16 +329,32 @@ extension CanvasView {
             } else {
                 store.moveItems(itemIDs, toCollection: dest)
             }
-            publishDropTarget(nil)
+            publishDropTargets(nil)
             return true
         }
-        // Multi: internal accept is sidebar-only (no canvas placeReplacing).
-        guard itemIDs.count == 1, let itemID = itemIDs.first else { return false }
+        guard let primaryID = dragPrimaryID(in: itemIDs) else { return false }
         guard let collection = store.selectedCollection else { return false }
         let geometry = dragGeometry(for: collection)
-        guard isIconCenterInGrid(forTileOrigin: proposed, geometry: geometry) else { return false }
+        guard isIconCenterInDragGridArea(forTileOrigin: proposed, geometry: geometry) else { return false }
+        let committed = itemIDs.count >= 2
+            ? commitGroupCanvasDrop(itemIDs, primaryID: primaryID, proposed: proposed, isCopy: isCopy)
+            : commitSingleCanvasDrop(primaryID, proposed: proposed, collection: collection, geometry: geometry, isCopy: isCopy)
+        publishDropTargets(nil)
+        guard committed else { return false }
+        // Insert may shift tiles past the canvas; grow like the overflow chevron.
+        expandWindowToFitContent()
+        return true
+    }
+
+    private func commitSingleCanvasDrop(
+        _ itemID: UUID,
+        proposed: CGPoint,
+        collection: AppState.Collection,
+        geometry: SnapToGrid.DragGeometry,
+        isCopy: Bool
+    ) -> Bool {
         // Same cell as the source (or unresolvable): do not move/copy — leave in place.
-        let frame = SnapToGrid.previewFrame(
+        let frame = SnapToGrid.dropTargetFrame(
             itemID: itemID,
             proposed: proposed,
             items: collection.items,
@@ -348,21 +364,29 @@ extension CanvasView {
         )
         guard frame != .null else { return false }
         if isCopy {
-            guard store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize) else {
-                publishDropTarget(nil)
-                return false
-            }
-        } else {
-            store.finalizeItemPlacement(itemID, at: proposed, canvasSize: canvasSize)
+            return store.copyItem(itemID, toPoint: proposed, canvasSize: canvasSize)
         }
-        publishDropTarget(nil)
-        // Insert may shift tiles past the canvas; grow like the overflow chevron.
-        expandWindowToFitContent()
+        store.finalizeItemPlacement(itemID, at: proposed, canvasSize: canvasSize)
         return true
     }
 
-    private func publishDropTarget(_ frame: CGRect?) {
-        dragOverlay.publishDropTarget(frame)
+    /// No-op landings (every tile on its own cell) are rejected inside the store calls.
+    private func commitGroupCanvasDrop(_ itemIDs: Set<UUID>, primaryID: UUID, proposed: CGPoint, isCopy: Bool) -> Bool {
+        if isCopy {
+            return store.copyItems(itemIDs, primaryID: primaryID, toPoint: proposed, canvasSize: canvasSize)
+        }
+        return store.finalizeItemsPlacement(itemIDs, primaryID: primaryID, at: proposed, canvasSize: canvasSize)
+    }
+
+    /// Grabbed tile of the live session (sole id for a single-item drag).
+    private func dragPrimaryID(in itemIDs: Set<UUID>) -> UUID? {
+        if itemIDs.count == 1 { return itemIDs.first }
+        guard let primary = itemDragSession.primaryItemID, itemIDs.contains(primary) else { return nil }
+        return primary
+    }
+
+    private func publishDropTargets(_ frames: [CGRect]?) {
+        dragOverlay.publishDropTargets(frames)
     }
 
     func noteExternalDrag(_ active: Bool) {
@@ -381,8 +405,8 @@ extension CanvasView {
         }
     }
 
-    private func isIconCenterInGrid(forTileOrigin topLeft: CGPoint, geometry: SnapToGrid.DragGeometry) -> Bool {
-        guard geometry.gridFrame != .null else { return false }
-        return geometry.gridFrame.contains(SnapToGrid.iconCenter(forTileOrigin: topLeft, settings: store.state.settings))
+    private func isIconCenterInDragGridArea(forTileOrigin topLeft: CGPoint, geometry: SnapToGrid.DragGeometry) -> Bool {
+        guard geometry.dragGridArea != .null else { return false }
+        return geometry.dragGridArea.contains(SnapToGrid.iconCenter(forTileOrigin: topLeft, settings: store.state.settings))
     }
 }

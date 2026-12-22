@@ -40,7 +40,7 @@ struct SurfacePalette: Sendable {
     let tertiary: Color
     /// Selected sidebar row.
     let selectionWash: Color
-    /// Drag grid lattice.
+    /// Drag grid lines.
     let hairline: Color
     /// Sidebar / canvas splitter.
     let divider: Color

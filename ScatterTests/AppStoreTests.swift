@@ -209,6 +209,101 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(try sidecarNames("pasted-images"), pastesBefore)
     }
 
+    // MARK: - Multi-item canvas drop
+
+    private let canvas = CGSize(width: 800, height: 600)
+
+    private func dropOrigin(_ f: Fixture, column: Int, row: Int) throws -> CGPoint {
+        let items = try XCTUnwrap(f.store.state.collections.first { $0.id == f.open }?.items)
+        return SnapToGrid.testOrigin(
+            iconCenteredIn: .init(column: column, row: row),
+            items: items,
+            settings: f.store.state.settings
+        )
+    }
+
+    private func cells(_ f: Fixture) -> [UUID: SnapToGrid.Cell] {
+        let items = f.store.state.collections.first { $0.id == f.open }?.items ?? []
+        return Dictionary(uniqueKeysWithValues: items.map { ($0.id, SnapToGrid.cell(of: $0)) })
+    }
+
+    func testGroupCanvasMoveKeepsShapeAndSelection() throws {
+        let f = makeFixture()
+        f.store.toggleItemSelection(f.items[0])
+        f.store.toggleItemSelection(f.items[1])
+        let moved: Set<UUID> = [f.items[0], f.items[1]]
+
+        XCTAssertTrue(f.store.finalizeItemsPlacement(
+            moved, primaryID: f.items[0], at: try dropOrigin(f, column: 0, row: 1), canvasSize: canvas
+        ))
+        XCTAssertEqual(cells(f), [
+            f.items[0]: .init(column: 0, row: 1),
+            f.items[1]: .init(column: 1, row: 1),
+            f.items[2]: .init(column: 2, row: 0),
+        ])
+        XCTAssertEqual(f.store.selectedItemIDs, moved)
+    }
+
+    func testGroupCanvasDropOnOwnCellsWritesNothing() throws {
+        let f = makeFixture()
+        let before = cells(f)
+        let revision = f.store.stateRevision
+        XCTAssertFalse(f.store.finalizeItemsPlacement(
+            [f.items[0], f.items[1]], primaryID: f.items[1], at: try dropOrigin(f, column: 1, row: 0), canvasSize: canvas
+        ))
+        XCTAssertFalse(f.store.copyItems(
+            [f.items[0], f.items[1]], primaryID: f.items[1], toPoint: try dropOrigin(f, column: 1, row: 0), canvasSize: canvas
+        ))
+        XCTAssertEqual(cells(f), before)
+        XCTAssertEqual(f.store.stateRevision, revision)
+    }
+
+    func testGroupCanvasCopyClonesAtDropAndKeepsOriginals() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let f = try makeFixture { try makeIconAndPasteItems(png: png) }
+        let (iconItem, pasteItem) = (try item(f, 0), try item(f, 1))
+
+        XCTAssertTrue(f.store.copyItems(
+            [iconItem.id, pasteItem.id], primaryID: iconItem.id,
+            toPoint: try dropOrigin(f, column: 0, row: 1), canvasSize: canvas
+        ))
+
+        let items = try XCTUnwrap(f.store.state.collections.first { $0.id == f.open }?.items)
+        let copies = items.filter { ![iconItem.id, pasteItem.id].contains($0.id) }
+        addTeardownBlock { self.discardSidecars(of: copies) }
+        XCTAssertEqual(items.count, 4)
+        XCTAssertEqual(cells(f)[iconItem.id], .init(column: 0, row: 0))
+        XCTAssertEqual(cells(f)[pasteItem.id], .init(column: 1, row: 0))
+        let iconCopy = try XCTUnwrap(copies.first { $0.displayName == iconItem.displayName })
+        let pasteCopy = try XCTUnwrap(copies.first { $0.displayName == pasteItem.displayName })
+        XCTAssertEqual(SnapToGrid.cell(of: iconCopy), .init(column: 0, row: 1))
+        XCTAssertEqual(SnapToGrid.cell(of: pasteCopy), .init(column: 1, row: 1))
+        XCTAssertEqual(ItemIconStore.load(itemID: iconCopy.id), png)
+        let copiedFile = try XCTUnwrap(ItemURLResolver.resolve(pasteCopy))
+        XCTAssertTrue(PastedImageStore.isManaged(copiedFile))
+        XCTAssertNotEqual(copiedFile.standardizedFileURL, ItemURLResolver.resolve(pasteItem)?.standardizedFileURL)
+    }
+
+    func testGroupCanvasCopyChangesNothingWhenAPasteCloneFails() throws {
+        let f = try makeFixture { try makeIconAndPasteItems(png: Data([0x89, 0x50, 0x4E, 0x47])) }
+        let (iconItem, pasteItem) = (try item(f, 0), try item(f, 1))
+        let before = cells(f)
+        let iconsBefore = try sidecarNames("icons")
+        let pastesBefore = try sidecarNames("pasted-images")
+
+        let pastes = AppIdentity.applicationSupportDirectory.appendingPathComponent("pasted-images").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: pastes)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pastes) }
+
+        XCTAssertFalse(f.store.copyItems(
+            [iconItem.id, pasteItem.id], primaryID: iconItem.id,
+            toPoint: try dropOrigin(f, column: 0, row: 1), canvasSize: canvas
+        ))
+        XCTAssertEqual(cells(f), before)
+        XCTAssertEqual(try sidecarNames("icons"), iconsBefore, "the first clone's icon sidecar is rolled back")
+        XCTAssertEqual(try sidecarNames("pasted-images"), pastesBefore)
+    }
+
     // MARK: - Helpers
 
     private func item(_ f: Fixture, _ index: Int) throws -> LauncherItem {

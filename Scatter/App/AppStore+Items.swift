@@ -133,6 +133,51 @@ extension AppStore {
         selectCollection(collectionID)
     }
 
+    /// Option-drag copy of a multi-selection onto its own canvas: clones land where the group was
+    /// dropped (`SnapToGrid.groupLanding`); originals stay. Atomic like `copyItems(_:toCollection:)`.
+    /// - Returns: `false` when nothing was copied (no-op landing, or a managed-paste clone failed).
+    @discardableResult
+    func copyItems(_ itemIDs: Set<UUID>, primaryID: UUID, toPoint point: CGPoint, canvasSize: CGSize) -> Bool {
+        guard let ci = state.collections.firstIndex(where: { $0.items.contains { $0.id == primaryID } }) else {
+            return false
+        }
+        let items = state.collections[ci].items
+        guard let landing = SnapToGrid.groupLanding(
+            primaryID: primaryID,
+            itemIDs: itemIDs,
+            proposed: point,
+            items: items,
+            settings: state.settings,
+            canvasSize: canvasSize
+        ) else { return false }
+
+        var clones: [LauncherItem] = []
+        var cloneLanding: [UUID: SnapToGrid.Cell] = [:]
+        for original in items {
+            guard let cell = landing[original.id] else { continue }
+            guard let clone = makeItemClone(of: original) else {
+                discardAbortedClones(clones)
+                return false
+            }
+            clones.append(clone)
+            cloneLanding[clone.id] = cell
+        }
+
+        let collectionID = state.collections[ci].id
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                guard let ci = $0.collections.firstIndex(where: { $0.id == collectionID }) else { return }
+                $0.collections[ci].items = SnapToGrid.placeGroup(
+                    cloneLanding,
+                    items: $0.collections[ci].items + clones,
+                    settings: $0.settings,
+                    canvasSize: canvasSize
+                )
+            }
+        }
+        return true
+    }
+
     /// Roll back icon / managed-paste sidecars from clones that never entered the store.
     private func discardAbortedClones(_ clones: [LauncherItem]) {
         ItemIconStore.remove(itemIDs: Set(clones.map(\.id)))
@@ -160,6 +205,39 @@ extension AppStore {
                 }
             }
         }
+    }
+
+    /// End of a multi-item move drag on the canvas: each tile keeps its offset from the grabbed
+    /// tile; others in the way flow right within their row (`SnapToGrid.placeGroup`).
+    /// - Returns: `false` when the landing is a no-op (every tile on its own cell).
+    @discardableResult
+    func finalizeItemsPlacement(
+        _ itemIDs: Set<UUID>,
+        primaryID: UUID,
+        at point: CGPoint,
+        canvasSize: CGSize
+    ) -> Bool {
+        guard let ci = state.collections.firstIndex(where: { $0.items.contains { $0.id == primaryID } }),
+              let landing = SnapToGrid.groupLanding(
+                  primaryID: primaryID,
+                  itemIDs: itemIDs,
+                  proposed: point,
+                  items: state.collections[ci].items,
+                  settings: state.settings,
+                  canvasSize: canvasSize
+              )
+        else { return false }
+        withAnimation(Self.layoutAnimation) {
+            mutate {
+                $0.collections[ci].items = SnapToGrid.placeGroup(
+                    landing,
+                    items: $0.collections[ci].items,
+                    settings: $0.settings,
+                    canvasSize: canvasSize
+                )
+            }
+        }
+        return true
     }
 
     /// Add a web link, then fill favicon / page title once the HTML fetch completes.
@@ -237,7 +315,7 @@ extension AppStore {
         let proposed = prepared.position
         // Provisional grid from the drop point so empty-row geometry matches the visual target
         // before `placeReplacing` commits (defaults of 0,0 skew half-height strips). Same probe as
-        // the commit — icon center in the pale lattice without the new tile — so the strip it fills
+        // the commit — icon center in the drag grid without the new tile — so the strip it fills
         // grows downward around the icon instead of pulling the landing a row up.
         let provisional = SnapToGrid.cell(
             for: proposed,

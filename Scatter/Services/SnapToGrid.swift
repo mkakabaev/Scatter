@@ -19,7 +19,7 @@ enum SnapToGrid {
         var row: Int
     }
 
-    /// Ephemeral Y lattice for one SnapToGrid operation (not AppStore state).
+    /// Ephemeral row pitches for one SnapToGrid operation (not AppStore state).
     /// Occupied rows use max painted tile height in that row; empty rows use
     /// `emptyRowHeightFactor ×` max-reserved full pitch.
     struct RowPitches {
@@ -231,7 +231,7 @@ enum SnapToGrid {
         applyCompressedPositions(items: &items, settings: settings)
     }
 
-    /// Map a canvas click/point to the pale cell under the pointer (Layout delete row/column).
+    /// Map a canvas click/point to the cell whose cell rect is under the pointer (Layout delete row/column).
     /// Same edges as `dragGridLines` / `cell(for:)`; `point` is the probe itself (not a tile top-left).
     static func hitTestCell(
         at point: CGPoint,
@@ -243,7 +243,7 @@ enum SnapToGrid {
         let bounds = gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
         let contentColumn = items.map(\.gridColumn).max() ?? 0
         let contentRow = items.map(\.gridRow).max() ?? 0
-        // Span of placed items may exceed the on-canvas lattice (shift-past-edge).
+        // Span of placed items may exceed the on-canvas grid bounds (shift-past-edge).
         let hitBounds = Cell(
             column: max(bounds.column, contentColumn),
             row: max(bounds.row, contentRow)

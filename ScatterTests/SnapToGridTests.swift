@@ -205,7 +205,7 @@ final class SnapToGridTests: XCTestCase {
     }
 
     func testRightmostIncompleteColumnIsAddressable() {
-        // Canvas width leaves a partial pale strip past the last column whose tile fully fits.
+        // Canvas width leaves a partial cell rect past the last column whose tile fully fits.
         let tileW = TileMetrics.tileWidth(iconSize: settings.iconSize)
         let cellW = tileW + settings.gridSpacingHorizontal
         let lastFullTileColumn = 3
@@ -236,10 +236,10 @@ final class SnapToGridTests: XCTestCase {
             SnapToGrid.cell(for: proposed, items: [occupant], settings: settings, bounds: bounds),
             SnapToGrid.Cell(column: overhangColumn, row: 0)
         )
-        let frame = SnapToGrid.dragGridFrame(items: [], settings: settings, canvasSize: size)
+        let area = SnapToGrid.dragGridArea(items: [], settings: settings, canvasSize: size)
         let iconCenter = SnapToGrid.iconCenter(forTileOrigin: proposed, settings: settings)
-        XCTAssertTrue(frame.contains(iconCenter))
-        XCTAssertEqual(frame.maxX, canvasWidth, accuracy: 0.001)
+        XCTAssertTrue(area.contains(iconCenter))
+        XCTAssertEqual(area.maxX, canvasWidth, accuracy: 0.001)
     }
 
     func testCellForUsesIconCenterContainmentAcrossRowBoundary() {
@@ -322,9 +322,9 @@ final class SnapToGridTests: XCTestCase {
         )
         XCTAssertEqual(placed[0].position.x, expected.x, accuracy: 0.001)
         XCTAssertEqual(placed[0].position.y, expected.y, accuracy: 0.001)
-        // Preview still suppresses the dashed target for a true own-cell landing.
+        // Still no drop target for a true own-cell landing.
         XCTAssertTrue(
-            SnapToGrid.previewFrame(
+            SnapToGrid.dropTargetFrame(
                 itemID: a.id,
                 proposed: proposed,
                 items: [a],
@@ -418,9 +418,9 @@ final class SnapToGridTests: XCTestCase {
         XCTAssertEqual(a.position.x, snappedA.x, accuracy: 0.001)
     }
 
-    /// Finder ingest into empty rows must land in the pale cell that held the icon center before
+    /// Finder ingest into empty rows must land in the cell whose cell rect held the icon center before
     /// the drop (the provisional grid used to come from the tile top-left and land a row up).
-    func testFinderIngestIntoEmptyRowsLandsInPaleCellUnderIcon() {
+    func testFinderIngestIntoEmptyRowsLandsInCellUnderIcon() {
         var existing = [item(column: 0, row: 0, name: "A")]
         SnapToGrid.applyCompressedPositions(items: &existing, settings: settings)
         let bounds = SnapToGrid.gridBounds(canvasSize: canvas, settings: settings)
@@ -445,7 +445,7 @@ final class SnapToGridTests: XCTestCase {
         }
     }
 
-    func testPreviewFrameMatchesPaleCellBounds() {
+    func testDropTargetFrameIsCellRectInsetByHalfGutter() {
         var items = [
             item(column: 0, row: 0, name: "A"),
             item(column: 2, row: 0, name: "B"),
@@ -458,7 +458,7 @@ final class SnapToGridTests: XCTestCase {
             items: items,
             settings: settings
         )
-        let frame = SnapToGrid.previewFrame(
+        let frame = SnapToGrid.dropTargetFrame(
             itemID: a.id,
             proposed: proposed,
             items: items,
@@ -467,13 +467,7 @@ final class SnapToGridTests: XCTestCase {
         )
         XCTAssertFalse(frame == .null)
         let pitches = SnapToGrid.RowPitches.make(items: items, settings: settings)
-        let top = pitches.position(row: 0, column: 1)
-        let expected = CGRect(
-            x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2,
-            y: top.y - CGFloat(settings.gridSpacingVertical) / 2,
-            width: pitches.columnWidth,
-            height: pitches.height(row: 0)
-        )
+        let expected = tileFootprint(column: 1, row: 0, pitches: pitches)
         XCTAssertEqual(frame.origin.x, expected.origin.x, accuracy: 0.001)
         XCTAssertEqual(frame.origin.y, expected.origin.y, accuracy: 0.001)
         XCTAssertEqual(frame.width, expected.width, accuracy: 0.001)
@@ -677,6 +671,147 @@ final class SnapToGridTests: XCTestCase {
         )
     }
 
+    // MARK: - Multi-item drag
+
+    func testGroupDropKeepsShapeAndOthersFlowAroundPinnedCells() throws {
+        // A B C on row 0; dragged X and Y on row 1, two columns apart.
+        var items = [
+            item(column: 2, row: 0, name: "A"),
+            item(column: 3, row: 0, name: "B"),
+            item(column: 4, row: 0, name: "C"),
+            item(column: 0, row: 1, name: "X"),
+            item(column: 2, row: 1, name: "Y"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        let (x, y) = (items[3], items[4])
+        let landing = SnapToGrid.groupLanding(
+            primaryID: x.id,
+            itemIDs: [x.id, y.id],
+            proposed: SnapToGrid.testOrigin(iconCenteredIn: .init(column: 2, row: 0), items: items, settings: settings),
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(landing, [x.id: .init(column: 2, row: 0), y.id: .init(column: 4, row: 0)])
+
+        let placed = SnapToGrid.placeGroup(try XCTUnwrap(landing), items: items, settings: settings, canvasSize: canvas)
+        XCTAssertEqual(columnsByName(placed, row: 0), ["X": 2, "A": 3, "Y": 4, "B": 5, "C": 6])
+        XCTAssertTrue(placed.allSatisfy { $0.gridRow == 0 }, "nothing wraps; row 1 is vacated")
+    }
+
+    func testGroupLandingShiftsBlockOffNegativeCells() {
+        var items = [
+            item(column: 0, row: 1, name: "X"),
+            item(column: 2, row: 1, name: "Y"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        // Grab Y and drop it on column 0 — X would land on column -2.
+        let landing = SnapToGrid.groupLanding(
+            primaryID: items[1].id,
+            itemIDs: Set(items.map(\.id)),
+            proposed: SnapToGrid.testOrigin(iconCenteredIn: .init(column: 0, row: 0), items: items, settings: settings),
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(landing, [items[0].id: .init(column: 0, row: 0), items[1].id: .init(column: 2, row: 0)])
+    }
+
+    func testGroupLandingOnOwnCellsIsNoOp() {
+        var items = [
+            item(column: 1, row: 0, name: "X"),
+            item(column: 2, row: 1, name: "Y"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        let proposed = SnapToGrid.testOrigin(iconCenteredIn: .init(column: 1, row: 0), items: items, settings: settings)
+        let ids = Set(items.map(\.id))
+        XCTAssertNil(SnapToGrid.groupLanding(
+            primaryID: items[0].id, itemIDs: ids, proposed: proposed,
+            items: items, settings: settings, canvasSize: canvas
+        ))
+        XCTAssertEqual(SnapToGrid.groupDropTargetFrames(
+            primaryID: items[0].id, itemIDs: ids, proposed: proposed,
+            items: items, settings: settings, canvasSize: canvas
+        ), [])
+    }
+
+    func testGroupMoveLeavesVacatedCellsAsGaps() throws {
+        var items = [
+            item(column: 0, row: 0, name: "X"),
+            item(column: 1, row: 0, name: "Y"),
+            item(column: 2, row: 0, name: "A"),
+            item(column: 4, row: 0, name: "D"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        let landing = try XCTUnwrap(SnapToGrid.groupLanding(
+            primaryID: items[0].id,
+            itemIDs: [items[0].id, items[1].id],
+            proposed: SnapToGrid.testOrigin(iconCenteredIn: .init(column: 1, row: 0), items: items, settings: settings),
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        ))
+        let placed = SnapToGrid.placeGroup(landing, items: items, settings: settings, canvasSize: canvas)
+        XCTAssertEqual(columnsByName(placed, row: 0), ["X": 1, "Y": 2, "A": 3, "D": 4], "column 0 stays empty")
+    }
+
+    func testGroupCopyPushesOriginalsInTheWay() {
+        var items = [
+            item(column: 0, row: 0, name: "X"),
+            item(column: 1, row: 0, name: "Y"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        var xCopy = items[0]
+        xCopy.id = UUID()
+        xCopy.displayName = "X'"
+        var yCopy = items[1]
+        yCopy.id = UUID()
+        yCopy.displayName = "Y'"
+        let placed = SnapToGrid.placeGroup(
+            [xCopy.id: .init(column: 1, row: 0), yCopy.id: .init(column: 2, row: 0)],
+            items: items + [xCopy, yCopy],
+            settings: settings,
+            canvasSize: canvas
+        )
+        XCTAssertEqual(columnsByName(placed, row: 0), ["X": 0, "X'": 1, "Y'": 2, "Y": 3])
+    }
+
+    func testGroupDropTargetFramesKeepTileGutterForEveryLanding() {
+        var items = [
+            item(column: 0, row: 0, name: "X"),
+            item(column: 1, row: 1, name: "Y"),
+        ]
+        SnapToGrid.applyCompressedPositions(items: &items, settings: settings)
+        let frames = SnapToGrid.groupDropTargetFrames(
+            primaryID: items[0].id,
+            itemIDs: Set(items.map(\.id)),
+            proposed: SnapToGrid.testOrigin(iconCenteredIn: .init(column: 2, row: 0), items: items, settings: settings),
+            items: items,
+            settings: settings,
+            canvasSize: canvas
+        )
+        let pitches = SnapToGrid.RowPitches.make(items: items, settings: settings)
+        let expected = [SnapToGrid.Cell(column: 2, row: 0), .init(column: 3, row: 1)].map {
+            tileFootprint(column: $0.column, row: $0.row, pitches: pitches)
+        }
+        XCTAssertEqual(frames, expected)
+    }
+
+    /// Occupied-row drop target: snapped tile top-left, column width and row pitch minus the gutter.
+    private func tileFootprint(column: Int, row: Int, pitches: SnapToGrid.RowPitches) -> CGRect {
+        let top = pitches.position(row: row, column: column)
+        return CGRect(
+            x: top.x,
+            y: top.y,
+            width: pitches.columnWidth - CGFloat(settings.gridSpacingHorizontal),
+            height: pitches.height(row: row) - CGFloat(settings.gridSpacingVertical)
+        )
+    }
+
+    private func columnsByName(_ items: [LauncherItem], row: Int) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: items.filter { $0.gridRow == row }.map { ($0.displayName, $0.gridColumn) })
+    }
+
     private func item(
         column: Int,
         row: Int,
@@ -691,9 +826,26 @@ final class SnapToGridTests: XCTestCase {
             gridColumn: column,
             gridRow: row
         )
-        // Position from a one-item lattice so early tests that don't applyCompressed still have coords.
+        // Position from one-item row pitches so early tests that don't applyCompressed still have coords.
         draft.position = SnapToGrid.RowPitches.make(items: [draft], settings: prefs)
             .position(row: row, column: column)
         return draft
+    }
+}
+
+extension SnapToGrid {
+    /// Tile top-left whose icon center sits in the middle of `cell`’s cell rect (drag probe),
+    /// so short empty-row strips still resolve to `cell`.
+    static func testOrigin(iconCenteredIn cell: Cell, items: [LauncherItem], settings: AppState.Settings) -> CGPoint {
+        let pitches = RowPitches.make(items: items, settings: settings)
+        let top = pitches.position(row: cell.row, column: cell.column)
+        let center = CGPoint(
+            x: top.x - CGFloat(settings.gridSpacingHorizontal) / 2 + pitches.columnWidth / 2,
+            y: top.y - CGFloat(settings.gridSpacingVertical) / 2 + pitches.height(row: cell.row) / 2
+        )
+        return CGPoint(
+            x: center.x - TileMetrics.tileWidth(iconSize: settings.iconSize) / 2,
+            y: center.y - TileMetrics.verticalPadding - CGFloat(settings.iconSize) / 2
+        )
     }
 }

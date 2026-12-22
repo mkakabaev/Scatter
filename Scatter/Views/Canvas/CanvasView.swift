@@ -5,7 +5,7 @@ struct CanvasView: View {
     @Environment(AppStore.self) var store
     /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
     @Environment(ItemDragSessionController.self) var itemDragSession
-    /// Isolated `@Observable` chrome so drag-target / lattice updates do not re-evaluate `CanvasView.body`.
+    /// Isolated `@Observable` chrome so drop target / drag grid updates do not re-evaluate `CanvasView.body`.
     @State var dragOverlay = CanvasDragOverlayModel()
     @State var renameItemID: UUID?
     @State var renameText: String = ""

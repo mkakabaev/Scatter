@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-21
+**Last reviewed:** 2026-12-22
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -16,7 +16,7 @@ Do not treat as end-user documentation.
 - Activate the app (`NSApp.activate`) on the main launcher show path; stay `.accessory` (no Dock icon / App menu).
 - Request App Management TCC, use `.withSecurityScope` on targets, or rewrite other apps’/files’ bundles.
 - Give apps Open With UI, badge, or storage; never export app bundles on external drag.
-- Persist free-form drag mid-flight — commit only via `SnapToGrid.placeReplacing` (no separate Snap to Grid command).
+- Persist free-form drag mid-flight — commit only via `SnapToGrid.placeReplacing` (multi: `placeGroup`; no separate Snap to Grid command).
 - Put a live `pasted-images/` path on the pasteboard — always `PastedImageStore.makeDragTempCopy`.
 - Share one managed paste file across two tiles (Option-clone must copy; ingest of an existing `pasted-images/` file copies it too — `PasteboardContents.owningManagedPastes`; abort + beep on failure).
 - Silently replace an unreadable `state.json` — rotate backup, seed, alert (main window shown for that alert).
@@ -29,9 +29,17 @@ Do not treat as end-user documentation.
 | Term | Meaning |
 |------|---------|
 | Tile / item | A `LauncherItem` on the canvas (`app` / `file` / `folder` / `url`) |
+| Grid / cell | Logical layout: a cell is one (column, row) address (`SnapToGrid.Cell`, `gridColumn`/`gridRow`) — never a rect |
+| Cell rect | A cell’s on-screen rect: column width × row pitch, gutter (`gridSpacing*`) included, shifted half a gutter up-left of the tile (`dragGridLines` edges) |
+| Tile rect | A tile’s own rect inside its cell rect, gutter excluded |
+| Drag grid | Hairlines drawn over the canvas during a drag, outlining cell rects (`dragGridLines`, `showsDragGrid`). Its outer rect is the **drag grid area** (`dragGridArea`) — a canvas drop needs the grabbed icon center inside it |
+| Source / landing cell | Where a dragged tile starts / will end up (`resolveLanding`, `groupLanding`) |
+| Drop target | Dashed rect marking a landing cell: its cell rect inset by half the gutter (`dropTargetFrame`, `groupDropTargetFrames`) |
+| Grid bounds | Last column / row a drop or auto-place can reach — a cell, not a rect (`gridBounds`, `placementGridBounds`) |
 | Collection | Named sidebar group; items belong to exactly one |
 | Managed paste | Bitmap ⌘V stored under `pasted-images/`; Scatter owns the file (recycle on remove) |
-| `placeReplacing` | Grid commit on drop: free-form preview, row text-insert, no wrap (`SnapToGrid`) |
+| `placeReplacing` | Single-tile drop commit (`SnapToGrid+Placement`; rules in its doc comment) |
+| `placeGroup` | Multi-tile canvas drop commit (`SnapToGrid+Placement`; rules in its doc comment) |
 | `loadProblem` | Launch decode / skip issue; skips orphan prune so bak restore can recover sidecars |
 | `Surface` | Painted fill content sits on, in the `\.surface` environment; its luminance picks the light or dark `SurfacePalette` of ink / chrome colors (`SurfaceContrast`) |
 | `alwaysDismiss` / `alwaysKeep` | Open/Reveal window policy (`LauncherOpen.DismissPolicy`) — Option keep does not apply under `alwaysDismiss` |
@@ -247,15 +255,16 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Persist only on commit: `finalizeItemPlacement` (move) or `copyItem` (Option). Cancel writes nothing.
 - Drop commits via `SnapToGrid.placeReplacing` (may pass canvas edge); then expand if clipped. See [Must never](#must-never).
 - **Option evaluated at drop.**
-- **Multi drag** (pressed tile ∈ `selectedItemIDs`, count ≥ 2): drag the whole selection. Internal accept = sidebar collection only (no canvas `placeReplacing`, no pale grid). External = one `NSDraggingItem` per tile (same kind rules as single). Sources stay put at reduced opacity (`ItemDragSessionController`). Option-copy → `copyItems` (atomic; managed-paste failure aborts batch).
-- Single-item drag: source stays put as a dim ghost (`ItemDragSessionController.sourceGhostOpacity`) unless Option (full). Dropping on the item’s own column/row is rejected (no dashed target, no `placeReplacing` / Option-copy).
+- **Multi drag** (pressed tile ∈ `selectedItemIDs`, count ≥ 2): drag the whole selection. Internal accept = sidebar collection or own canvas. External = one `NSDraggingItem` per tile (same kind rules as single). Sources stay put at reduced opacity (`ItemDragSessionController`). Option-copy → `copyItems` (sidebar or canvas; atomic — managed-paste failure aborts batch).
+- **Multi canvas drop** (`SnapToGrid.groupLanding` / `placeGroup`): the grabbed tile lands like a single drag; every other dragged tile keeps its column/row offset from it. The block shifts right/down so nothing lands left of column 0 or above row 0 (may run past right/bottom). Every tile on its own cell → no-op (no drop targets, nothing written). Dragged tiles take exactly their landing cells; in each row, other tiles in the way keep left-to-right order and move right to the next free cell, skipping landing cells, stopping at the first gap, never wrapping. Move: vacated cells become gaps (nothing slides left into them). Option-copy: originals stay and count as tiles in the way. Selection is unchanged.
+- Single-item drag: source stays put as a dim ghost (`ItemDragSessionController.sourceGhostOpacity`) unless Option (full). Dropping on the item’s own cell is rejected (no drop target, no `placeReplacing` / Option-copy).
 - Sidebar cross-collection: list-wide `SidebarItemDropSurface` + per-row views registered with the session (screen frames read live per probe — never cached, they go stale on window move / scroll); target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `ItemDragSessionController.hoverCollectionID`. If AppKit finds no destination (cursor in gap/filler while highlight shows), `draggingSession:endedAt` still commits that hover — never when the session ended by Escape (AppKit's drag loop eats the key; detected in `endedAt`).
 - Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
 - Crossing a collection clears selection; drop calls `selectCollection`.
 - Item drags never slide back on cancel / fail (`animatesToStartingPositionsOnCancelOrFail = false`) so `endedAt` runs at the mouse-up / Escape itself — the Escape check depends on it.
-- Single-item drop target only while icon center is in the snap lattice, not over another collection, and not the source cell — else leave in place (no nearest-cell snap).
-- Lattice / auto-place row bounds count rows that fit at real row heights as well as empty-row pitch (`gridBounds` / `placementGridBounds` with `pitches`), so every visible row stays droppable at high `emptyRowHeightFactor`.
-- Grid chrome (single only): `SnapToGrid.dragGridFrame` / `dragGridLines` / `cell(for:)`. Pale lattice once the icon is in the snap lattice (including the source cell — not gated on a different landing). Dashed target only for a non-source landing = pale cell bounds (`previewFrame`), not painted title size.
+- Canvas drop only while the grabbed tile’s icon center is in the drag grid area, not over another collection, and not a no-op (single: source cell) — else leave in place (no nearest-cell snap). Landing cell = the cell whose cell rect holds the icon center (`cell(for:)`).
+- Grid bounds (drag and auto-place) count rows that fit at real row heights as well as empty-row pitch (`gridBounds` / `placementGridBounds` with `pitches`), so every visible row stays droppable at high `emptyRowHeightFactor`.
+- Drag grid shows once the grabbed icon center is in the drag grid area (including the source cell — not gated on a different landing). Drop targets only for a non-no-op landing (single: `dropTargetFrame`; multi: one per tile, `groupDropTargetFrames`, cells fully off-canvas omitted); height from the drag grid row pitch, not painted title size.
 - **External drag** (`ItemDragPasteboard`, `ItemURLWebloc`, `PastedImageStore`): never advertise `.move`.
 - Option outside is a no-op. Successful external copy leaves the tile(s).
 - Dock Trash `.delete` → `removeItems` for all dragged ids (tile only for non-owned targets).
@@ -266,7 +275,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - `paintedHeight` is memory-only, refreshed in `applyCompressedPositions` (not on drag).
 - Insert/delete empty rows/columns: `AppStore` + `SnapToGrid` canInsert/canDelete + `hitTestCell`.
 - Drop / ⌘V / Add… / empty-canvas **Paste** share `CanvasView+Ingest.commitIngest` (pasteboard order preserved: a shared drop point adds last-to-first; keyboard ⌘V's precomputed free cells add first-to-last). Canvas drops are refused (beep, owned pastes recycled) while blocking UI is up, including a restore in flight. Paste is placed at the click. It is enabled by a type-level check (`PasteboardIngest.containsIngestiblePayload`) that does not stat files or decode images; the paste itself still uses the full read and beeps when nothing survives. The row shows ⌘V; the key stays on the launcher monitor (`requestPaste`).
-- Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `BlockingModal.snapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no pale drag lattice while hovering.
+- Sole `.scatterlib` drop: confirm (`SnapshotRestoreAlert` / `BlockingModal.snapshotRestore`) then `AppStore.restoreSnapshot` — not tile ingest; no drag grid while hovering.
 - Context menus keep pasteboard commands in their own separator group: empty-canvas **Paste**, URL **Copy Link**, and later clipboard actions. The group is omitted when it would be empty.
 - With editors installed: folders + editor-openable files (not `*.code-workspace`) get a whole-batch Open With sheet (`OpenChoiceAlert`); Cancel discards all; never partial batch. Eligibility: `EditorOpenableDetector`.
 - Workspaces / non-editor files / apps / URLs / no editors → skip dialog (Open With unset unless noted in [Open With](#open-with)).
@@ -351,4 +360,4 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
 - Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
-- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, lattice without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).
+- Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, drag grid without the new tile) — a top-left `hitTestCell` probe lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

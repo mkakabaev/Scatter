@@ -8,7 +8,7 @@ import Observation
 final class ItemDragSessionController {
     /// All tiles participating in the session (1 = single-item drag).
     private(set) var draggingItemIDs: Set<UUID> = []
-    /// Tile under the pointer at drag start (sidebar icon-center probe).
+    /// Tile under the pointer at drag start (sidebar icon-center probe; multi-drag canvas landing anchor).
     private(set) var primaryItemID: UUID?
     /// Single-item only: true for move (leave a dim ghost); false while Option-copy so the source stays full.
     /// Multi-item drags always keep sources visible (semitransparent) — this stays false.
