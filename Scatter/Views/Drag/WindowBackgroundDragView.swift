@@ -81,7 +81,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     struct ItemFrame: Equatable {
         var id: UUID
         var frame: CGRect
-        /// Hover tooltip. Empty shows none.
+        /// Registers a hover tooltip when non-empty. Empty shows none.
+        /// Displayed text may be richer: see `itemToolTip`.
         var toolTip: String = ""
     }
 
@@ -140,6 +141,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     /// Canvas item frames in this view’s flipped coordinates (item hit-testing and tooltips —
     /// tiles are display-only, so SwiftUI `.help` on them never fires).
     var itemFrames: [ItemFrame] = []
+    /// Resolved when the tooltip is about to show. Nil falls back to `ItemFrame.toolTip`.
+    var itemToolTip: ((UUID) -> String)? = nil
     /// When set, right-click on an item pops this AppKit menu (tiles sit above this view, so the
     /// local monitor consumes the event — SwiftUI `.contextMenu` cannot show `NSMenuItem.image`).
     var itemContextMenuItems: ((UUID) -> [MenuItem])? = nil
@@ -169,6 +172,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         // Canvas is the only surface that ingests Finder/URL drops; sidebar chrome does not.
         view.isCanvasDropTarget = onURLsDropped != nil
         view.itemFrames = itemFrames
+        view.itemToolTip = itemToolTip
         view.itemContextMenuItems = itemContextMenuItems
         view.itemContextMenuBlockedRects = itemContextMenuBlockedRects
         view.itemDragHandling = itemDragHandling

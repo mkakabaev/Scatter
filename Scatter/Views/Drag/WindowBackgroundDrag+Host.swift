@@ -23,6 +23,8 @@ extension WindowBackgroundDragView {
                 if itemFrames != oldValue { updateItemToolTips() }
             }
         }
+        /// Display-time tooltip text. Registration still uses `ItemFrame.toolTip`.
+        var itemToolTip: ((UUID) -> String)?
         var itemContextMenuItems: ((UUID) -> [WindowBackgroundDragView.MenuItem])?
         var itemContextMenuBlockedRects: [CGRect] = []
         var itemDragHandling: WindowBackgroundDragView.ItemDragHandling?
@@ -178,6 +180,9 @@ extension WindowBackgroundDragView.Host: NSViewToolTipOwner {
         userData data: UnsafeMutableRawPointer?
     ) -> String {
         guard let id = itemID(at: point) else { return "" }
+        if let itemToolTip {
+            return itemToolTip(id)
+        }
         return itemFrames.last(where: { $0.id == id })?.toolTip ?? ""
     }
 }

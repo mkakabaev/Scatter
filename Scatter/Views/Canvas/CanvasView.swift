@@ -93,8 +93,14 @@ struct CanvasView: View {
                                 width: tileWidth,
                                 height: paintedHeight(for: $0)
                             ),
+                            // Registration only — paste size is read in `itemToolTip` at display time.
                             toolTip: canvasContextMenusBlocked ? "" : $0.displayName
                         )
+                    },
+                    itemToolTip: { itemID in
+                        guard !canvasContextMenusBlocked,
+                              let item = orderedItems.first(where: { $0.id == itemID }) else { return "" }
+                        return CanvasItemToolTip.string(for: item)
                     },
                     itemContextMenuItems: { itemID in
                         // An empty menu makes the right-mouse monitor pass the event on untouched.

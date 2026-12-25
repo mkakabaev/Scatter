@@ -118,6 +118,7 @@ Paths below are under `Scatter/` unless noted.
 | Item Background… / Colors panel | `Views/ItemBackgroundPicker.swift`, `AppStore.backgroundPicker` / `setItemsBackground` |
 | Rename dialogs | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
 | Window / canvas / sidebar drag | `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/CollectionSidebar+ItemDrop.swift` (`SidebarItemDropSurface`) |
+| Canvas item tooltips | `Views/Canvas/CanvasItemToolTip.swift`, `WindowBackgroundDragView` (`itemFrames` / `itemToolTip`) |
 | Feedback (beep / Trash sound / report) | `Services/Feedback.swift` (`somethingWentWrong`, `draggedToTrash`, `report`) |
 
 Sandbox: **off** (`Scatter.entitlements`). SPM: `KeyboardShortcuts`. System: `QuickLookUI`, `QuickLookThumbnailing`.
@@ -190,6 +191,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Contrast: fill owners set `\.surface` (window root: canvas; sidebar, splitter and tiles: `surfacePainted(fill)` over the inherited surface; offscreen drag image seeds it explicitly). Content uses `SurfaceInk` styles (`.surfacePrimary`, …); `surface.palette` directly only when an ancestor set the surface and the API needs a `Color` (shadow, `Canvas`, AppKit). Never ink derived from a passed-in color, and no light/dark branching in views.
 - Appearance prefs in Settings (colors with opacity, icon/title metrics, spacing, empty-row factor). Color wells reset to `AppState.Settings.default`.
 - Visual target: dark sidebar + icon tiles. `HexColor` is persistence only.
+- Canvas tile hover: `displayName`. Managed pastes also show pixel size and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips.
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
 Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
@@ -335,7 +337,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 
@@ -355,6 +357,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate`).
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert / modal half of that gate: `AppStore.isPresentingBlockingUI` (`mainWindowAlert` + `activeBlockingModals`).
 - Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
+- Canvas tiles are display-only, so SwiftUI `.help` never fires. Tooltip rects register from `ItemFrame.toolTip`; displayed text comes from `itemToolTip` at show time. Do not stat or decode pasted images while mapping `itemFrames`.
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop. If materializing fails, drop the temp URL instead of ingesting it.
 - Managed-paste external drag: see [Must never](#must-never). Do not subclass `NSFilePromiseProvider` in Swift; URL weblocs are eager temps (`ItemURLWebloc`).

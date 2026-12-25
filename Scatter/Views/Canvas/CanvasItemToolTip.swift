@@ -1,0 +1,46 @@
+import Foundation
+import ImageIO
+
+/// Canvas hover text. Managed-paste stats are read here so `itemFrames` stays cheap.
+enum CanvasItemToolTip {
+    /// `displayName`, plus pixel size and byte size for a managed paste that still reads as an image.
+    /// Call only when the tooltip is about to show — this may open the paste file.
+    static func string(for item: LauncherItem) -> String {
+        let name = item.displayName
+        guard item.kind == .file,
+              let url = ItemURLResolver.resolve(item),
+              FileManager.default.fileExists(atPath: url.path),
+              PastedImageStore.isManaged(url),
+              let details = pasteDetails(at: url)
+        else { return name }
+        return name.isEmpty ? details : "\(name)\n\(details)"
+    }
+
+    /// Header pixel size (no decode) and file bytes. Nil when the file is not a readable image.
+    private static func pasteDetails(at url: URL) -> String? {
+        guard let pixels = pixelSize(at: url),
+              let byteCount = fileByteCount(at: url)
+        else { return nil }
+        let bytes = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+        return "\(pixels.width) × \(pixels.height) · \(bytes)"
+    }
+
+    private static func pixelSize(at url: URL) -> (width: Int, height: Int)? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+              width >= 1, height >= 1
+        else { return nil }
+        return (width, height)
+    }
+
+    private static func fileByteCount(at url: URL) -> Int64? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let size = values.fileSize
+        else { return nil }
+        return Int64(size)
+    }
+}
