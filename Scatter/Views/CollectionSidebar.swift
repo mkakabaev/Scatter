@@ -108,12 +108,15 @@ struct CollectionSidebar: View {
                 )
             }()
         guard let dest else { return false }
-        if isCopy {
-            store.copyItems(itemIDs, toCollection: dest)
-        } else {
-            store.moveItems(itemIDs, toCollection: dest)
+        guard !store.isPresentingBlockingUI else {
+            Feedback.somethingWentWrong()
+            return false
         }
-        return true
+        if isCopy {
+            return store.copyItems(itemIDs, toCollection: dest)
+        }
+        store.moveItems(itemIDs, toCollection: dest)
+        return store.selectedCollection?.id == dest
     }
 
     private func collectionRow(_ collection: AppState.Collection) -> some View {

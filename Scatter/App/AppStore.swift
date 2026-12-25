@@ -202,10 +202,10 @@ final class AppStore {
         }
         isRestoringSnapshot = true
         Task { @MainActor in
+            defer { isRestoringSnapshot = false }
             let prepared = await Task.detached(priority: .userInitiated) {
                 Result { try LibrarySnapshot.prepareRestore(from: snapshotURL) }
             }.value
-            isRestoringSnapshot = false
             switch prepared {
             case .failure(let error):
                 reportSnapshotRestoreFailure(error)

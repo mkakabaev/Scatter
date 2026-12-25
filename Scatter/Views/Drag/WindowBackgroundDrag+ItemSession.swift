@@ -104,7 +104,8 @@ extension WindowBackgroundDragView.Host {
             guard let tracked else { return }
             if tracked.type == .leftMouseUp {
                 if !beganSession {
-                    DispatchQueue.main.async { handling.onItemClick(itemID) }
+                    let flags = tracked.modifierFlags
+                    DispatchQueue.main.async { handling.onItemClick(itemID, flags) }
                 }
                 stop.pointee = true
                 return

@@ -121,7 +121,8 @@ extension CanvasView {
         addInPasteboardOrder(
             pending.items,
             openWithWorkspaceApp: workspaceApp,
-            openWithWorkspaceAppIDs: workspaceApp != nil ? pending.openChoiceIDs : []
+            openWithWorkspaceAppIDs: workspaceApp != nil ? pending.openChoiceIDs : [],
+            honorsPrecomputedCells: pending.honorsPrecomputedCells
         )
         pendingDrop = nil
     }
@@ -135,15 +136,17 @@ extension CanvasView {
     private func addInPasteboardOrder(
         _ items: [LauncherItem],
         openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil,
-        openWithWorkspaceAppIDs: Set<UUID> = []
+        openWithWorkspaceAppIDs: Set<UUID> = [],
+        honorsPrecomputedCells: Bool = false
     ) {
         let sharesDropPoint = items.allSatisfy { $0.position == items.first?.position }
         for item in sharesDropPoint ? Array(items.reversed()) : items {
+            let landing = honorsPrecomputedCells ? SnapToGrid.cell(of: item) : nil
             if item.kind == .url {
-                store.addWebLink(item)
+                store.addWebLink(item, landing: landing)
             } else {
                 let editor = openWithWorkspaceAppIDs.contains(item.id) ? openWithWorkspaceApp : nil
-                store.addItemFromFinder(item, openWithWorkspaceApp: editor)
+                store.addItemFromFinder(item, openWithWorkspaceApp: editor, landing: landing)
             }
         }
     }
@@ -262,7 +265,7 @@ extension CanvasView {
         if bindSafari {
             applySafariOpenWithIfNeeded(&prepared)
         }
-        commitIngest(prepared, ownedPastes: contents.materializedPastes)
+        commitIngest(prepared, ownedPastes: contents.materializedPastes, honorsPrecomputedCells: true)
     }
 
     /// Pointer location in the canvas drop view when it sits over that view; else nil (sidebar / outside).
@@ -301,7 +304,11 @@ extension CanvasView {
     /// When a `.code-workspace` handler exists and any folder or editor-openable file
     /// (non-workspace) needs the dialog, the whole batch waits for confirm/cancel.
     /// `ownedPastes` are recycled whenever the batch does not land.
-    private func commitIngest(_ items: [LauncherItem], ownedPastes: [URL] = []) {
+    private func commitIngest(
+        _ items: [LauncherItem],
+        ownedPastes: [URL] = [],
+        honorsPrecomputedCells: Bool = false
+    ) {
         guard !items.isEmpty else {
             discardOwnedPastes(ownedPastes)
             return
@@ -323,10 +330,15 @@ extension CanvasView {
             openChoiceIDs.insert(item.id)
         }
         if openChoiceIDs.isEmpty {
-            addInPasteboardOrder(items)
+            addInPasteboardOrder(items, honorsPrecomputedCells: honorsPrecomputedCells)
             return
         }
-        pendingDrop = PendingDrop(items: items, openChoiceIDs: openChoiceIDs, ownedPastes: ownedPastes)
+        pendingDrop = PendingDrop(
+            items: items,
+            openChoiceIDs: openChoiceIDs,
+            ownedPastes: ownedPastes,
+            honorsPrecomputedCells: honorsPrecomputedCells
+        )
     }
 
     /// Drops the batch waiting on the Open With sheet (Cancel, failed confirm, hide / reload).

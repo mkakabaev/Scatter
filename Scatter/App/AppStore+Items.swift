@@ -26,18 +26,41 @@ extension AppStore {
     }
 
     /// Point a trashed / missing tile at a user-chosen target (Locate…). Name, color, and placement stay.
+    /// An existing managed paste is copied so two tiles never share one `pasted-images/` file.
+    /// The library and `pasted-images/` directories themselves are refused.
     func relinkItem(_ itemID: UUID, to url: URL) {
-        guard let bookmark = MinimalBookmark.data(for: url) else {
+        guard findItem(itemID) != nil else { return }
+        guard !PastedImageStore.isUnsafeTileTarget(url) else {
             Feedback.somethingWentWrong()
             return
         }
+        var target = url
+        var copiedPaste: URL?
+        if PastedImageStore.isManaged(url) {
+            guard let copy = PastedImageStore.duplicateIfManaged(url) else { return }
+            target = copy
+            copiedPaste = copy
+        }
+        guard let bookmark = MinimalBookmark.data(for: target) else {
+            if let copiedPaste { PastedImageStore.removeIfManaged(copiedPaste) }
+            Feedback.somethingWentWrong()
+            return
+        }
+        fileThumbnailEnricher.cancel(itemIDs: [itemID])
+        ItemIconStore.remove(itemIDs: [itemID])
         mutate {
             for ci in $0.collections.indices {
                 guard let ii = $0.collections[ci].items.firstIndex(where: { $0.id == itemID }) else { continue }
                 $0.collections[ci].items[ii].bookmarkData = bookmark
-                $0.collections[ci].items[ii].urlString = url.absoluteString
+                $0.collections[ci].items[ii].urlString = target.absoluteString
+                $0.collections[ci].items[ii].iconPNGData = nil
                 return
             }
+        }
+        IconProvider.invalidateTileImages()
+        if let item = findItem(itemID) {
+            enqueueFileThumbnailIfNeeded(item)
+            enqueueWebLinkEnrichment(item)
         }
     }
 
@@ -48,7 +71,8 @@ extension AppStore {
         var clone = original
         clone.id = UUID()
         // Managed paste files are owned by one item — copy so Remove on either side stays independent.
-        if let sourceURL = ItemURLResolver.resolve(original), PastedImageStore.isManaged(sourceURL) {
+        // Prefer a managed `urlString` when the bookmark followed the original into the Trash.
+        if let sourceURL = managedPasteSource(of: original) {
             guard let copied = PastedImageStore.duplicateIfManaged(sourceURL) else {
                 // `duplicateIfManaged` already beeps + logs.
                 return nil
@@ -70,6 +94,7 @@ extension AppStore {
     /// - Returns: `false` when nothing was copied (missing item, or the managed-paste clone failed).
     @discardableResult
     func copyItem(_ itemID: UUID, toPoint point: CGPoint, canvasSize: CGSize) -> Bool {
+        guard !isPresentingBlockingUI else { return false }
         guard let original = findItem(itemID) else { return false }
         guard let clone = makeItemClone(of: original) else { return false }
         withAnimation(Self.layoutAnimation) {
@@ -93,14 +118,17 @@ extension AppStore {
 
     /// Option-drag copy of one or more tiles onto another collection. Atomic: if any managed-paste
     /// clone fails, discard partial sidecars/pastes and leave the store unchanged.
-    func copyItems(_ itemIDs: Set<UUID>, toCollection collectionID: UUID) {
-        guard !itemIDs.isEmpty else { return }
-        guard state.collections.contains(where: { $0.id == collectionID }) else { return }
+    /// - Returns: `false` when nothing was copied (empty set, missing collection, or clone failure).
+    @discardableResult
+    func copyItems(_ itemIDs: Set<UUID>, toCollection collectionID: UUID) -> Bool {
+        guard !isPresentingBlockingUI else { return false }
+        guard !itemIDs.isEmpty else { return false }
+        guard state.collections.contains(where: { $0.id == collectionID }) else { return false }
         var originals: [LauncherItem] = []
         for id in itemIDs {
             if let item = findItem(id) { originals.append(item) }
         }
-        guard !originals.isEmpty else { return }
+        guard !originals.isEmpty else { return false }
         originals.sort {
             if $0.gridRow != $1.gridRow { return $0.gridRow < $1.gridRow }
             return $0.gridColumn < $1.gridColumn
@@ -111,7 +139,7 @@ extension AppStore {
         for original in originals {
             guard let clone = makeItemClone(of: original) else {
                 discardAbortedClones(clones)
-                return
+                return false
             }
             clones.append(clone)
         }
@@ -147,6 +175,7 @@ extension AppStore {
         }
         // Same cleanup as a sidebar click — clears canvas selection pointing at the source collection.
         selectCollection(collectionID)
+        return true
     }
 
     /// Option-drag copy of a multi-selection onto its own canvas: clones land where the group was
@@ -154,6 +183,7 @@ extension AppStore {
     /// - Returns: `false` when nothing was copied (no-op landing, or a managed-paste clone failed).
     @discardableResult
     func copyItems(_ itemIDs: Set<UUID>, primaryID: UUID, toPoint point: CGPoint, canvasSize: CGSize) -> Bool {
+        guard !isPresentingBlockingUI else { return false }
         guard let ci = state.collections.firstIndex(where: { $0.items.contains { $0.id == primaryID } }) else {
             return false
         }
@@ -198,7 +228,7 @@ extension AppStore {
     private func discardAbortedClones(_ clones: [LauncherItem]) {
         ItemIconStore.remove(itemIDs: Set(clones.map(\.id)))
         for clone in clones {
-            if let url = ItemURLResolver.resolve(clone), PastedImageStore.isManaged(url) {
+            for url in managedPasteURLs(of: clone) {
                 PastedImageStore.removeIfManaged(url)
             }
         }
@@ -206,6 +236,7 @@ extension AppStore {
 
     /// End of a move drag: take the drop cell; displace others only as needed (gap-preserving row shift).
     func finalizeItemPlacement(_ itemID: UUID, at point: CGPoint, canvasSize: CGSize) {
+        guard !isPresentingBlockingUI else { return }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 for ci in $0.collections.indices {
@@ -243,6 +274,7 @@ extension AppStore {
                   canvasSize: canvasSize
               )
         else { return false }
+        guard !isPresentingBlockingUI else { return false }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 $0.collections[ci].items = SnapToGrid.placeGroup(
@@ -257,8 +289,8 @@ extension AppStore {
     }
 
     /// Add a web link, then fill favicon / page title once the HTML fetch completes.
-    func addWebLink(_ item: LauncherItem) {
-        addItemFromFinder(item)
+    func addWebLink(_ item: LauncherItem, landing: SnapToGrid.Cell? = nil) {
+        addItemFromFinder(item, landing: landing)
         enqueueWebLinkEnrichment(item)
     }
 
@@ -319,7 +351,11 @@ extension AppStore {
 
     /// Adds a Finder-origin item. Pass `openWithWorkspaceApp` when Open With was chosen for this
     /// tile — resolve the handler once for the whole batch (see `CanvasView.commitPendingDrop`).
-    func addItemFromFinder(_ item: LauncherItem, openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil) {
+    func addItemFromFinder(
+        _ item: LauncherItem,
+        openWithWorkspaceApp: CodeWorkspaceAppLocator.App? = nil,
+        landing: SnapToGrid.Cell? = nil
+    ) {
         var prepared = item
         if let editor = openWithWorkspaceApp {
             prepared.openWithBundleIdentifier = editor.bundleIdentifier
@@ -329,31 +365,46 @@ extension AppStore {
         let canvas = canvasSizeFromWindowSettings()
         guard let collection = selectedCollection else { return }
         let proposed = prepared.position
-        // Provisional grid from the drop point so empty-row geometry matches the visual target
-        // before `placeReplacing` commits (defaults of 0,0 skew half-height strips). Same probe as
-        // the commit — icon center in the drag grid without the new tile — so the strip it fills
-        // grows downward around the icon instead of pulling the landing a row up.
-        let provisional = SnapToGrid.cell(
-            for: proposed,
-            items: collection.items,
-            settings: state.settings,
-            bounds: SnapToGrid.gridBounds(
-                canvasSize: canvas,
-                settings: state.settings,
-                pitches: .make(items: collection.items, settings: state.settings)
-            )
-        )
-        prepared.gridColumn = provisional.column
-        prepared.gridRow = provisional.row
         var items = collection.items
-        items.append(prepared)
-        items = SnapToGrid.placeReplacing(
-            itemID: prepared.id,
-            proposed: proposed,
-            items: items,
-            settings: state.settings,
-            canvasSize: canvas
-        )
+        if let landing {
+            // Keyboard ⌘V already chose the free cell. Do not re-probe the tile origin —
+            // at empty-row factor ≤ 0.3 the icon-center offset falls into a later row.
+            prepared.gridColumn = landing.column
+            prepared.gridRow = landing.row
+            items.append(prepared)
+            items = SnapToGrid.placeReplacing(
+                itemID: prepared.id,
+                at: landing,
+                items: items,
+                settings: state.settings,
+                canvasSize: canvas
+            )
+        } else {
+            // Provisional grid from the drop point so empty-row geometry matches the visual target
+            // before `placeReplacing` commits (defaults of 0,0 skew half-height strips). Same probe as
+            // the commit — icon center in the drag grid without the new tile — so the strip it fills
+            // grows downward around the icon instead of pulling the landing a row up.
+            let provisional = SnapToGrid.cell(
+                for: proposed,
+                items: collection.items,
+                settings: state.settings,
+                bounds: SnapToGrid.gridBounds(
+                    canvasSize: canvas,
+                    settings: state.settings,
+                    pitches: .make(items: collection.items, settings: state.settings)
+                )
+            )
+            prepared.gridColumn = provisional.column
+            prepared.gridRow = provisional.row
+            items.append(prepared)
+            items = SnapToGrid.placeReplacing(
+                itemID: prepared.id,
+                proposed: proposed,
+                items: items,
+                settings: state.settings,
+                canvasSize: canvas
+            )
+        }
         withAnimation(Self.layoutAnimation) {
             mutate {
                 guard let ci = $0.collections.firstIndex(where: { $0.id == collection.id }) else { return }
@@ -402,13 +453,12 @@ extension AppStore {
 
     func removeItems(_ itemIDs: Set<UUID>) {
         guard !itemIDs.isEmpty else { return }
-        let managedPasteURLs = itemIDs.compactMap { id -> URL? in
-            guard let item = findItem(id), let url = ItemURLResolver.resolve(item) else { return nil }
-            return PastedImageStore.isManaged(url) ? url : nil
+        let managedPasteURLs = itemIDs.flatMap { id -> [URL] in
+            guard let item = findItem(id) else { return [] }
+            return managedPasteURLs(of: item)
         }
         webLinkEnricher.cancel(itemIDs: itemIDs)
         fileThumbnailEnricher.cancel(itemIDs: itemIDs)
-        ItemIconStore.remove(itemIDs: itemIDs)
         withAnimation(Self.layoutAnimation) {
             mutate {
                 for ci in $0.collections.indices {
@@ -422,10 +472,13 @@ extension AppStore {
                 }
             }
         }
+        selectedItemIDs.subtract(itemIDs)
+        // Sidecars after a successful write: a failed save relaunches the tiles, which still need PNGs.
+        guard flushPendingSave() else { return }
+        ItemIconStore.remove(itemIDs: itemIDs)
         for url in managedPasteURLs {
             PastedImageStore.removeIfManaged(url)
         }
-        selectedItemIDs.subtract(itemIDs)
     }
 
     func moveItem(_ itemID: UUID, toCollection collectionID: UUID) {
@@ -433,6 +486,7 @@ extension AppStore {
     }
 
     func moveItems(_ itemIDs: Set<UUID>, toCollection collectionID: UUID) {
+        guard !isPresentingBlockingUI else { return }
         guard !itemIDs.isEmpty else { return }
         guard state.collections.contains(where: { $0.id == collectionID }) else { return }
         var moving: [LauncherItem] = []
@@ -512,6 +566,28 @@ extension AppStore {
                 }
             }
         }
+    }
+
+    /// Managed paste files this tile owns: live resolve and stored `urlString` (bookmark may have
+    /// followed the file into the Trash while the owned copy is still in `pasted-images/`).
+    func managedPasteURLs(of item: LauncherItem) -> [URL] {
+        var seen: Set<String> = []
+        var urls: [URL] = []
+        let candidates = [
+            ItemURLResolver.resolve(item),
+            ItemURLResolver.storedFileURL(from: item.urlString),
+        ]
+        for url in candidates.compactMap({ $0 }) where PastedImageStore.isManaged(url) {
+            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+            guard seen.insert(path).inserted else { continue }
+            urls.append(url)
+        }
+        return urls
+    }
+
+    /// File to duplicate for Option-clone: managed resolve, else managed `urlString`.
+    private func managedPasteSource(of item: LauncherItem) -> URL? {
+        managedPasteURLs(of: item).first
     }
 
     func setApplyTimeZone(for itemID: UUID, enabled: Bool) {

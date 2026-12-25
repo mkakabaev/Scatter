@@ -584,7 +584,7 @@ extension AppDelegate: NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         guard notification.object as? NSWindow === mainWindow else { return }
-        store.clearSearch()
+        // Search stays up while the launcher is visible (`hidesOnDeactivate = false`).
         // Defer clearing frontmost so a status-item click (resign then action in the
         // same turn) still toggles closed when the panel was already front.
         DispatchQueue.main.async { [weak self] in

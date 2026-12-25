@@ -109,6 +109,31 @@ final class ItemURLResolverTests: XCTestCase {
         XCTAssertEqual(ItemURLResolver.resolve(item)?.path, file.path)
     }
 
+    func testStatusTrashedForTrashAndTrashesPathComponents() throws {
+        for folder in [".Trash", ".Trashes"] {
+            let trash = tempDir.appendingPathComponent(folder, isDirectory: true)
+            try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+            let file = trash.appendingPathComponent("doc.txt")
+            try "hi".write(to: file, atomically: true, encoding: .utf8)
+            let item = LauncherItem(kind: .file, urlString: file.path, displayName: "doc", position: .zero)
+            XCTAssertEqual(
+                ItemURLResolver.status(of: item, resolved: ItemURLResolver.resolve(item)),
+                .trashed,
+                folder
+            )
+        }
+    }
+
+    func testHostlessHTTPSDoesNotResolve() {
+        let item = LauncherItem(
+            kind: .url,
+            urlString: "https://",
+            displayName: "Empty",
+            position: .zero
+        )
+        XCTAssertNil(ItemURLResolver.resolve(item))
+    }
+
     func testIsCodeWorkspaceFromURLStringPath() {
         let item = LauncherItem(
             kind: .file,

@@ -71,13 +71,9 @@ extension AppStore {
         let deletingSelected = state.settings.selectedCollectionID == id
         let removedItems = state.collections.first(where: { $0.id == id })?.items ?? []
         let removedIDs = Set(removedItems.map(\.id))
-        let managedPasteURLs = removedItems.compactMap { item -> URL? in
-            guard let url = ItemURLResolver.resolve(item) else { return nil }
-            return PastedImageStore.isManaged(url) ? url : nil
-        }
+        let managedPasteURLs = removedItems.flatMap { managedPasteURLs(of: $0) }
         webLinkEnricher.cancel(itemIDs: removedIDs)
         fileThumbnailEnricher.cancel(itemIDs: removedIDs)
-        ItemIconStore.remove(itemIDs: removedIDs)
         mutate {
             $0.collections.removeAll { $0.id == id }
             var cols = $0.collections.sorted { $0.sortIndex < $1.sortIndex }
@@ -89,8 +85,11 @@ extension AppStore {
             }
             $0.collections = cols
         }
-        for url in managedPasteURLs {
-            PastedImageStore.removeIfManaged(url)
+        if flushPendingSave() {
+            ItemIconStore.remove(itemIDs: removedIDs)
+            for url in managedPasteURLs {
+                PastedImageStore.removeIfManaged(url)
+            }
         }
         if deletingSelected {
             clearCollectionSwitchTransients()

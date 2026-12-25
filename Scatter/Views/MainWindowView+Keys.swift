@@ -242,6 +242,11 @@ extension MainWindowView {
         case .delete: // let TextField handle when focused; also sync via Binding
             return event
         default:
+            if event.modifierFlags.contains(.command),
+               event.charactersIgnoringModifiers == "," {
+                store.requestSettings()
+                return nil
+            }
             // Let TextField receive typing / paste / etc.
             return event
         }

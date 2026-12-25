@@ -25,6 +25,8 @@ struct CanvasView: View {
         let openChoiceIDs: Set<UUID>
         /// Managed pastes written for this batch; recycled if it is discarded.
         var ownedPastes: [URL] = []
+        /// Keyboard ⌘V next-free cells — honor them instead of re-probing the tile origin.
+        var honorsPrecomputedCells = false
 
         var openChoiceItems: [LauncherItem] {
             items.filter { openChoiceIDs.contains($0.id) }
@@ -258,20 +260,33 @@ struct CanvasView: View {
         return colors.allSatisfy { $0 == first } ? first : nil
     }
 
-    func handleClick(_ item: LauncherItem) {
-        let flags = NSEvent.modifierFlags
-        if flags.contains(.command) {
+    enum ClickIntent: Equatable {
+        case open, reveal, toggleMembership
+    }
+
+    /// Mouse-up flags, not a later live read — ⌘ wins over Shift.
+    static func clickIntent(for flags: NSEvent.ModifierFlags) -> ClickIntent {
+        if flags.contains(.command) { return .reveal }
+        if flags.contains(.shift) { return .toggleMembership }
+        return .open
+    }
+
+    static func clickKeepsWindow(for flags: NSEvent.ModifierFlags) -> Bool {
+        flags.contains(.option)
+    }
+
+    func handleClick(_ item: LauncherItem, modifierFlags: NSEvent.ModifierFlags) {
+        let keep = Self.clickKeepsWindow(for: modifierFlags)
+        switch Self.clickIntent(for: modifierFlags) {
+        case .reveal:
             store.setCanvasSelection(item.id)
-            LauncherOpen.reveal(item, store: store, policy: .respectOption)
-            return
-        }
-        // Shift-click toggles membership only (Finder-style); ⌘ wins above.
-        if flags.contains(.shift) {
+            LauncherOpen.reveal(item, store: store, policy: .explicit(keep))
+        case .toggleMembership:
             store.toggleItemSelection(item.id)
-            return
+        case .open:
+            store.setCanvasSelection(item.id)
+            LauncherOpen.open(item, store: store, policy: .explicit(keep))
         }
-        store.setCanvasSelection(item.id)
-        LauncherOpen.open(item, store: store, policy: .respectOption)
     }
 
     /// The search overlay or an alert covers the whole canvas. A right-click there is not meant

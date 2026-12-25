@@ -228,6 +228,32 @@ extension SnapToGrid {
         return result
     }
 
+    /// Keyboard ⌘V next-free: land on the precomputed cell without probing the tile origin.
+    static func placeReplacing(
+        itemID: UUID,
+        at landing: Cell,
+        items: [LauncherItem],
+        settings: AppState.Settings,
+        canvasSize: CGSize
+    ) -> [LauncherItem] {
+        var result = items
+        guard items.contains(where: { $0.id == itemID }) else { return items }
+        let pitches = RowPitches.make(items: items, settings: settings)
+        let bounds = gridBounds(canvasSize: canvasSize, settings: settings, pitches: pitches)
+        let target = clamp(landing, to: bounds)
+        var assignments: [UUID: Cell] = [:]
+        for item in items where item.id != itemID {
+            assignments[item.id] = cell(of: item)
+        }
+        resolveDuplicateAssignments(bounds: bounds, assignments: &assignments)
+        if assignments.values.contains(target) {
+            insertOpeningOneCell(at: target, assignments: &assignments)
+        }
+        assignments[itemID] = target
+        applyAssignments(assignments, to: &result, settings: settings)
+        return result
+    }
+
     private struct LandingResolution {
         var landing: Cell
         var bounds: Cell

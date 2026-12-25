@@ -227,6 +227,34 @@ final class PasteboardIngestTests: XCTestCase {
         XCTAssertEqual(contents.materializedPastes, [])
     }
 
+    func testPasteDirectoryIsNotIngested() throws {
+        let pastes = AppIdentity.applicationSupportDirectory.appendingPathComponent("pasted-images", isDirectory: true)
+        try FileManager.default.createDirectory(at: pastes, withIntermediateDirectories: true)
+        pasteboard.writeObjects([pastes as NSURL])
+
+        let contents = PasteboardIngest.read(from: pasteboard)
+        XCTAssertTrue(contents.items.isEmpty)
+        XCTAssertTrue(contents.offeredFilePaths)
+        XCTAssertNil(LauncherItemFactory.makeItem(from: pastes, at: .zero))
+    }
+
+    func testFilePromiseFallbackRefusesTemporaryPromisePath() throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-screenshot-fallback-\(UUID().uuidString).png")
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        try png.write(to: temp)
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        pasteboard.writeObjects([temp as NSURL])
+        pasteboard.setString("public.png", forType: .promisedFileContentType)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        XCTAssertTrue(PasteboardIngest.containsFilePromise(on: pasteboard))
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertTrue(contents.items.isEmpty, "a /var/folders promise URL must not be bookmarked")
+        XCTAssertTrue(contents.materializedPastes.isEmpty)
+    }
+
     func testFilePromiseAbsentKeepsNormalFileURL() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-normal-\(UUID().uuidString).png")

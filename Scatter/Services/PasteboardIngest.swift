@@ -100,8 +100,15 @@ enum PasteboardIngest {
               plain.items.allSatisfy({ !$0.url.isFileURL || isTemporaryPromiseFile($0.url) })
         else { return plain }
         let saved = promisedImagePNGs(on: pasteboard).compactMap(PastedImageStore.savePNG)
-        guard !saved.isEmpty else { return plain }
+        guard !saved.isEmpty else { return refusingTemporaryPromiseFiles(plain) }
         return PasteboardContents(items: saved.map { .init(url: $0, title: nil) }, materializedPastes: saved)
+    }
+
+    /// Screenshot temp paths vanish after drop — never bookmark them when materializing failed.
+    private static func refusingTemporaryPromiseFiles(_ contents: PasteboardContents) -> PasteboardContents {
+        var result = contents
+        result.items.removeAll { $0.url.isFileURL && isTemporaryPromiseFile($0.url) }
+        return result
     }
 
     /// Promise sources stage their file under the per-user temp area, which can vanish after drop.
@@ -171,7 +178,9 @@ enum PasteboardIngest {
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
         ) as? [URL], !files.isEmpty {
-            let existing = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+            let existing = files.filter {
+                FileManager.default.fileExists(atPath: $0.path) && !PastedImageStore.isUnsafeTileTarget($0)
+            }
             // File URLs were offered: never fall through to text/http when all are missing.
             return .untitled(existing, offeredFilePaths: true)
         }
@@ -180,7 +189,9 @@ enum PasteboardIngest {
         // Readable at pasteboard level even when macOS stores it under a dyn. UTI on the item.
         // Same as native file URLs: missing paths → empty (beep), never fall through to http(s).
         if let codeList = urlsFromVSCodeFileList(on: pasteboard) {
-            let existing = codeList.filter { FileManager.default.fileExists(atPath: $0.path) }
+            let existing = codeList.filter {
+                FileManager.default.fileExists(atPath: $0.path) && !PastedImageStore.isUnsafeTileTarget($0)
+            }
             return .untitled(existing, offeredFilePaths: true)
         }
 
@@ -192,7 +203,11 @@ enum PasteboardIngest {
             // Same missing-path rule as the file-URL-only branch: drop absent files. Other schemes
             // (`vnc:`, `mailto:`, …) have no tile kind.
             let kept = urls.filter { url in
-                url.isFileURL ? FileManager.default.fileExists(atPath: url.path) : url.isHTTPWithHost
+                if url.isFileURL {
+                    return FileManager.default.fileExists(atPath: url.path)
+                        && !PastedImageStore.isUnsafeTileTarget(url)
+                }
+                return url.isHTTPWithHost
             }
             if urls.contains(where: \.isFileURL) {
                 return .untitled(kept, offeredFilePaths: true)

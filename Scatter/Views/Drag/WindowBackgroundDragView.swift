@@ -91,7 +91,10 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         /// Primary (pressed) should be first; remaining in stable grid order.
         var dragItemIDs: (UUID) -> [UUID]
         /// Short click (no drag). Shift toggles membership; otherwise sole-select + open / modifiers.
-        var onItemClick: (UUID) -> Void
+        /// Flags are those of the mouse-up event — a later `NSEvent.modifierFlags` read can miss a released key.
+        var onItemClick: (UUID, NSEvent.ModifierFlags) -> Void
+        /// False while blocking UI is up (alert, restore). Item click / drag must not start.
+        var allowsItemPointer: () -> Bool
         var dragImage: (UUID) -> NSImage?
         /// Private id + optional public file/URL types for outside-app drops.
         var makeDragWriter: (UUID) -> ItemDragPasteboard.DragWriter

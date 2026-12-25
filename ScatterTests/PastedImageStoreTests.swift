@@ -24,6 +24,16 @@ final class PastedImageStoreTests: XCTestCase {
         XCTAssertFalse(PastedImageStore.isManaged(foreign))
     }
 
+    func testIsManagedRejectsPasteDirectoryItself() throws {
+        let file = try makeManagedFile(byteCount: 8)
+        let directory = file.deletingLastPathComponent()
+        XCTAssertTrue(PastedImageStore.isManaged(file))
+        XCTAssertFalse(PastedImageStore.isManaged(directory), "the store folder is not a managed paste")
+        XCTAssertTrue(PastedImageStore.isUnsafeTileTarget(directory))
+        XCTAssertTrue(PastedImageStore.isUnsafeTileTarget(AppIdentity.applicationSupportDirectory))
+        XCTAssertFalse(PastedImageStore.isUnsafeTileTarget(file))
+    }
+
     func testMakeDragTempCopyReturnsNilForUnmanaged() {
         let foreign = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-unmanaged-\(UUID().uuidString).png")

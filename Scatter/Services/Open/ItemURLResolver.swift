@@ -40,7 +40,7 @@ enum ItemURLResolver {
     static func resolveDetailed(_ item: LauncherItem) -> Resolution? {
         if let urlString = item.urlString,
            let url = URL(string: urlString),
-           url.isHTTP {
+           url.isHTTPWithHost {
             return Resolution(url: url)
         }
 
@@ -62,6 +62,17 @@ enum ItemURLResolver {
         // Bookmark resolved to a missing path and urlString was absent or also missing.
         // (If resolve itself failed after delete, this is nil — same as no bookmark.)
         return bookmarkResolution
+    }
+
+    /// Stored file path / `file://` string, whether or not the target still exists.
+    /// Remove uses this so a managed `urlString` is recycled even when the bookmark followed Trash.
+    static func storedFileURL(from urlString: String?) -> URL? {
+        guard let urlString else { return nil }
+        if urlString.hasPrefix("/") {
+            return URL(fileURLWithPath: urlString)
+        }
+        guard let url = URL(string: urlString), url.isFileURL else { return nil }
+        return url
     }
 
     /// On-disk file URL from a stored path / `file://` string when the target exists.

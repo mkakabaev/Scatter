@@ -174,6 +174,45 @@ final class AppStoreTests: XCTestCase {
         XCTAssertTrue(f.store.selectedItemIDs.isEmpty)
     }
 
+    func testAlreadyVisibleShowMainWindowKeepsSearch() {
+        let f = makeFixture()
+        f.store.showMainWindow()
+        f.store.appendTypedCharacter("i")
+        XCTAssertTrue(f.store.isSearching)
+
+        f.store.showMainWindow()
+        XCTAssertTrue(f.store.isSearching)
+        XCTAssertTrue(f.store.isMainWindowVisible)
+    }
+
+    func testHidePreservesLoadFailureAlert() throws {
+        let stateURL = tempDir.appendingPathComponent("unreadable-state.json")
+        try Data("not json".utf8).write(to: stateURL)
+        let store = AppStore(persister: StatePersister(fileURL: stateURL))
+        guard case .loadFailure = store.mainWindowAlert else {
+            return XCTFail("expected loadFailure, got \(String(describing: store.mainWindowAlert))")
+        }
+
+        store.hideMainWindow()
+        guard case .loadFailure = store.mainWindowAlert else {
+            return XCTFail("hide must keep the load-failure alert")
+        }
+        XCTAssertFalse(store.isMainWindowVisible)
+    }
+
+    func testInternalDropWritesNothingWhileBlockingUI() throws {
+        let f = makeFixture()
+        let before = cells(f)
+        let revision = f.store.stateRevision
+        f.store.reportIngestFailure("busy")
+
+        f.store.finalizeItemPlacement(f.items[0], at: try dropOrigin(f, column: 0, row: 1), canvasSize: canvas)
+        XCTAssertFalse(f.store.copyItems([f.items[0]], toCollection: f.other))
+        XCTAssertEqual(cells(f), before)
+        XCTAssertEqual(f.store.stateRevision, revision)
+        XCTAssertEqual(f.store.selectedCollection?.id, f.open)
+    }
+
     func testOpeningSettingsEndsSearchAndClearsSelection() {
         let f = makeFixture()
         f.store.setCanvasSelection(f.items[0])
@@ -216,7 +255,7 @@ final class AppStoreTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: pastes)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pastes) }
 
-        f.store.copyItems([iconItem.id, pasteItem.id], toCollection: f.other)
+        XCTAssertFalse(f.store.copyItems([iconItem.id, pasteItem.id], toCollection: f.other))
 
         XCTAssertEqual(f.store.state.collections.first { $0.id == f.other }?.items, [])
         XCTAssertEqual(f.store.selectedCollection?.id, f.open)
@@ -319,6 +358,204 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(try sidecarNames("pasted-images"), pastesBefore)
     }
 
+    // MARK: - Locate / managed paste / ingest cell
+
+    func testRelinkCopiesAnOwnedManagedPaste() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let f = try makeFixture { try makeIconAndPasteItems(png: png) }
+        let pasteItem = try item(f, 1)
+        let owned = try XCTUnwrap(ItemURLResolver.resolve(pasteItem))
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("gone-\(UUID().uuidString).png").absoluteString,
+            displayName: "Missing",
+            position: .zero,
+            gridColumn: 2
+        )
+        f.store.mutate { state in
+            guard let ci = state.collections.firstIndex(where: { $0.id == f.open }) else { return }
+            state.collections[ci].items.append(missing)
+        }
+
+        f.store.relinkItem(missing.id, to: owned)
+
+        let relinked = try XCTUnwrap(f.store.findItem(missing.id))
+        addTeardownBlock { self.discardSidecars(of: [relinked]) }
+        let copy = try XCTUnwrap(ItemURLResolver.resolve(relinked))
+        XCTAssertTrue(PastedImageStore.isManaged(copy))
+        XCTAssertNotEqual(copy.standardizedFileURL, owned.standardizedFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: owned.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertEqual(relinked.displayName, "Missing")
+        XCTAssertEqual(relinked.gridColumn, 2)
+    }
+
+    func testRelinkCloneFailureLeavesOriginalTileUnchanged() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let f = try makeFixture { try makeIconAndPasteItems(png: png) }
+        let pasteItem = try item(f, 1)
+        let owned = try XCTUnwrap(ItemURLResolver.resolve(pasteItem))
+        let missingURL = tempDir.appendingPathComponent("gone-\(UUID().uuidString).png")
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: missingURL.absoluteString,
+            displayName: "Missing",
+            position: .zero,
+            gridColumn: 2
+        )
+        f.store.mutate { state in
+            guard let ci = state.collections.firstIndex(where: { $0.id == f.open }) else { return }
+            state.collections[ci].items.append(missing)
+        }
+        let pastesBefore = try sidecarNames("pasted-images")
+        let pastes = AppIdentity.applicationSupportDirectory.appendingPathComponent("pasted-images").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: pastes)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pastes) }
+
+        f.store.relinkItem(missing.id, to: owned)
+
+        let unchanged = try XCTUnwrap(f.store.findItem(missing.id))
+        XCTAssertEqual(unchanged.urlString, missingURL.absoluteString)
+        XCTAssertEqual(try sidecarNames("pasted-images"), pastesBefore)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: owned.path))
+    }
+
+    func testRelinkRefusesPasteDirectory() throws {
+        let f = makeFixture()
+        let folder = LauncherItem(
+            kind: .folder,
+            urlString: tempDir.appendingPathComponent("gone-folder").absoluteString,
+            displayName: "Folder",
+            position: .zero,
+            gridColumn: 0
+        )
+        f.store.mutate { state in
+            guard let ci = state.collections.firstIndex(where: { $0.id == f.open }) else { return }
+            state.collections[ci].items = [folder]
+        }
+        let pastes = AppIdentity.applicationSupportDirectory.appendingPathComponent("pasted-images", isDirectory: true)
+        try FileManager.default.createDirectory(at: pastes, withIntermediateDirectories: true)
+
+        f.store.relinkItem(folder.id, to: pastes)
+
+        XCTAssertEqual(f.store.findItem(folder.id)?.urlString, folder.urlString)
+    }
+
+    func testRemoveDoesNotRecyclePasteDirectory() throws {
+        let pastes = AppIdentity.applicationSupportDirectory.appendingPathComponent("pasted-images", isDirectory: true)
+        try FileManager.default.createDirectory(at: pastes, withIntermediateDirectories: true)
+        let marker = pastes.appendingPathComponent("keep-\(UUID().uuidString).png")
+        try Data([0x89]).write(to: marker)
+        addTeardownBlock { try? FileManager.default.removeItem(at: marker) }
+
+        let folder = LauncherItem(
+            kind: .folder,
+            bookmarkData: MinimalBookmark.data(for: pastes),
+            urlString: pastes.absoluteString,
+            displayName: "pasted-images",
+            position: .zero
+        )
+        let f = makeFixture { [folder] }
+        f.store.removeItems([folder.id])
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pastes.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    func testRelinkClearsMediaPoster() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let posterItem = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("old.png").absoluteString,
+            displayName: "Shot",
+            position: .zero,
+            iconPNGData: png
+        )
+        XCTAssertTrue(ItemIconStore.save(itemID: posterItem.id, pngData: png))
+        addTeardownBlock { ItemIconStore.remove(itemIDs: [posterItem.id]) }
+        let replacement = tempDir.appendingPathComponent("notes.txt")
+        try "hi".write(to: replacement, atomically: true, encoding: .utf8)
+        let f = makeFixture { [posterItem] }
+
+        f.store.relinkItem(posterItem.id, to: replacement)
+
+        let relinked = try XCTUnwrap(f.store.findItem(posterItem.id))
+        XCTAssertNil(relinked.iconPNGData)
+        XCTAssertNil(ItemIconStore.load(itemID: posterItem.id))
+        XCTAssertEqual(relinked.displayName, "Shot")
+        XCTAssertEqual(ItemURLResolver.resolve(relinked)?.standardizedFileURL, replacement.standardizedFileURL)
+    }
+
+    func testRemoveRecyclesManagedURLStringWhenBookmarkIsInTrash() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let owned = try XCTUnwrap(PastedImageStore.savePNG(png))
+        addTeardownBlock { try? FileManager.default.removeItem(at: owned) }
+        let trash = tempDir.appendingPathComponent(".Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let trashed = trash.appendingPathComponent("Pasted.png")
+        try png.write(to: trashed)
+        let item = LauncherItem(
+            kind: .file,
+            bookmarkData: MinimalBookmark.data(for: trashed),
+            urlString: owned.absoluteString,
+            displayName: "Pasted",
+            position: .zero
+        )
+        let f = makeFixture { [item] }
+        XCTAssertEqual(
+            f.store.managedPasteURLs(of: try XCTUnwrap(f.store.findItem(item.id))).map {
+                $0.resolvingSymlinksInPath().standardizedFileURL.path
+            },
+            [owned.resolvingSymlinksInPath().standardizedFileURL.path]
+        )
+        XCTAssertTrue(PastedImageStore.isManaged(owned))
+    }
+
+    func testAddItemFromFinderHonorsPrecomputedCellAtSmallEmptyRowFactor() throws {
+        for factor in [0.1, 0.3] {
+            let f = makeFixture()
+            f.store.updateSettings { $0.emptyRowHeightFactor = factor }
+            let canvas = storeCanvasSize(f)
+            var occupied = f.store.visibleItems
+            var guardCount = 0
+            while SnapToGrid.nextFreePlacement(
+                items: occupied,
+                settings: f.store.state.settings,
+                canvasSize: canvas
+            ).cell.row == 0 {
+                guardCount += 1
+                XCTAssertLessThan(guardCount, 40)
+                let filler = LauncherItem(
+                    kind: .url,
+                    urlString: "https://example.com/\(occupied.count)",
+                    displayName: "Fill \(occupied.count)",
+                    position: .zero,
+                    gridColumn: occupied.count,
+                    gridRow: 0
+                )
+                occupied.append(filler)
+                f.store.mutate { state in
+                    guard let ci = state.collections.firstIndex(where: { $0.id == f.open }) else { return }
+                    state.collections[ci].items = occupied
+                }
+            }
+            let placement = SnapToGrid.nextFreePlacement(
+                items: f.store.visibleItems,
+                settings: f.store.state.settings,
+                canvasSize: canvas
+            )
+            XCTAssertGreaterThan(placement.cell.row, 0, "factor \(factor) should wrap onto an empty row")
+            let file = tempDir.appendingPathComponent("paste-\(factor)-\(UUID().uuidString).txt")
+            try "x".write(to: file, atomically: true, encoding: .utf8)
+            var incoming = try XCTUnwrap(LauncherItemFactory.makeItem(from: file, at: placement.point))
+            incoming.gridColumn = placement.cell.column
+            incoming.gridRow = placement.cell.row
+            f.store.addItemFromFinder(incoming, landing: placement.cell)
+            let landed = try XCTUnwrap(f.store.findItem(incoming.id))
+            XCTAssertEqual(SnapToGrid.cell(of: landed), placement.cell, "factor \(factor)")
+        }
+    }
+
     // MARK: - Helpers
 
     private func item(_ f: Fixture, _ index: Int) throws -> LauncherItem {
@@ -356,6 +593,21 @@ final class AppStoreTests: XCTestCase {
                 try? FileManager.default.removeItem(at: url)
             }
         }
+    }
+
+    private func storeCanvasSize(_ f: Fixture) -> CGSize {
+        let settings = f.store.state.settings
+        let sidebar = WindowMetrics.clampedSidebarWidth(
+            settings.sidebarWidth,
+            containerWidth: settings.windowWidth
+        )
+        return CGSize(
+            width: max(
+                WindowMetrics.minCanvasWidth,
+                settings.windowWidth - sidebar - WindowMetrics.splitterThickness
+            ),
+            height: settings.windowHeight - WindowMetrics.canvasTopInset
+        )
     }
 
     private func sidecarNames(_ folder: String) throws -> Set<String> {

@@ -44,6 +44,22 @@ final class StatePersisterBootstrapTests: XCTestCase {
         XCTAssertEqual(try savedState().collections.map(\.name), ["Apps"])
     }
 
+    func testMissingStateBesideBackupIsALoadProblemNotFirstLaunch() throws {
+        try Data("not json".utf8).write(to: stateURL)
+        let first = StatePersister(fileURL: stateURL)
+        _ = first.bootstrap()
+        XCTAssertNotNil(first.loadProblem)
+        try FileManager.default.removeItem(at: stateURL)
+
+        let second = StatePersister(fileURL: stateURL)
+        _ = second.bootstrap()
+
+        let problem = try XCTUnwrap(second.loadProblem)
+        XCTAssertNil(problem.skippedItemCount)
+        XCTAssertEqual(problem.backupURL?.lastPathComponent, "state.json.bak")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(problem.backupURL).path))
+    }
+
     /// A lossy load keeps every sidecar (the skipped item may come back from the backup). The next,
     /// clean launch prunes true orphans but keeps what the backup still references.
     func testLossyLoadSkipsPruneAndBackupKeepsSkippedSidecarsLater() throws {

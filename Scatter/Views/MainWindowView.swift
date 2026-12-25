@@ -100,7 +100,16 @@ struct MainWindowView: View {
             store.mainWindowAlert?.title ?? "",
             isPresented: Binding(
                 get: { store.mainWindowAlert != nil },
-                set: { if !$0 { store.clearMainWindowAlert() } }
+                set: { if !$0 {
+                    // Hide must not acknowledge a load / save failure — re-present on the next show.
+                    if !store.isMainWindowVisible {
+                        switch store.mainWindowAlert {
+                        case .loadFailure, .saveFailure: return
+                        default: break
+                        }
+                    }
+                    store.clearMainWindowAlert()
+                } }
             ),
             presenting: store.mainWindowAlert
         ) { alert in
@@ -199,7 +208,8 @@ struct MainWindowView: View {
                 store.clearMainWindowAlert()
                 // Run the panel after the alert has dismissed.
                 DispatchQueue.main.async {
-                    guard let item = store.findItem(itemID),
+                    guard store.isMainWindowVisible,
+                          let item = store.findItem(itemID),
                           let url = LocateItemPanel.run(for: item) else { return }
                     store.relinkItem(itemID, to: url)
                 }

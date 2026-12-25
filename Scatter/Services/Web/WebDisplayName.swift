@@ -3,12 +3,14 @@ import Foundation
 /// HTTP(S) URL labels for launcher items — usable page titles + host fallback.
 /// Expects already-decoded text; lossy-decode markers are handled at the decode boundary.
 enum WebDisplayName {
-    /// Nil when empty or whitespace-only.
+    /// Nil when empty or whitespace-only. Control characters dropped; capped like HTML titles.
     static func usableTitle(_ title: String?) -> String? {
         guard let title else { return nil }
-        let collapsed = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let stripped = String(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
+        let collapsed = stripped.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !collapsed.isEmpty else { return nil }
-        return collapsed
+        guard collapsed.count > WebHTML.maxTitleLength else { return collapsed }
+        return String(collapsed.prefix(WebHTML.maxTitleLength)).trimmingCharacters(in: .whitespaces)
     }
 
     static func of(title: String?, url: URL) -> String {

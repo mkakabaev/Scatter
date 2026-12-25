@@ -146,6 +146,7 @@ extension WindowBackgroundDragView {
 
             if let handling = itemDragHandling,
                let itemID = itemID(at: local) {
+                guard handling.allowsItemPointer() else { return }
                 trackItemPointer(event: event, itemID: itemID, handling: handling)
                 return
             }

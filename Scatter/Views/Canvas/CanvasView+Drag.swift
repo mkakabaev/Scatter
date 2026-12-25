@@ -175,10 +175,11 @@ extension CanvasView {
             dragItemIDs: { pressedID in
                 dragItemIDs(startingFrom: pressedID)
             },
-            onItemClick: { itemID in
+            onItemClick: { itemID, flags in
                 guard let item = store.visibleItems.first(where: { $0.id == itemID }) else { return }
-                handleClick(item)
+                handleClick(item, modifierFlags: flags)
             },
+            allowsItemPointer: { !store.isPresentingBlockingUI },
             dragImage: { itemID in
                 guard let item = store.findItem(itemID) else { return nil }
                 return ItemDragImage.snapshot(
@@ -217,19 +218,26 @@ extension CanvasView {
                 publishDropTargets(nil)
             },
             onInternalDrop: { itemIDs, cursorInView, isCopy in
-                commitInternalCanvasDrop(itemIDs: itemIDs, cursorInView: cursorInView, isCopy: isCopy)
+                guard !store.isPresentingBlockingUI else {
+                    Feedback.somethingWentWrong()
+                    return false
+                }
+                return commitInternalCanvasDrop(itemIDs: itemIDs, cursorInView: cursorInView, isCopy: isCopy)
             },
             onDragMovedInView: { cursorInView in
                 syncItemDragSidebarHover(cursorInView: cursorInView)
             },
             onSidebarHoverCommit: { itemIDs, isCopy in
+                guard !store.isPresentingBlockingUI else {
+                    Feedback.somethingWentWrong()
+                    return false
+                }
                 guard let dest = itemDragSession.hoverCollectionID else { return false }
                 if isCopy {
-                    store.copyItems(itemIDs, toCollection: dest)
-                } else {
-                    store.moveItems(itemIDs, toCollection: dest)
+                    return store.copyItems(itemIDs, toCollection: dest)
                 }
-                return true
+                store.moveItems(itemIDs, toCollection: dest)
+                return store.selectedCollection?.id == dest
             }
         )
     }
@@ -354,13 +362,15 @@ extension CanvasView {
     private func commitInternalCanvasDrop(itemIDs: Set<UUID>, cursorInView: CGPoint, isCopy: Bool) -> Bool {
         let proposed = tileOrigin(forCursor: cursorInView)
         if let dest = sidebarDropDestination(cursorInView: cursorInView) {
+            let committed: Bool
             if isCopy {
-                store.copyItems(itemIDs, toCollection: dest)
+                committed = store.copyItems(itemIDs, toCollection: dest)
             } else {
                 store.moveItems(itemIDs, toCollection: dest)
+                committed = store.selectedCollection?.id == dest
             }
             publishDropTargets(nil)
-            return true
+            return committed
         }
         guard let primaryID = dragPrimaryID(in: itemIDs) else { return false }
         guard let collection = store.selectedCollection else { return false }

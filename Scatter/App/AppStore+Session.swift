@@ -28,8 +28,8 @@ extension AppStore {
     func showMainWindow() {
         let wasVisible = isMainWindowVisible
         isMainWindowVisible = true
-        clearSearch()
         if !wasVisible {
+            clearSearch()
             mainWindowShowCount += 1
             IconProvider.invalidateTileImages()
             onMainWindowVisibilityChanged?(true)
@@ -41,7 +41,7 @@ extension AppStore {
         let wasVisible = isMainWindowVisible
         // Clear visibility before `QuickLookPreview.shared.close()` so `onSessionEnd` does not re-raise.
         isMainWindowVisible = false
-        resetTransientSession(preserveSingletonSelection: true)
+        resetTransientSession(preserveSingletonSelection: true, preserveLibraryAlerts: true)
         if wasVisible {
             onMainWindowVisibilityChanged?(false)
         }
@@ -49,7 +49,7 @@ extension AppStore {
 
     /// Tear down all transient UI chrome, alerts, previews, and in-flight enrichers.
     /// Shared by `hideMainWindow()` and `applyReloadedLibrary(_:)` so they cannot drift.
-    func resetTransientSession(preserveSingletonSelection: Bool) {
+    func resetTransientSession(preserveSingletonSelection: Bool, preserveLibraryAlerts: Bool = false) {
         QuickLookPreview.shared.close()
         clearSearch()
         interruptedEnrichmentIDs.formUnion(webLinkEnricher.cancelAll())
@@ -59,7 +59,16 @@ extension AppStore {
         }
         backgroundPicker = nil
         ItemColorPanel.dismiss()
-        mainWindowAlert = nil
+        if preserveLibraryAlerts {
+            switch mainWindowAlert {
+            case .loadFailure, .saveFailure:
+                break
+            default:
+                mainWindowAlert = nil
+            }
+        } else {
+            mainWindowAlert = nil
+        }
         activeBlockingModals.removeAll()
         dismissViewModalsRequestID &+= 1
     }

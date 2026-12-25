@@ -134,7 +134,7 @@ final class StatePersister {
         let dir = fileURL.deletingLastPathComponent()
         let prefix = fileURL.lastPathComponent + ".bak"
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else {
-            return BackupReferences()
+            return nil
         }
         var refs = BackupReferences()
         for name in names where name.hasPrefix(prefix) {
@@ -259,6 +259,13 @@ final class StatePersister {
     private func loadRaw() -> (AppState, needsStarterSeed: Bool) {
         // Only a truly absent file is a first launch. Anything else is reported via `loadProblem`.
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            // A missing file after a bak was written is not a first launch — the unreadable
+            // original was moved aside and the seed write may have failed.
+            if let backup = Self.newestBackup(beside: fileURL) {
+                loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
+                Feedback.report("state.json missing beside state.json.bak*; treating as a load problem")
+                return (.empty, true)
+            }
             return (.empty, true)
         }
         guard let data = try? Data(contentsOf: fileURL) else {
@@ -356,6 +363,21 @@ final class StatePersister {
             SnapToGrid.applyCompressedPositions(items: &state.collections[ci].items, settings: state.settings)
         }
         return cellsChanged
+    }
+
+    /// Newest `state.json.bak*` beside `fileURL`, if any. Used when `state.json` is missing so a
+    /// failed seed after move-aside is not treated as a first launch.
+    static func newestBackup(beside fileURL: URL) -> URL? {
+        let dir = fileURL.deletingLastPathComponent()
+        let prefix = fileURL.lastPathComponent + ".bak"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        let backups = names.filter { $0.hasPrefix(prefix) }.sorted()
+        // `state.json.bak` sorts before `state.json.bak.1`; prefer the unnumbered newest slot.
+        if backups.contains("state.json.bak") {
+            return dir.appendingPathComponent("state.json.bak")
+        }
+        guard let name = backups.first else { return nil }
+        return dir.appendingPathComponent(name)
     }
 
     /// Keep up to 3 backups of a file that could not be used as-is: `state.json.bak`, `.bak.1`,

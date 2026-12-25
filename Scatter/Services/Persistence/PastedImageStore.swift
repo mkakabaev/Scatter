@@ -17,13 +17,24 @@ enum PastedImageStore {
     }
 
     /// True when `url` is a file under `pasted-images/` (symlink-resolved path prefix).
+    /// The directory itself is not managed — recycling it would trash every owned paste.
     /// A symlinked `pasted-images/` owns nothing: its target is not Scatter’s to recycle.
     static func isManaged(_ url: URL) -> Bool {
         guard url.isFileURL, !directoryIsSymlink else { return false }
         let filePath = url.resolvingSymlinksInPath().standardizedFileURL.path
         let dirPath = directory.resolvingSymlinksInPath().standardizedFileURL.path
-        guard !dirPath.isEmpty else { return false }
-        return filePath == dirPath || filePath.hasPrefix(dirPath + "/")
+        guard !dirPath.isEmpty, filePath != dirPath else { return false }
+        return filePath.hasPrefix(dirPath + "/")
+    }
+
+    /// Application Support or `pasted-images/` itself — never a tile target.
+    /// A folder tile aimed at either path would make Remove recycle the library or every paste.
+    static func isUnsafeTileTarget(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let support = AppIdentity.applicationSupportDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        let pastes = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        return path == support || path == pastes
     }
 
     /// For a path in another library’s `pasted-images/` (`…/Application Support/<folder>/pasted-images/<name>`,
@@ -72,6 +83,9 @@ enum PastedImageStore {
     /// Move a `pasted-images/` file to the system Trash (not a permanent delete).
     static func removeIfManaged(_ url: URL) {
         guard isManaged(url), FileManager.default.fileExists(atPath: url.path) else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else { return }
         // `recycle` matches Finder Trash; `trashItem` alone was unreliable for some paths.
         NSWorkspace.shared.recycle([url]) { _, error in
             if let error {

@@ -2,7 +2,7 @@ import Foundation
 
 enum LauncherItemFactory {
     static func makeItem(from url: URL, at position: CGPoint, title: String? = nil) -> LauncherItem? {
-        if url.isHTTP {
+        if url.isHTTPWithHost {
             return LauncherItem(
                 kind: .url,
                 urlString: url.absoluteString,
@@ -13,6 +13,7 @@ enum LauncherItemFactory {
 
         var isDir: ObjCBool = false
         guard url.isFileURL,
+              !PastedImageStore.isUnsafeTileTarget(url),
               FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return nil }
 
         let kind: LauncherItem.Kind
