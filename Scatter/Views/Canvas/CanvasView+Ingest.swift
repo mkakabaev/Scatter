@@ -153,10 +153,7 @@ extension CanvasView {
 
     /// `canvasPoint` is the right-click location in the empty-canvas view (tile centers on it, same as drop).
     func pickAndAdd(at canvasPoint: CGPoint) {
-        let dropPoint = CGPoint(
-            x: max(0, canvasPoint.x - tileWidth / 2),
-            y: max(0, canvasPoint.y - tileHeight / 2)
-        )
+        let dropPoint = tileOrigin(centeringIconAt: canvasPoint)
         guard let urls = AddItemsPanel.run(),
               let contents = owningManagedPastes(PasteboardContents(items: urls.map { .init(url: $0, title: nil) }))
         else { return }
@@ -175,22 +172,20 @@ extension CanvasView {
     /// AppKit canvas drop: `location` is in the empty-canvas view (flipped).
     /// URL drops from a non-default browser pre-set Always Open in that browser (frontmost heuristic).
     /// A sole `.scatterlib` file restores the library (confirm first) instead of ingesting a tile.
-    func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) {
+    @discardableResult
+    func handleCanvasDrop(_ contents: PasteboardContents, at location: CGPoint) -> Bool {
         // A restore in flight would discard the tiles; a second `.scatterlib` would race it.
         if store.isPresentingBlockingUI {
             discardOwnedPastes(contents.materializedPastes)
             Feedback.somethingWentWrong()
-            return
+            return false
         }
         if let snapshotURL = LibrarySnapshot.soleSnapshotURL(in: contents) {
             presentSnapshotRestore(from: snapshotURL)
-            return
+            return true
         }
-        guard let contents = owningManagedPastes(contents) else { return }
-        let dropPoint = CGPoint(
-            x: max(0, location.x - tileWidth / 2),
-            y: max(0, location.y - tileHeight / 2)
-        )
+        guard let contents = owningManagedPastes(contents) else { return false }
+        let dropPoint = tileOrigin(centeringIconAt: location)
         var items = contents.items.compactMap {
             LauncherItemFactory.makeItem(from: $0.url, at: dropPoint, title: $0.title)
         }
@@ -202,7 +197,7 @@ extension CanvasView {
                 items[i].openWithBookmarkData = bookmark
             }
         }
-        commitIngest(items, ownedPastes: contents.materializedPastes)
+        return commitIngest(items, ownedPastes: contents.materializedPastes)
     }
 
     /// ⌘V: same ingest as drop. Prefer the cell under the pointer when it is over the canvas;
@@ -231,10 +226,7 @@ extension CanvasView {
 
         let location = canvasPoint ?? canvasPointUnderMouse()
         if let location {
-            let dropPoint = CGPoint(
-                x: max(0, location.x - tileWidth / 2),
-                y: max(0, location.y - tileHeight / 2)
-            )
+            let dropPoint = tileOrigin(centeringIconAt: location)
             ingestPasteboard(contents, proposing: dropPoint, bindSafariIfURL: bindSafari)
             return
         }
@@ -304,20 +296,21 @@ extension CanvasView {
     /// When a `.code-workspace` handler exists and any folder or editor-openable file
     /// (non-workspace) needs the dialog, the whole batch waits for confirm/cancel.
     /// `ownedPastes` are recycled whenever the batch does not land.
+    @discardableResult
     private func commitIngest(
         _ items: [LauncherItem],
         ownedPastes: [URL] = [],
         honorsPrecomputedCells: Bool = false
-    ) {
+    ) -> Bool {
         guard !items.isEmpty else {
             discardOwnedPastes(ownedPastes)
-            return
+            return false
         }
         // Do not replace a batch waiting on Open With {App} / Cancel.
         if pendingDrop != nil || store.selectedCollection == nil {
             discardOwnedPastes(ownedPastes)
             Feedback.somethingWentWrong()
-            return
+            return false
         }
         let hasWorkspaceApp = !CodeWorkspaceAppLocator.installedApplications.isEmpty
         var openChoiceIDs: Set<UUID> = []
@@ -331,7 +324,7 @@ extension CanvasView {
         }
         if openChoiceIDs.isEmpty {
             addInPasteboardOrder(items, honorsPrecomputedCells: honorsPrecomputedCells)
-            return
+            return true
         }
         pendingDrop = PendingDrop(
             items: items,
@@ -339,6 +332,7 @@ extension CanvasView {
             ownedPastes: ownedPastes,
             honorsPrecomputedCells: honorsPrecomputedCells
         )
+        return true
     }
 
     /// Drops the batch waiting on the Open With sheet (Cancel, failed confirm, hide / reload).

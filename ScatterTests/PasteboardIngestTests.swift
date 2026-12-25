@@ -144,6 +144,7 @@ final class PasteboardIngestTests: XCTestCase {
     func testFactoryRejectsNonFileNonHTTPURL() {
         // `vnc://host/` has path "/" — an existing folder — and must not become a folder tile.
         XCTAssertNil(LauncherItemFactory.makeItem(from: URL(string: "vnc://host/")!, at: .zero))
+        XCTAssertNil(LauncherItemFactory.makeItem(from: URL(string: "https://")!, at: .zero))
     }
 
     func testExistingFileURLIsKept() {

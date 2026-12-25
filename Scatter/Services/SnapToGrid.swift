@@ -8,6 +8,15 @@ enum SnapToGrid {
     static let minEmptyRowHeightFactor: Double = 0.1
     static let maxEmptyRowHeightFactor: Double = 1.0
 
+    /// Settings grid-spacing slider bounds (points).
+    static let minGridSpacing: Double = 0
+    static let maxGridSpacing: Double = 48
+
+    /// Clamp to `minGridSpacing...maxGridSpacing`, then round to a whole point.
+    static func clampedGridSpacing(_ value: Double) -> Double {
+        min(max(value, minGridSpacing), maxGridSpacing).rounded()
+    }
+
     /// Clamp to `minEmptyRowHeightFactor...maxEmptyRowHeightFactor`, rounded to one decimal.
     static func clampedEmptyRowHeightFactor(_ value: Double) -> Double {
         let clamped = min(max(value, minEmptyRowHeightFactor), maxEmptyRowHeightFactor)

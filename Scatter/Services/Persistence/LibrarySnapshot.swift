@@ -27,6 +27,7 @@ enum LibrarySnapshot {
         case stagingFailed
         case rollbackFailed(backupPath: String)
         case unsafeEntry(String)
+        case archiveTooLarge
 
         var errorDescription: String? {
             switch self {
@@ -48,6 +49,8 @@ enum LibrarySnapshot {
                     + "Its files are kept in \(backupPath)."
             case .unsafeEntry(let name):
                 return "The snapshot contains a link or special file (\(name)) and was not restored."
+            case .archiveTooLarge:
+                return "The snapshot is too large to restore."
             }
         }
     }
@@ -153,6 +156,7 @@ enum LibrarySnapshot {
         }
         let prepared = PreparedRestore(unpack: unpack, incoming: incoming)
         do {
+            try rejectOversizedArchive(snapshotURL)
             try unzip(snapshotURL, to: unpack)
             try rejectUnsafeEntries(in: unpack)
             let root = try resolvedArchiveRoot(in: unpack)
@@ -231,16 +235,74 @@ enum LibrarySnapshot {
         try fm.copyItem(at: source, to: destination)
     }
 
+    /// Caps applied from the zip listing before unpacking, so a zip bomb never fills the disk.
+    static let maxRestoreEntries = 20_000
+    static let maxRestoreUncompressedBytes: Int64 = 1_073_741_824
+
+    static func archiveFitsRestoreLimits(
+        entryCount: Int,
+        uncompressedBytes: Int64,
+        maxEntries: Int = maxRestoreEntries,
+        maxBytes: Int64 = maxRestoreUncompressedBytes
+    ) -> Bool {
+        entryCount <= maxEntries && uncompressedBytes <= maxBytes
+    }
+
+    /// Read uncompressed sizes from `unzip -l` and refuse archives over the restore caps.
+    private static func rejectOversizedArchive(_ archive: URL) throws {
+        let listing = try unzipListing(archive)
+        guard archiveFitsRestoreLimits(entryCount: listing.entries, uncompressedBytes: listing.bytes) else {
+            throw SnapshotError.archiveTooLarge
+        }
+    }
+
+    static func unzipListing(_ archive: URL) throws -> (entries: Int, bytes: Int64) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-l", archive.path]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            throw SnapshotError.zipFailed(error.localizedDescription)
+        }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else {
+            throw SnapshotError.zipFailed("Could not list the snapshot archive.")
+        }
+        var entries = 0
+        var bytes: Int64 = 0
+        for line in text.split(whereSeparator: \.isNewline) {
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            // unzip -l rows: Length Date Time Name. Skip the header, separators, and
+            // the footer (`N files`), whose second field is not a date.
+            guard fields.count >= 4,
+                  let size = Int64(fields[0]),
+                  fields[1].contains("-") || fields[1].contains("/")
+            else { continue }
+            entries += 1
+            bytes += size
+        }
+        return (entries, bytes)
+    }
+
     /// `unzip` recreates symlinks that stay inside the archive, and `copyItem` / `moveItem` carry
     /// them into Application Support, where prune and paste recycling would follow them. Only plain
     /// files and folders may come in.
     private static func rejectUnsafeEntries(in unpack: URL) throws {
         let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey]
+        var enumerationFailed = false
         guard let enumerator = FileManager.default.enumerator(
             at: unpack,
             includingPropertiesForKeys: keys,
             options: [],
-            errorHandler: { _, _ in false }
+            errorHandler: { _, _ in
+                enumerationFailed = true
+                return false
+            }
         ) else {
             throw SnapshotError.stagingFailed
         }
@@ -251,6 +313,9 @@ enum LibrarySnapshot {
             guard isPlain else {
                 throw SnapshotError.unsafeEntry(url.lastPathComponent)
             }
+        }
+        if enumerationFailed {
+            throw SnapshotError.stagingFailed
         }
     }
 

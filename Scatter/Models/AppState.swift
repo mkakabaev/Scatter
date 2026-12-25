@@ -139,10 +139,14 @@ extension AppState.Settings: Codable {
         titleLineLimit = TileMetrics.clampedTitleLineLimit(
             (try? c.decodeIfPresent(Int.self, forKey: .titleLineLimit)) ?? Self.default.titleLineLimit
         )
-        gridSpacingHorizontal = ((try? c.decodeIfPresent(Double.self, forKey: .gridSpacingHorizontal))
-            ?? Self.default.gridSpacingHorizontal).rounded()
-        gridSpacingVertical = ((try? c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical))
-            ?? Self.default.gridSpacingVertical).rounded()
+        gridSpacingHorizontal = SnapToGrid.clampedGridSpacing(
+            (try? c.decodeIfPresent(Double.self, forKey: .gridSpacingHorizontal))
+                ?? Self.default.gridSpacingHorizontal
+        )
+        gridSpacingVertical = SnapToGrid.clampedGridSpacing(
+            (try? c.decodeIfPresent(Double.self, forKey: .gridSpacingVertical))
+                ?? Self.default.gridSpacingVertical
+        )
         emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(
             (try? c.decodeIfPresent(Double.self, forKey: .emptyRowHeightFactor))
                 ?? Self.default.emptyRowHeightFactor

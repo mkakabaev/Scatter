@@ -81,8 +81,7 @@ extension WindowBackgroundDragView.Host {
         // for drag-update caching only.
         let contents = PasteboardIngest.readMaterializingFilePromises(from: sender.draggingPasteboard)
         guard !contents.isEmpty else { return false }
-        onURLsDropped(contents, point)
-        return true
+        return onURLsDropped(contents, point)
     }
 
     private func updateInternalDrag(_ sender: NSDraggingInfo, itemIDs: Set<UUID>) -> NSDragOperation {

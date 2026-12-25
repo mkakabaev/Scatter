@@ -9,6 +9,7 @@ extension WindowBackgroundDragView.Host {
         let start = convert(event.locationInWindow, from: nil)
         let original = handling.selection()
         var isBoxing = false
+        var deferredKeys: [NSEvent] = []
 
         window.trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp, .keyDown],
@@ -18,7 +19,10 @@ extension WindowBackgroundDragView.Host {
             guard let tracked else { return }
             switch tracked.type {
             case .keyDown:
-                guard tracked.keyCode == UInt16(kVK_Escape) else { return }
+                guard tracked.keyCode == UInt16(kVK_Escape) else {
+                    deferredKeys.append(tracked)
+                    return
+                }
                 if isBoxing {
                     handling.showBox(nil)
                     handling.setSelection(original)
@@ -51,6 +55,9 @@ extension WindowBackgroundDragView.Host {
                 handling.showBox(box)
                 handling.setSelection(Set(self.itemFrames.filter { Self.touches(box, $0.frame) }.map(\.id)))
             }
+        }
+        for key in deferredKeys {
+            NSApp.postEvent(key, atStart: false)
         }
     }
 

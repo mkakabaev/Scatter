@@ -57,6 +57,22 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.labelSize, TileMetrics.minLabelSize)
     }
 
+    func testSettingsDecodeClampsGridSpacing() throws {
+        let json = """
+        {
+          "collections": [],
+          "settings": {
+            "gridSpacingHorizontal": 999,
+            "gridSpacingVertical": -4
+          }
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertEqual(state.settings.gridSpacingHorizontal, SnapToGrid.maxGridSpacing)
+        XCTAssertEqual(state.settings.gridSpacingVertical, SnapToGrid.minGridSpacing)
+    }
+
     func testSettingsDecodeClampsWindowSizeToMinimum() throws {
         let json = """
         {

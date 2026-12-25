@@ -5,17 +5,72 @@ import Foundation
 enum WebLinkHTTP {
     /// Hosts enrichment may contact for one pasted link. Page HTML, manifests and redirects choose
     /// the follow-up URLs, so local and private addresses are reachable only when the pasted link
-    /// is itself local (dev servers keep their favicon). Judges the host as written — no DNS lookup.
+    /// is itself local (dev servers keep their favicon). Public-looking names are resolved; any
+    /// loopback / private / link-local answer is refused unless the pasted link is itself local.
     struct FetchPolicy: Sendable {
         let allowsLocalHosts: Bool
+        private let resolveAddresses: @Sendable (String) -> [String]
 
-        init(pageURL: URL) {
+        init(
+            pageURL: URL,
+            resolveAddresses: @escaping @Sendable (String) -> [String] = FetchPolicy.systemResolvedAddresses
+        ) {
             allowsLocalHosts = Self.isLocal(host: pageURL.host)
+            self.resolveAddresses = resolveAddresses
         }
 
         func permits(_ url: URL) -> Bool {
             guard url.isHTTP, let host = url.host, !host.isEmpty else { return false }
-            return allowsLocalHosts || !Self.isLocal(host: host)
+            if allowsLocalHosts { return true }
+            if Self.isLocal(host: host) { return false }
+            return !resolvesToLocal(host)
+        }
+
+        /// Literal local names skip DNS. A lookup that fails or returns no address is refused.
+        private func resolvesToLocal(_ host: String) -> Bool {
+            if Self.isLiteralAddress(host) { return false }
+            let addresses = resolveAddresses(host)
+            guard !addresses.isEmpty else { return true }
+            return addresses.contains { Self.isLocal(host: $0) }
+        }
+
+        static func isLiteralAddress(_ host: String) -> Bool {
+            var name = host.lowercased()
+            if name.hasPrefix("["), name.hasSuffix("]") {
+                name = String(name.dropFirst().dropLast())
+            }
+            var v4 = in_addr()
+            if inet_pton(AF_INET, name, &v4) == 1 { return true }
+            var v6 = in6_addr()
+            return inet_pton(AF_INET6, name, &v6) == 1
+        }
+
+        static func systemResolvedAddresses(of host: String) -> [String] {
+            var hints = addrinfo()
+            hints.ai_family = AF_UNSPEC
+            hints.ai_socktype = SOCK_STREAM
+            var result: UnsafeMutablePointer<addrinfo>?
+            guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return [] }
+            defer { freeaddrinfo(first) }
+            var addresses: [String] = []
+            var ptr: UnsafeMutablePointer<addrinfo>? = first
+            while let info = ptr {
+                var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                let length = socklen_t(info.pointee.ai_addrlen)
+                if getnameinfo(
+                    info.pointee.ai_addr,
+                    length,
+                    &buffer,
+                    socklen_t(buffer.count),
+                    nil,
+                    0,
+                    NI_NUMERICHOST
+                ) == 0 {
+                    addresses.append(String(cString: buffer))
+                }
+                ptr = info.pointee.ai_next
+            }
+            return addresses
         }
 
         /// Never https → http, never off http(s), never into a host `permits` refuses.
@@ -67,10 +122,26 @@ enum WebLinkHTTP {
             if bytes[0] & 0xFE == 0xFC { return true } // fc00::/7
             if bytes[0] == 0xFF { return true } // multicast
             if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xFF, bytes[11] == 0xFF { // ::ffff:a.b.c.d
-                let v4 = bytes[12...].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-                return isLocalIPv4(v4)
+                return isLocalIPv4(ipv4(from: bytes, offset: 12))
+            }
+            // IPv4-compatible ::a.b.c.d (deprecated), including ::127.0.0.1.
+            if bytes[0..<12].allSatisfy({ $0 == 0 }) {
+                return isLocalIPv4(ipv4(from: bytes, offset: 12))
+            }
+            // NAT64 well-known prefix 64:ff9b::/96
+            if bytes[0] == 0x00, bytes[1] == 0x64, bytes[2] == 0xFF, bytes[3] == 0x9B,
+               bytes[4..<12].allSatisfy({ $0 == 0 }) {
+                return isLocalIPv4(ipv4(from: bytes, offset: 12))
+            }
+            // 6to4 2002::/16 — the next 32 bits are the embedded IPv4.
+            if bytes[0] == 0x20, bytes[1] == 0x02 {
+                return isLocalIPv4(ipv4(from: bytes, offset: 2))
             }
             return false
+        }
+
+        private static func ipv4(from bytes: [UInt8], offset: Int) -> UInt32 {
+            bytes[offset..<(offset + 4)].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
         }
     }
 

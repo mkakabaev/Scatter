@@ -9,7 +9,7 @@ extension WindowBackgroundDragView {
         var onClick: (() -> Void)?
         var contextMenuItems: [WindowBackgroundDragView.MenuItem] = []
         var onContextMenuOpen: (() -> Void)?
-        var onURLsDropped: ((PasteboardContents, CGPoint) -> Void)?
+        var onURLsDropped: ((PasteboardContents, CGPoint) -> Bool)?
         var onExternalDragChanged: ((Bool) -> Void)?
         var passesMouseEventsThrough = false
         /// True when this view is the canvas drop surface (set from `onURLsDropped != nil`).

@@ -12,14 +12,24 @@ final class WebLinkHTTPTests: XCTestCase {
         for host in local {
             XCTAssertTrue(WebLinkHTTP.FetchPolicy.isLocal(host: host), host)
         }
-        let remote = ["example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1111", "1e100.net"]
+        let remote = [
+            "example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1111", "1e100.net",
+            "::ffff:8.8.8.8", "2002:0808:0808::1",
+        ]
         for host in remote {
             XCTAssertFalse(WebLinkHTTP.FetchPolicy.isLocal(host: host), host)
+        }
+        let embeddedLocal = ["::127.0.0.1", "64:ff9b::127.0.0.1", "2002:7f00:1::1", "2002:c0a8:1::"]
+        for host in embeddedLocal {
+            XCTAssertTrue(WebLinkHTTP.FetchPolicy.isLocal(host: host), host)
         }
     }
 
     func testFetchPolicyKeepsPublicPagesOffLocalHosts() throws {
-        let policy = WebLinkHTTP.FetchPolicy(pageURL: try XCTUnwrap(URL(string: "https://example.com/")))
+        let policy = WebLinkHTTP.FetchPolicy(
+            pageURL: try XCTUnwrap(URL(string: "https://example.com/")),
+            resolveAddresses: { _ in ["1.1.1.1"] }
+        )
         XCTAssertTrue(policy.permits(try XCTUnwrap(URL(string: "https://cdn.example.com/icon.png"))))
         XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "http://192.168.1.1/favicon.ico"))))
         XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "http://[::1]:8080/icon.png"))))
@@ -29,8 +39,34 @@ final class WebLinkHTTPTests: XCTestCase {
         XCTAssertTrue(localPolicy.permits(try XCTUnwrap(URL(string: "http://127.0.0.1:3000/favicon.ico"))))
     }
 
+    func testFetchPolicyRefusesHostnameResolvingToLoopbackUnlessPageIsLocal() throws {
+        let resolve: @Sendable (String) -> [String] = { host in
+            host == "rebind.example" ? ["127.0.0.1"] : ["1.1.1.1"]
+        }
+        let policy = WebLinkHTTP.FetchPolicy(
+            pageURL: try XCTUnwrap(URL(string: "https://example.com/")),
+            resolveAddresses: resolve
+        )
+        XCTAssertFalse(policy.permits(try XCTUnwrap(URL(string: "https://rebind.example/icon.png"))))
+
+        let unresolved = WebLinkHTTP.FetchPolicy(
+            pageURL: try XCTUnwrap(URL(string: "https://example.com/")),
+            resolveAddresses: { _ in [] }
+        )
+        XCTAssertFalse(unresolved.permits(try XCTUnwrap(URL(string: "https://cdn.example.com/icon.png"))))
+
+        let localPolicy = WebLinkHTTP.FetchPolicy(
+            pageURL: try XCTUnwrap(URL(string: "http://localhost:3000/")),
+            resolveAddresses: resolve
+        )
+        XCTAssertTrue(localPolicy.permits(try XCTUnwrap(URL(string: "https://rebind.example/icon.png"))))
+    }
+
     func testFetchPolicyRefusesDowngradeRedirects() throws {
-        let policy = WebLinkHTTP.FetchPolicy(pageURL: try XCTUnwrap(URL(string: "https://example.com/")))
+        let policy = WebLinkHTTP.FetchPolicy(
+            pageURL: try XCTUnwrap(URL(string: "https://example.com/")),
+            resolveAddresses: { _ in ["1.1.1.1"] }
+        )
         let secure = try XCTUnwrap(URL(string: "https://example.com/a"))
         XCTAssertFalse(policy.permitsRedirect(from: secure, to: try XCTUnwrap(URL(string: "http://example.com/b"))))
         XCTAssertTrue(policy.permitsRedirect(from: secure, to: try XCTUnwrap(URL(string: "https://www.example.com/b"))))

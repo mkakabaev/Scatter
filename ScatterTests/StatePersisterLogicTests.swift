@@ -179,6 +179,11 @@ final class StatePersisterLogicTests: XCTestCase {
         XCTAssertNil(StatePersister.backupReferences(beside: stateURL))
     }
 
+    func testBackupReferencesNilWhenSupportDirectoryCannotBeListed() {
+        let missing = tempDir.appendingPathComponent("missing-dir/state.json")
+        XCTAssertNil(StatePersister.backupReferences(beside: missing))
+    }
+
     func testAdoptRestoredPastesRepointsForeignPasteToLocalCopy() throws {
         let local = try XCTUnwrap(PastedImageStore.savePNG(Data([0x89, 0x50, 0x4E, 0x47])))
         defer { try? FileManager.default.removeItem(at: local) }

@@ -87,14 +87,14 @@ struct SettingsView: View {
                     appearanceSlider(
                         title: "Column spacing",
                         value: store.state.settings.gridSpacingHorizontal,
-                        range: 0...48
+                        range: SnapToGrid.minGridSpacing...SnapToGrid.maxGridSpacing
                     ) { value in
                         store.updateSettings { $0.gridSpacingHorizontal = value.rounded() }
                     }
                     appearanceSlider(
                         title: "Row spacing",
                         value: store.state.settings.gridSpacingVertical,
-                        range: 0...48
+                        range: SnapToGrid.minGridSpacing...SnapToGrid.maxGridSpacing
                     ) { value in
                         store.updateSettings { $0.gridSpacingVertical = value.rounded() }
                     }

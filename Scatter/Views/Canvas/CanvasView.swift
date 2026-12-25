@@ -45,6 +45,14 @@ struct CanvasView: View {
         TileMetrics.tileHeight(iconSize: iconSize, labelSize: labelSize, titleLineLimit: titleLineLimit)
     }
 
+    /// Tile top-left so the icon center sits on `point` (drop / Add / paste-at-pointer).
+    func tileOrigin(centeringIconAt point: CGPoint) -> CGPoint {
+        CGPoint(
+            x: max(0, point.x - tileWidth / 2),
+            y: max(0, point.y - TileMetrics.verticalPadding - iconSize / 2)
+        )
+    }
+
     func paintedHeight(for item: LauncherItem) -> CGFloat {
         item.paintedHeight > 0
             ? item.paintedHeight

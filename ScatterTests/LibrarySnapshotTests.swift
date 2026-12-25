@@ -46,6 +46,34 @@ final class LibrarySnapshotTests: XCTestCase {
         )
     }
 
+    func testRestoreListingFitsDefaultCapsAndRejectsTinyCaps() throws {
+        let support = tempDir.appendingPathComponent("caps", isDirectory: true)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        var state = AppState.empty
+        state.collections = [AppState.Collection(name: "Apps", sortIndex: 0, items: [])]
+        try JSONEncoder().encode(state).write(to: support.appendingPathComponent("state.json"))
+        let archive = tempDir.appendingPathComponent("caps.scatterlib")
+        try LibrarySnapshot.export(from: support, to: archive)
+
+        let listing = try LibrarySnapshot.unzipListing(archive)
+        XCTAssertEqual(listing.entries, 2)
+        XCTAssertGreaterThan(listing.bytes, 0)
+        XCTAssertTrue(
+            LibrarySnapshot.archiveFitsRestoreLimits(
+                entryCount: listing.entries,
+                uncompressedBytes: listing.bytes
+            )
+        )
+        XCTAssertFalse(
+            LibrarySnapshot.archiveFitsRestoreLimits(
+                entryCount: listing.entries,
+                uncompressedBytes: listing.bytes,
+                maxEntries: 1,
+                maxBytes: 1
+            )
+        )
+    }
+
     func testExportRestoreRoundTrip() throws {
         let support = tempDir.appendingPathComponent("support", isDirectory: true)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)

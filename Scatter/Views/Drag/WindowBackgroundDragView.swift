@@ -130,8 +130,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     var contextMenuItems: [MenuItem] = []
     /// Called when the empty-area context menu is about to appear.
     var onContextMenuOpen: (() -> Void)? = nil
-    /// Pasteboard ingest result and drop point in flipped view coordinates.
-    var onURLsDropped: ((PasteboardContents, CGPoint) -> Void)? = nil
+    /// Pasteboard ingest result and drop point in flipped view coordinates. Return false when ingest refused.
+    var onURLsDropped: ((PasteboardContents, CGPoint) -> Bool)? = nil
     /// True while an accepted Finder/browser drag is inside this view. Fired only on transitions.
     var onExternalDragChanged: ((Bool) -> Void)? = nil
     /// When true, ordinary clicks pass through (`hitTest` returns nil). Drag routing still

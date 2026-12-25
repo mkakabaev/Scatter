@@ -9,8 +9,8 @@ extension AppStore {
             $0.settings.iconSize = TileMetrics.clampedIconSize($0.settings.iconSize)
             $0.settings.labelSize = TileMetrics.clampedLabelSize($0.settings.labelSize)
             $0.settings.titleLineLimit = TileMetrics.clampedTitleLineLimit($0.settings.titleLineLimit)
-            $0.settings.gridSpacingHorizontal = $0.settings.gridSpacingHorizontal.rounded()
-            $0.settings.gridSpacingVertical = $0.settings.gridSpacingVertical.rounded()
+            $0.settings.gridSpacingHorizontal = SnapToGrid.clampedGridSpacing($0.settings.gridSpacingHorizontal)
+            $0.settings.gridSpacingVertical = SnapToGrid.clampedGridSpacing($0.settings.gridSpacingVertical)
             $0.settings.emptyRowHeightFactor = SnapToGrid.clampedEmptyRowHeightFactor(
                 $0.settings.emptyRowHeightFactor
             )
