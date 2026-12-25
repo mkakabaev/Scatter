@@ -66,6 +66,24 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.stickyCommitWindow, execute: commit)
     }
 
+    /// Swap the previewed file while the session stays in its current peek / sticky state.
+    /// Pass `cleanup` when the preview file is owned (e.g. temp `.webloc`); runs on the next swap or session end.
+    func reloadVisiblePreview(fileURL url: URL, cleanup: (() -> Void)? = nil) {
+        guard isSessionActive else {
+            cleanup?()
+            return
+        }
+        replacePreviewFile(url, cleanup: cleanup)
+        let reloaded = MainActor.assumeIsolated { () -> Bool in
+            guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
+            panel.reloadData()
+            return true
+        }
+        if !reloaded {
+            orderFrontIfNeeded(makeKey: presentation == .sticky)
+        }
+    }
+
     /// Context menu: sticky panel immediately (no Space hold timing). Reloads if already sticky.
     /// Pass `cleanup` when the preview file is owned (e.g. temp `.webloc`); runs on session end.
     func showSticky(fileURL url: URL, cleanup: (() -> Void)? = nil) {
@@ -103,12 +121,10 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
             panel.orderOut(nil)
             return true
         }
-        guard orderedOut else {
-            endSession(notify: false)
-            return
-        }
         if isSessionActive {
             endSession(notify: true)
+        } else if !orderedOut {
+            endSession(notify: false)
         }
     }
 

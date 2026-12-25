@@ -18,7 +18,7 @@ extension AppStore {
             Feedback.somethingWentWrong()
             return
         }
-        presentQuickLook(target, spacePress: true)
+        presentQuickLook(target, itemID: item.id, spacePress: true)
     }
 
     /// Completes a press started by `handleSpacePreviewKeyDown` (must run even when QL stole key).
@@ -32,7 +32,60 @@ extension AppStore {
             Feedback.somethingWentWrong()
             return
         }
-        presentQuickLook(target, spacePress: false)
+        presentQuickLook(target, itemID: item.id, spacePress: false)
+    }
+
+    /// Arrow keys while Quick Look is up: same canvas neighbor rules, then reload the preview.
+    /// Navigates from the previewed tile (context Quick Look may not match canvas selection).
+    /// Unpreviewable neighbor or no neighbor → `false` (caller beeps); selection and preview stay.
+    @discardableResult
+    func moveQuickLookSelection(_ direction: CanvasArrowNavigation.Direction) -> Bool {
+        guard QuickLookPreview.shared.isSessionActive else {
+            return moveCanvasSelection(direction)
+        }
+        if isMultiSelecting {
+            guard moveCanvasSelection(direction) else { return false }
+            return reloadQuickLookForSelection()
+        }
+        let items = visibleItems
+        let currentID = quickLookPreviewItemID ?? selectedItemID
+        guard let current = items.first(where: { $0.id == currentID }) else {
+            return false
+        }
+        guard let neighbor = CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction) else {
+            return false
+        }
+        guard let target = quickLookTarget(for: neighbor) else {
+            return false
+        }
+        setCanvasSelection(neighbor.id)
+        quickLookPreviewItemID = neighbor.id
+        QuickLookPreview.shared.reloadVisiblePreview(
+            fileURL: target.previewFileURL,
+            cleanup: { target.cleanup() }
+        )
+        return true
+    }
+
+    func clearQuickLookPreviewItem() {
+        quickLookPreviewItemID = nil
+    }
+
+    /// After a multi-select collapse, point Quick Look at the sole selected tile.
+    private func reloadQuickLookForSelection() -> Bool {
+        guard let id = selectedItemID,
+              let item = visibleItems.first(where: { $0.id == id }),
+              let target = quickLookTarget(for: item)
+        else {
+            QuickLookPreview.shared.close()
+            return false
+        }
+        quickLookPreviewItemID = item.id
+        QuickLookPreview.shared.reloadVisiblePreview(
+            fileURL: target.previewFileURL,
+            cleanup: { target.cleanup() }
+        )
+        return true
     }
 
     /// File/app/folder path on disk, or a temp `.webloc` for http(s) URL tiles (Finder-style page preview).
@@ -56,7 +109,8 @@ extension AppStore {
         )
     }
 
-    private func presentQuickLook(_ target: any QuickLookTarget, spacePress: Bool) {
+    private func presentQuickLook(_ target: any QuickLookTarget, itemID: UUID, spacePress: Bool) {
+        quickLookPreviewItemID = itemID
         let cleanup = { target.cleanup() }
         if spacePress {
             QuickLookPreview.shared.beginSpacePress(fileURL: target.previewFileURL, cleanup: cleanup)

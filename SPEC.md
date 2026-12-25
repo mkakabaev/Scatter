@@ -228,8 +228,8 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | Click | Sole-select then primary open; hide **only on success**. Option keeps window. Modifiers come from the mouse-up event, not a later flags read |
 | Return (canvas) | Open sole `selectedItemID`; hide on success. ⌘Return = Reveal (Option keeps). Missing/stale → pointer-hit or beep. Off while multi |
 | Return (search) | Open highlighted hit; ⌘Return = Reveal; Option keeps |
-| Space (canvas) | Quick Look for sole selection when previewable. File URL or temp `.webloc` for URL tiles. Missing/stale → pointer-hit or beep. Peek + sticky timing: `QuickLookPreview`. Never type-to-search. Off while multi / search / blocking UI |
-| Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection |
+| Space (canvas) | Quick Look for sole selection when previewable. File URL or temp `.webloc` for URL tiles. Missing/stale → pointer-hit or beep. Peek + sticky timing: `QuickLookPreview`. Never type-to-search. Off while multi / search / blocking UI. While the session is up, arrows move selection with the same `CanvasArrowNavigation` rules and reload the preview (`AppStore.moveQuickLookSelection`) |
+| Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection. First arrow then navigates from the previewed tile and adopts that neighbor as the canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
 | Empty-canvas drag | Selection box: set = every tile whose tile frame (icon + title) the box touches, live; box clamped to the canvas. Replaces the set — no Shift / ⌘ variants. Never opens. Press without movement = empty-canvas click. Escape mid-box restores the prior set (`WindowBackgroundDrag+Marquee`) |
@@ -238,7 +238,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Sole selection: top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap to the last tile on earlier rows / first tile on later rows). No neighbor → beep, selection stays. Multi → collapse to top-left selected tile. Search moves highlight only |
+| Arrows | Sole selection: top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap to the last tile on earlier rows / first tile on later rows). No neighbor → beep, selection stays. Multi → collapse to top-left selected tile. Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
@@ -362,7 +362,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Many-item `beginDraggingSession` lays items out on a concurrent queue: anything AppKit calls there on the drag source (`isFlipped`, `imageComponentsProvider`) must be `nonisolated` or Swift 6 traps (`dispatch_assert_queue_fail`, ~16+ tiles).
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
-- Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`).
+- Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`). Sticky QL is key, so canvas arrows while a session is up also bypass that gate and reload the preview (`moveQuickLookSelection`).
 - Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
 - Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, drag grid without the new tile) — a probe at the tile's top-left lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

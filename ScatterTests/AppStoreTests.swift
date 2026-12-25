@@ -13,6 +13,7 @@ final class AppStoreTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        QuickLookPreview.shared.close()
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -288,6 +289,56 @@ final class AppStoreTests: XCTestCase {
         f.store.replaceCanvasSelection([f.items[1], f.items[3]])
         XCTAssertTrue(f.store.moveCanvasSelection(.right))
         XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]], "C is top-left of the multi set")
+    }
+
+    func testQuickLookArrowsMoveSelectionAndKeepTheSession() throws {
+        let f = makeFixture()
+        let first = try item(f, 0)
+        f.store.setCanvasSelection(first.id)
+        f.store.showQuickLook(for: first)
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+        XCTAssertEqual(f.store.quickLookPreviewItemID, first.id)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1])
+        XCTAssertEqual(f.store.quickLookPreviewItemID, f.items[1])
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive, "arrow must not dismiss Quick Look")
+
+        XCTAssertFalse(f.store.moveQuickLookSelection(.down), "no neighbor below a single row")
+        XCTAssertEqual(f.store.selectedItemID, f.items[1])
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+    }
+
+    func testContextQuickLookArrowsNavigateFromThePreviewedTile() throws {
+        let f = makeFixture()
+        f.store.setCanvasSelection(f.items[0])
+        let previewed = try item(f, 2)
+        f.store.showQuickLook(for: previewed)
+        XCTAssertEqual(f.store.selectedItemID, f.items[0], "context Quick Look leaves canvas selection")
+        XCTAssertEqual(f.store.quickLookPreviewItemID, previewed.id)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "left from the previewed last tile, not from the canvas selection")
+        XCTAssertEqual(f.store.quickLookPreviewItemID, f.items[1])
+    }
+
+    func testQuickLookArrowStaysWhenNeighborIsNotPreviewable() throws {
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("gone.txt").path,
+            displayName: "Gone",
+            position: .zero,
+            gridColumn: 1
+        )
+        let present = Self.link("Here", column: 0, row: 0)
+        let f = makeFixture(items: { [present, missing] })
+        f.store.setCanvasSelection(present.id)
+        f.store.showQuickLook(for: present)
+
+        XCTAssertFalse(f.store.moveQuickLookSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, present.id)
+        XCTAssertEqual(f.store.quickLookPreviewItemID, present.id)
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
     }
 
     // MARK: - Option-copy to another collection

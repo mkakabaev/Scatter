@@ -42,6 +42,9 @@ final class AppStore {
 
     /// Two or more tiles selected (multi context menu; no open / arrows / Space).
     var isMultiSelecting: Bool { selectedItemIDs.count >= 2 }
+
+    /// Tile currently shown in Quick Look. May differ from canvas selection after a context-menu preview.
+    var quickLookPreviewItemID: UUID?
     
     var isMainWindowVisible: Bool = false
     /// Bumped on every hidden → visible show. A slow launch confirmed after a hide + re-show

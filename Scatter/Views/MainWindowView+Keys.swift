@@ -33,6 +33,17 @@ extension MainWindowView {
         }
 
         guard store.isMainWindowVisible else { return event }
+
+        // Sticky QL is key, so the launcher-key gate below would drop arrows. Peek keeps the
+        // launcher key; still route arrows here so the preview follows the new selection.
+        if event.type == .keyDown,
+           QuickLookPreview.shared.isSessionActive,
+           !store.isPresentingBlockingUI,
+           !Self.isEditingText(),
+           Self.isUnmodifiedArrow(event) {
+            moveCanvasSelection(keyCode: event.keyCode)
+            return nil
+        }
         // Colors can be key while the well still forwards cancel to the launcher.
         // Swallow Escape here so we close the picker and never hide the window — only for the
         // launcher's own Colors session, with the launcher or Colors key and no alert up
@@ -275,8 +286,24 @@ extension MainWindowView {
         default: direction = nil
         }
         guard let direction else { return }
-        if !store.moveCanvasSelection(direction) {
+        let moved = QuickLookPreview.shared.isSessionActive
+            ? store.moveQuickLookSelection(direction)
+            : store.moveCanvasSelection(direction)
+        if !moved {
             Feedback.somethingWentWrong()
         }
+    }
+
+    /// Arrow with no Command / Option / Control (Shift alone is fine).
+    private static func isUnmodifiedArrow(_ event: NSEvent) -> Bool {
+        switch KeyCode(rawValue: event.keyCode) {
+        case .leftArrow, .rightArrow, .downArrow, .upArrow:
+            break
+        default:
+            return false
+        }
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function, .shift])
+        return mods.isEmpty
     }
 }

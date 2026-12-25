@@ -364,7 +364,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FieldEditorStyle.warm(in: window)
         mainWindow = window
         QuickLookPreview.shared.onSessionEnd = { [weak self] in
-            guard let self, self.store.isMainWindowVisible else { return }
+            guard let self else { return }
+            self.store.clearQuickLookPreviewItem()
+            guard self.store.isMainWindowVisible else { return }
             self.bringMainWindowToFront()
         }
     }
