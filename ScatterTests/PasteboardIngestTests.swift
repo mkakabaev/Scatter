@@ -49,7 +49,7 @@ final class PasteboardIngestTests: XCTestCase {
     func testShallowPasteCheckAcceptsImageTypeWithoutDecoding() {
         pasteboard.setData(Data([0x00]), forType: .png)
         XCTAssertTrue(PasteboardIngest.containsIngestiblePayload(on: pasteboard))
-        XCTAssertNil(PasteboardIngest.imagePNGData(from: pasteboard))
+        XCTAssertNil(PasteboardIngest.imagePayload(from: pasteboard))
 
         pasteboard.clearContents()
         pasteboard.setData(Data([0xFF]), forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
@@ -99,7 +99,7 @@ final class PasteboardIngestTests: XCTestCase {
         let contents = PasteboardIngest.read(from: pasteboard)
         XCTAssertTrue(contents.isEmpty)
         XCTAssertFalse(contents.offeredFilePaths)
-        XCTAssertNotNil(PasteboardIngest.imagePNGData(from: pasteboard))
+        XCTAssertNotNil(PasteboardIngest.imagePayload(from: pasteboard))
     }
 
     func testCopyLinkRoundTripKeepsTitleAndURLText() {
@@ -191,6 +191,7 @@ final class PasteboardIngestTests: XCTestCase {
         let managed = materialized.items[0].url
         defer { PastedImageStore.removeIfManaged(managed) }
         XCTAssertTrue(PastedImageStore.isManaged(managed))
+        XCTAssertEqual(managed.pathExtension.lowercased(), "png")
         XCTAssertNotEqual(
             managed.resolvingSymlinksInPath().path,
             temp.resolvingSymlinksInPath().path
@@ -276,14 +277,124 @@ final class PasteboardIngestTests: XCTestCase {
         XCTAssertFalse(PastedImageStore.isManaged(contents.items[0].url))
     }
 
+    func testJPEGPasteKeepsOriginalBytes() throws {
+        let jpeg = try XCTUnwrap(Self.tinyJPEGData())
+        pasteboard.setData(jpeg, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "jpeg")
+        XCTAssertEqual(payload.data, jpeg)
+    }
+
+    func testGIFPasteKeepsOriginalBytes() throws {
+        let gif = try XCTUnwrap(Self.tinyGIFData())
+        pasteboard.setData(gif, forType: NSPasteboard.PasteboardType(UTType.gif.identifier))
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "gif")
+        XCTAssertEqual(payload.data, gif)
+    }
+
+    func testWebPPasteKeepsOriginalBytes() throws {
+        let webp = try XCTUnwrap(Self.tinyWebPData())
+        pasteboard.setData(webp, forType: NSPasteboard.PasteboardType("org.webmproject.webp"))
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "webp")
+        XCTAssertEqual(payload.data, webp)
+    }
+
+    func testPublicWebPPasteKeepsOriginalBytes() throws {
+        let webp = try XCTUnwrap(Self.tinyWebPData())
+        pasteboard.setData(webp, forType: NSPasteboard.PasteboardType("public.webp"))
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "webp")
+        XCTAssertEqual(payload.data, webp)
+    }
+
+    func testJPEGPreferredOverPNGTranscode() throws {
+        let jpeg = try XCTUnwrap(Self.tinyJPEGData())
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setData(jpeg, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "jpeg")
+        XCTAssertEqual(payload.data, jpeg)
+    }
+
+    func testTIFFOnlyPasteFallsBackToPNG() throws {
+        let png = try XCTUnwrap(Self.tinyPNGData())
+        let image = try XCTUnwrap(NSImage(data: png))
+        pasteboard.setData(try XCTUnwrap(image.tiffRepresentation), forType: .tiff)
+
+        let payload = try XCTUnwrap(PasteboardIngest.imagePayload(from: pasteboard))
+        XCTAssertEqual(payload.fileExtension, "png")
+        XCTAssertEqual(Array(payload.data.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    }
+
+    func testFilePromiseWithJPEGMaterializesJPEG() throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-screenshot-\(UUID().uuidString).jpg")
+        let jpeg = try XCTUnwrap(Self.tinyJPEGData())
+        XCTAssertNoThrow(try jpeg.write(to: temp))
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        pasteboard.writeObjects([temp as NSURL])
+        pasteboard.setData(jpeg, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+        pasteboard.setString("public.jpeg", forType: .promisedFileContentType)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        let materialized = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(materialized.items.count, 1)
+        let managed = materialized.items[0].url
+        defer { PastedImageStore.removeIfManaged(managed) }
+        XCTAssertTrue(PastedImageStore.isManaged(managed))
+        XCTAssertEqual(managed.pathExtension.lowercased(), "jpeg")
+        XCTAssertEqual(try Data(contentsOf: managed), jpeg)
+    }
+
+    func testFilePromiseWithWebPMaterializesWebP() throws {
+        let webp = try XCTUnwrap(Self.tinyWebPData())
+        pasteboard.setString("https://example.com/cat.webp", forType: .URL)
+        pasteboard.setData(webp, forType: NSPasteboard.PasteboardType("org.webmproject.webp"))
+        pasteboard.setString("org.webmproject.webp", forType: .promisedFileContentType)
+        pasteboard.setData(Data([0x00]), forType: .filePromiseItemMetaData)
+
+        let contents = PasteboardIngest.readMaterializingFilePromises(from: pasteboard)
+        XCTAssertEqual(contents.items.count, 1)
+        let managed = contents.items[0].url
+        defer { PastedImageStore.removeIfManaged(managed) }
+        XCTAssertTrue(PastedImageStore.isManaged(managed))
+        XCTAssertEqual(managed.pathExtension.lowercased(), "webp")
+        XCTAssertEqual(try Data(contentsOf: managed), webp)
+    }
+
     private static func tinyPNGData() -> Data? {
+        tinyBitmapRep()?.representation(using: .png, properties: [:])
+    }
+
+    private static func tinyJPEGData() -> Data? {
+        tinyBitmapRep()?.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
+
+    private static func tinyGIFData() -> Data? {
+        tinyBitmapRep()?.representation(using: .gif, properties: [:])
+    }
+
+    /// 1×1 lossy WebP. ImageIO can read this; this Mac cannot encode WebP.
+    private static func tinyWebPData() -> Data? {
+        Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+    }
+
+    private static func tinyBitmapRep() -> NSBitmapImageRep? {
         let image = NSImage(size: NSSize(width: 1, height: 1))
         image.lockFocus()
         NSColor.red.setFill()
         NSRect(x: 0, y: 0, width: 1, height: 1).fill()
         image.unlockFocus()
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
+        guard let tiff = image.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)
     }
 }

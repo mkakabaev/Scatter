@@ -101,6 +101,20 @@ final class PastedImageStoreTests: XCTestCase {
         XCTAssertEqual(owned.items[1].url, foreign, "unmanaged files are ingested as-is")
     }
 
+    func testSaveAndDuplicateKeepJPEGExtension() throws {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        let url = try XCTUnwrap(PastedImageStore.save(jpeg, fileExtension: "jpeg"))
+        createdManagedURLs.append(url)
+        XCTAssertEqual(url.pathExtension.lowercased(), "jpeg")
+        XCTAssertEqual(try Data(contentsOf: url), jpeg)
+
+        let copy = try XCTUnwrap(PastedImageStore.duplicateIfManaged(url))
+        createdManagedURLs.append(copy)
+        XCTAssertEqual(copy.pathExtension.lowercased(), "jpeg")
+        XCTAssertNotEqual(copy.standardizedFileURL, url.standardizedFileURL)
+        XCTAssertEqual(try Data(contentsOf: copy), jpeg)
+    }
+
     func testFreshlyMaterializedPasteIsNotCopiedAgain() throws {
         let fresh = try makeManagedFile(byteCount: 16)
         let owned = try XCTUnwrap(PasteboardContents.materializedPaste(fresh).owningManagedPastes())

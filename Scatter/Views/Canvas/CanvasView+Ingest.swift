@@ -213,8 +213,8 @@ extension CanvasView {
         var contents = PasteboardIngest.read(from: pasteboard)
         if contents.isEmpty {
             guard !contents.offeredFilePaths,
-                  let png = PasteboardIngest.imagePNGData(from: pasteboard),
-                  let fileURL = PastedImageStore.savePNG(png) else {
+                  let image = PasteboardIngest.imagePayload(from: pasteboard),
+                  let fileURL = PastedImageStore.save(image.data, fileExtension: image.fileExtension) else {
                 Feedback.somethingWentWrong()
                 return
             }

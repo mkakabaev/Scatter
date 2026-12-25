@@ -57,7 +57,7 @@ workspace "Scatter" "C4 model of the Scatter macOS menu-bar launcher." {
           quickLookPreview = component "Quick Look preview" "Space peek and sticky preview sessions." "" "Service"
         }
       }
-      libraryStore = container "Application Support library" "state.json, icons/, pasted-images/. One folder per identity." "JSON + PNG files" "Database"
+      libraryStore = container "Application Support library" "state.json, icons/, pasted-images/. One folder per identity." "JSON + sidecar files" "Database"
       snapshotArchive = container "Library snapshot" ".scatterlib zip: state.json, icons/, pasted-images/, manifest.json." "Zip archive" "Database"
     }
 

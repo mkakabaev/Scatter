@@ -24,7 +24,7 @@ struct FileExtension: RawRepresentable, Hashable, Sendable {
     /// macOS internet shortcut (`.webloc`) for URL drag and Quick Look.
     static let webloc = Self("webloc")
 
-    /// Icon sidecar and managed pasted-image bitmap (`.png`).
+    /// Icon sidecar bitmap, and the fallback managed-paste encoding (`.png`).
     static let png = Self("png")
 
     /// Extension with leading dot (e.g. `".webloc"`).

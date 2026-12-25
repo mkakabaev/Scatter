@@ -1,5 +1,13 @@
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
+
+/// Encoded bitmap ready to write under `pasted-images/`.
+struct PasteboardImage: Equatable {
+    var data: Data
+    /// Filename extension without a leading dot (`png`, `jpeg`, `webp`, …).
+    var fileExtension: String
+}
 
 /// One pasteboard parse for Finder / browser / editor drop and ⌘V.
 struct PasteboardContents {
@@ -54,7 +62,7 @@ struct PasteboardContents {
 
 enum PasteboardIngest {
     /// Type-level “could ⌘V ingest this?” check for enabling Paste. Does not stat files or decode images.
-    /// A later `read` / `imagePNGData` may still be empty (missing paths, undecodable bitmap).
+    /// A later `read` / `imagePayload` may still be empty (missing paths, undecodable bitmap).
     static func containsIngestiblePayload(on pasteboard: NSPasteboard) -> Bool {
         let candidates: [NSPasteboard.PasteboardType] = [
             .fileURL,
@@ -99,7 +107,9 @@ enum PasteboardIngest {
         guard containsFilePromise(on: pasteboard),
               plain.items.allSatisfy({ !$0.url.isFileURL || isTemporaryPromiseFile($0.url) })
         else { return plain }
-        let saved = promisedImagePNGs(on: pasteboard).compactMap(PastedImageStore.savePNG)
+        let saved = promisedImages(on: pasteboard).compactMap {
+            PastedImageStore.save($0.data, fileExtension: $0.fileExtension)
+        }
         guard !saved.isEmpty else { return refusingTemporaryPromiseFiles(plain) }
         return PasteboardContents(items: saved.map { .init(url: $0, title: nil) }, materializedPastes: saved)
     }
@@ -118,14 +128,15 @@ enum PasteboardIngest {
         return path.hasPrefix("/var/folders/") || path.hasPrefix("/private/var/folders/")
     }
 
-    /// One PNG per pasteboard item that carries a bitmap; else the pasteboard-level bitmap.
-    private static func promisedImagePNGs(on pasteboard: NSPasteboard) -> [Data] {
-        let perItem = (pasteboard.pasteboardItems ?? []).compactMap { item -> Data? in
-            if let png = item.data(forType: .png), looksLikeImage(png) { return png }
-            return item.data(forType: .tiff).flatMap(pngData(fromImageData:))
+    /// One image per pasteboard item that carries a bitmap; else the pasteboard-level bitmap.
+    private static func promisedImages(on pasteboard: NSPasteboard) -> [PasteboardImage] {
+        let perItem = (pasteboard.pasteboardItems ?? []).compactMap { item in
+            imagePayload(types: item.types, dataFor: item.data(forType:), images: {
+                (item.data(forType: .tiff)).flatMap { NSImage(data: $0) }.map { [$0] }
+            })
         }
         if !perItem.isEmpty { return perItem }
-        return imagePNGData(from: pasteboard).map { [$0] } ?? []
+        return imagePayload(from: pasteboard).map { [$0] } ?? []
     }
 
     /// Drag-accept check: existing file/URL ingest, or a file-promise that still advertises an image type.
@@ -172,7 +183,7 @@ enum PasteboardIngest {
 
     /// Prefer on-disk file URLs; otherwise VS Code/Cursor `code/file-list`; otherwise http(s); otherwise
     /// any file or http(s) `NSURL`.
-    /// Does not read raw bitmap pastes — those are ⌘V-only via `imagePNGData(from:)`.
+    /// Does not read raw bitmap pastes — those are ⌘V-only via `imagePayload(from:)`.
     static func read(from pasteboard: NSPasteboard) -> PasteboardContents {
         if let files = pasteboard.readObjects(
             forClasses: [NSURL.self],
@@ -232,26 +243,109 @@ enum PasteboardIngest {
     }
 
     /// Raw clipboard bitmap for ⌘V when `read(from:)` is empty (screenshots, Copy Image, Preview).
-    /// Prefers PNG bytes; otherwise TIFF / `NSImage` → PNG. Nil when nothing drawable is present.
-    static func imagePNGData(from pasteboard: NSPasteboard) -> Data? {
-        if let png = pasteboard.data(forType: .png), looksLikeImage(png) {
+    /// Keeps original encoded bytes (JPEG / GIF / HEIC / WebP / PNG / …) when those are still on
+    /// the pasteboard. TIFF-only pixels become PNG. Nil when nothing drawable is present.
+    static func imagePayload(from pasteboard: NSPasteboard) -> PasteboardImage? {
+        imagePayload(
+            types: pasteboard.types ?? [],
+            dataFor: pasteboard.data(forType:),
+            images: { pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage] }
+        )
+    }
+
+    /// Prefer a non-PNG original (macOS synthesizes TIFF, and some sources add PNG, beside it).
+    /// PNG stays PNG. TIFF / `NSImage` fallback encodes PNG.
+    private static func imagePayload(
+        types: [NSPasteboard.PasteboardType],
+        dataFor: (NSPasteboard.PasteboardType) -> Data?,
+        images: () -> [NSImage]?
+    ) -> PasteboardImage? {
+        let imageTypes = types.compactMap { type -> (NSPasteboard.PasteboardType, UTType)? in
+            guard let uti = UTType(type.rawValue), uti.conforms(to: .image) else { return nil }
+            return (type, uti)
+        }
+
+        if let original = firstEncodedImage(
+            in: imageTypes.filter { !isInterchangeOrPNG($0.1) },
+            dataFor: dataFor
+        ) {
+            return original
+        }
+        if let png = firstEncodedImage(
+            in: imageTypes.filter { $0.1.conforms(to: .png) },
+            dataFor: dataFor,
+            allowNSImage: true
+        ) {
             return png
         }
-        if let tiff = pasteboard.data(forType: .tiff), let png = pngData(fromImageData: tiff) {
-            return png
+        if let tiffType = imageTypes.first(where: { $0.1.conforms(to: .tiff) })?.0,
+           let tiff = dataFor(tiffType),
+           let png = pngData(fromImageData: tiff) {
+            return PasteboardImage(data: png, fileExtension: FileExtension.png.rawValue)
         }
-        if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
-           let image = images.first,
+        if let image = images()?.first,
            let tiff = image.tiffRepresentation,
            let png = pngData(fromImageData: tiff) {
-            return png
+            return PasteboardImage(data: png, fileExtension: FileExtension.png.rawValue)
         }
         return nil
     }
 
-    private static func looksLikeImage(_ data: Data) -> Bool {
+    private static func firstEncodedImage(
+        in types: [(NSPasteboard.PasteboardType, UTType)],
+        dataFor: (NSPasteboard.PasteboardType) -> Data?,
+        allowNSImage: Bool = false
+    ) -> PasteboardImage? {
+        for (type, uti) in types {
+            guard let ext = filenameExtension(for: uti),
+                  let data = dataFor(type),
+                  isEncodedImage(data, expected: uti, allowNSImage: allowNSImage)
+            else { continue }
+            return PasteboardImage(data: data, fileExtension: ext)
+        }
+        return nil
+    }
+
+    /// TIFF is the pasteboard interchange bitmap; PNG is often a transcode beside the original.
+    private static func isInterchangeOrPNG(_ type: UTType) -> Bool {
+        type.conforms(to: .tiff) || type.conforms(to: .png)
+    }
+
+    private static func filenameExtension(for type: UTType) -> String? {
+        guard let ext = type.preferredFilenameExtension?.lowercased(),
+              !ext.isEmpty,
+              ext != "tiff",
+              ext != "tif"
+        else { return nil }
+        return ext
+    }
+
+    /// ImageIO type must match the advertised UTI so mislabeled bytes are not saved as-is.
+    private static func isEncodedImage(_ data: Data, expected: UTType, allowNSImage: Bool) -> Bool {
         guard !data.isEmpty else { return false }
-        return NSImage(data: data) != nil
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        if let source = CGImageSourceCreateWithData(data as CFData, options),
+           CGImageSourceGetCount(source) >= 1 {
+            guard let raw = CGImageSourceGetType(source) as String?, let actual = UTType(raw) else {
+                return true
+            }
+            return typesMatch(actual, expected)
+        }
+        return allowNSImage && NSImage(data: data) != nil
+    }
+
+    private static func typesMatch(_ actual: UTType, _ expected: UTType) -> Bool {
+        if actual == expected || actual.conforms(to: expected) || expected.conforms(to: actual) {
+            return true
+        }
+        // `public.webp` and `org.webmproject.webp` do not conform to each other.
+        return isWebP(actual) && isWebP(expected)
+    }
+
+    private static func isWebP(_ type: UTType) -> Bool {
+        type.identifier == "org.webmproject.webp"
+            || type.identifier == "public.webp"
+            || type.preferredFilenameExtension?.lowercased() == "webp"
     }
 
     private static func pngData(fromImageData data: Data) -> Data? {

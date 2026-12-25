@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.png` — owned by Scatter.
+/// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.<ext>` — owned by Scatter.
 enum PastedImageStore {
     private static var directory: URL {
         AppIdentity.applicationSupportDirectory
@@ -53,8 +53,13 @@ enum PastedImageStore {
 
     /// Write PNG bytes; returns the new file URL or nil on failure.
     static func savePNG(_ data: Data) -> URL? {
+        save(data, fileExtension: FileExtension.png.rawValue)
+    }
+
+    /// Write image bytes with `fileExtension`; returns the new file URL or nil on failure.
+    static func save(_ data: Data, fileExtension: String) -> URL? {
         ensureDirectory()
-        let url = uniquePNGURL()
+        let url = uniqueURL(fileExtension: sanitizedExtension(fileExtension))
         do {
             try data.write(to: url, options: [.atomic])
             return url
@@ -104,7 +109,7 @@ enum PastedImageStore {
     static func duplicateIfManaged(_ url: URL) -> URL? {
         guard isManaged(url) else { return nil }
         ensureDirectory()
-        let dest = uniquePNGURL()
+        let dest = uniqueURL(fileExtension: sanitizedExtension(url.pathExtension))
         do {
             try FileManager.default.copyItem(at: url, to: dest)
             return dest
@@ -118,7 +123,7 @@ enum PastedImageStore {
     private static let dragTempFolderPrefix = "scatter-paste-"
 
     /// Temp copy for external drag under `FileManager.temporaryDirectory` /
-    /// `scatter-paste-<uuid>/<filename>.png`. Always a real file (never a symlink — a consumer
+    /// `scatter-paste-<uuid>/<filename>`. Always a real file (never a symlink — a consumer
     /// could follow it into the owned file); `copyItem` clones on APFS, so large pastes stay cheap.
     /// Never put the live Application Support path on the pasteboard.
     static func makeDragTempCopy(of url: URL) -> URL? {
@@ -144,18 +149,28 @@ enum PastedImageStore {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    private static func uniquePNGURL() -> URL {
+    private static func uniqueURL(fileExtension: String) -> URL {
+        let dotted = ".\(fileExtension)"
         let stamp = Self.fileNameDateFormatter.string(from: Date())
-        var candidate = directory.appendingPathComponent("Pasted Image \(stamp)\(FileExtension.png.dotted)", isDirectory: false)
+        var candidate = directory.appendingPathComponent("Pasted Image \(stamp)\(dotted)", isDirectory: false)
         var suffix = 2
         while FileManager.default.fileExists(atPath: candidate.path) {
             candidate = directory.appendingPathComponent(
-                "Pasted Image \(stamp) \(suffix)\(FileExtension.png.dotted)",
+                "Pasted Image \(stamp) \(suffix)\(dotted)",
                 isDirectory: false
             )
             suffix += 1
         }
         return candidate
+    }
+
+    /// Lowercase alphanumeric extension; anything else becomes `png`.
+    private static func sanitizedExtension(_ raw: String) -> String {
+        let ext = raw.lowercased()
+        guard !ext.isEmpty, ext.allSatisfy({ $0.isLetter || $0.isNumber }) else {
+            return FileExtension.png.rawValue
+        }
+        return ext
     }
 
     private static let fileNameDateFormatter: DateFormatter = {

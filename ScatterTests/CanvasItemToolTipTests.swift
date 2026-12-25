@@ -30,7 +30,39 @@ final class CanvasItemToolTipTests: XCTestCase {
         )
         let sizeText = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
 
-        XCTAssertEqual(tooltip, "Shot\n32 × 16 · \(sizeText)")
+        XCTAssertEqual(tooltip, "Shot\n32 × 16 · PNG · \(sizeText)")
+    }
+
+    func testManagedJPEGPasteTooltipIncludesJPEGType() throws {
+        let jpeg = try XCTUnwrap(Self.jpegData(width: 20, height: 10))
+        let url = try XCTUnwrap(PastedImageStore.save(jpeg, fileExtension: "jpeg"))
+        createdManagedURLs.append(url)
+        let item = pasteItem(url: url, name: "Photo")
+
+        let tooltip = CanvasItemToolTip.string(for: item)
+        let bytes = try XCTUnwrap(
+            (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize
+        )
+        let sizeText = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+
+        XCTAssertEqual(tooltip, "Photo\n20 × 10 · JPEG · \(sizeText)")
+    }
+
+    func testManagedWebPPasteTooltipIncludesWebPType() throws {
+        let webp = try XCTUnwrap(Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"))
+        let url = try XCTUnwrap(PastedImageStore.save(webp, fileExtension: "webp"))
+        createdManagedURLs.append(url)
+        let item = pasteItem(url: url, name: "Cat")
+
+        let tooltip = CanvasItemToolTip.string(for: item)
+        let bytes = try XCTUnwrap(
+            (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize
+        )
+        let sizeText = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+
+        XCTAssertTrue(tooltip.hasPrefix("Cat\n"), tooltip)
+        XCTAssertTrue(tooltip.contains(" · WEBP · "), tooltip)
+        XCTAssertTrue(tooltip.hasSuffix(sizeText), tooltip)
     }
 
     func testUnmanagedImageKeepsDisplayNameOnly() throws {
@@ -106,5 +138,21 @@ final class CanvasItemToolTipTests: XCTestCase {
             bitsPerPixel: 0
         ) else { return nil }
         return rep.representation(using: .png, properties: [:])
+    }
+
+    private static func jpegData(width: Int, height: Int) -> Data? {
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return nil }
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
     }
 }
