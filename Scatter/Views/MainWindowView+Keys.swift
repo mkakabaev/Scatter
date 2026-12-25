@@ -117,7 +117,7 @@ extension MainWindowView {
             }
             switch KeyCode(rawValue: event.keyCode) {
             case .leftArrow, .rightArrow, .downArrow, .upArrow: // collapse to top-left selected; next arrow navigates
-                collapseMultiSelectionToTopLeft()
+                moveCanvasSelection(keyCode: event.keyCode)
             default:
                 break
             }
@@ -266,75 +266,17 @@ extension MainWindowView {
     }
 
     private func moveCanvasSelection(keyCode: UInt16) {
-        let items = store.visibleItems
-        guard !items.isEmpty else { return }
-        // Nil or an ID outside the open collection: any arrow seeds top-left (no neighbor jump).
-        guard let current = items.first(where: { $0.id == store.selectedItemID }) else {
-            if let seed = Self.topLeftItem(in: items) {
-                store.setCanvasSelection(seed.id)
-            }
-            return
-        }
-        let target: LauncherItem?
+        let direction: CanvasArrowNavigation.Direction?
         switch KeyCode(rawValue: keyCode) {
-        case .leftArrow:
-            target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: false)
-        case .rightArrow:
-            target = Self.nearestOnAxis(from: current, in: items, horizontal: true, forward: true)
-        case .downArrow:
-            target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: true)
-        case .upArrow:
-            target = Self.nearestOnAxis(from: current, in: items, horizontal: false, forward: false)
-        default:
-            target = nil
+        case .leftArrow: direction = .left
+        case .rightArrow: direction = .right
+        case .downArrow: direction = .down
+        case .upArrow: direction = .up
+        default: direction = nil
         }
-        if let target {
-            store.setCanvasSelection(target.id)
+        guard let direction else { return }
+        if !store.moveCanvasSelection(direction) {
+            Feedback.somethingWentWrong()
         }
-    }
-
-    private func collapseMultiSelectionToTopLeft() {
-        let selected = store.visibleItems.filter { store.selectedItemIDs.contains($0.id) }
-        if let seed = Self.topLeftItem(in: selected) {
-            store.setCanvasSelection(seed.id)
-        }
-    }
-
-    /// Lowest `gridRow`, then lowest `gridColumn` (grid is source of truth for placement).
-    private static func topLeftItem(in items: [LauncherItem]) -> LauncherItem? {
-        items.min { a, b in
-            if a.gridRow != b.gridRow { return a.gridRow < b.gridRow }
-            if a.gridColumn != b.gridColumn { return a.gridColumn < b.gridColumn }
-            return a.id.uuidString < b.id.uuidString
-        }
-    }
-
-    /// Arrow neighbor: prefer the pressed axis (same row for ←/→, same column for ↑/↓),
-    /// then the closest cell along that axis. Avoids Euclidean jumps onto a nearer diagonal.
-    private static func nearestOnAxis(
-        from current: LauncherItem,
-        in items: [LauncherItem],
-        horizontal: Bool,
-        forward: Bool
-    ) -> LauncherItem? {
-        items
-            .filter { item in
-                guard item.id != current.id else { return false }
-                if horizontal {
-                    return forward ? item.gridColumn > current.gridColumn : item.gridColumn < current.gridColumn
-                }
-                return forward ? item.gridRow > current.gridRow : item.gridRow < current.gridRow
-            }
-            .min { a, b in
-                let aPerp = abs(horizontal ? a.gridRow - current.gridRow : a.gridColumn - current.gridColumn)
-                let bPerp = abs(horizontal ? b.gridRow - current.gridRow : b.gridColumn - current.gridColumn)
-                if aPerp != bPerp { return aPerp < bPerp }
-                let aAlong = abs(horizontal ? a.gridColumn - current.gridColumn : a.gridRow - current.gridRow)
-                let bAlong = abs(horizontal ? b.gridColumn - current.gridColumn : b.gridRow - current.gridRow)
-                if aAlong != bAlong { return aAlong < bAlong }
-                // Stable keyboard focus: prefer lower column, then lower row (not UUID order).
-                if a.gridColumn != b.gridColumn { return a.gridColumn < b.gridColumn }
-                return a.gridRow < b.gridRow
-            }
     }
 }

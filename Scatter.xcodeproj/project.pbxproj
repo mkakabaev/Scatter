@@ -116,6 +116,7 @@
 		F3B0026F739769458D1A03F4 /* EditorOpenableDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4734908691D501E42B75FC71 /* EditorOpenableDetectorTests.swift */; };
 		F3B03D3D316A4736B8A9D4AA /* ItemURLWeblocTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B291E5B408A418F90C3E5B8 /* ItemURLWeblocTests.swift */; };
 		F3C8D513301A87269555975B /* OpenWithResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEF5C4D76F6D94E80F566162 /* OpenWithResolver.swift */; };
+		F3D62A471C938164C9137080 /* CanvasArrowNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1D44E8AC29471596FCC45D /* CanvasArrowNavigation.swift */; };
 		F4C2EABCC415BED9A5B4910C /* PasteboardIngest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F4A22EEC63396FA8C08D604 /* PasteboardIngest.swift */; };
 		F7110BC7A562286697FC0BBD /* LauncherItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A66DDD80BDDDA90ADD07147 /* LauncherItem.swift */; };
 		F92D32EB81131F2EED8CF771 /* LauncherWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C05E3DB432DA145C610E281 /* LauncherWindow.swift */; };
@@ -136,6 +137,7 @@
 
 /* Begin PBXFileReference section */
 		07B755EE0A507A329F4B1F30 /* KeyMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMonitorTests.swift; sourceTree = "<group>"; };
+		0A1D44E8AC29471596FCC45D /* CanvasArrowNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasArrowNavigation.swift; sourceTree = "<group>"; };
 		0AE9B77184B0D4F34091611D /* ItemOpenerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemOpenerTests.swift; sourceTree = "<group>"; };
 		0C807438B944E2034BC97989 /* WindowBackgroundDrag+ItemSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowBackgroundDrag+ItemSession.swift"; sourceTree = "<group>"; };
 		0C9D64F513EE877ECEF7463B /* ItemDragSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDragSessionController.swift; sourceTree = "<group>"; };
@@ -324,6 +326,7 @@
 			isa = PBXGroup;
 			children = (
 				B8A7D292FF8672AD3DC232DF /* AddItemsPanel.swift */,
+				0A1D44E8AC29471596FCC45D /* CanvasArrowNavigation.swift */,
 				EFC14C0C35CB079DD147A1EA /* Feedback.swift */,
 				D7CB51066487904F9A614588 /* FileDisplayName.swift */,
 				E43962771CC512A997810394 /* FileExtension.swift */,
@@ -655,6 +658,7 @@
 				0E0EA7383DBB03AF7A381165 /* AppStore+Settings.swift in Sources */,
 				9F9520658CE1F21D060C776D /* AppStore.swift in Sources */,
 				B7486E245E92CF0708EF1DA4 /* BrowserLocator.swift in Sources */,
+				F3D62A471C938164C9137080 /* CanvasArrowNavigation.swift in Sources */,
 				A105A31C6FECC4A99917CCC9 /* CanvasView+ContextMenus.swift in Sources */,
 				673B0638111BD60A15015EDD /* CanvasView+Drag.swift in Sources */,
 				8848FCCE69DA1B8682BE91FF /* CanvasView+Ingest.swift in Sources */,

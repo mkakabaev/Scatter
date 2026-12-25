@@ -106,6 +106,7 @@ Paths below are under `Scatter/` unless noted.
 | Open / reveal / Open With | `Services/Open/*`, `Views/Canvas/CanvasView+OpenWithContextMenus.swift` |
 | Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/Canvas/CanvasView+ContextMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow | `Services/SnapToGrid.swift` (+ `SnapToGrid+Placement.swift`), `Views/Canvas/CanvasView+Overflow.swift` |
+| Canvas arrow neighbor | `Services/CanvasArrowNavigation.swift` (`AppStore.moveCanvasSelection`) |
 | Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `App/AppStore+Search.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore+QuickLook.swift`, `App/LauncherWindow.swift` |
@@ -237,7 +238,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Sole selection: top-left if unset/stale, else `nearestOnAxis`. Multi → collapse to top-left selected tile. Search moves highlight only |
+| Arrows | Sole selection: top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap to the last tile on earlier rows / first tile on later rows). No neighbor → beep, selection stays. Multi → collapse to top-left selected tile. Search moves highlight only |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
@@ -334,7 +335,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 

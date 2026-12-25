@@ -223,6 +223,73 @@ final class AppStoreTests: XCTestCase {
         XCTAssertFalse(f.store.isSearching)
     }
 
+    func testArrowSeedsTopLeftWhenNothingIsSelected() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0], "unset selection seeds top-left; the arrow does not also step")
+    }
+
+    func testArrowRightWalksOccupiedCellsThenWrapsLikeACaret() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        // Row 0: A(0) C(2). Row 2: B(1) D(3). Gap column and empty row 1.
+        f.store.setCanvasSelection(f.items[0]) // A
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "C — next occupied cell on the row, gap skipped")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[2], "end of row wraps to B, first tile on later rows")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[3], "D")
+
+        XCTAssertFalse(f.store.moveCanvasSelection(.right), "last tile: nowhere further right")
+        XCTAssertEqual(f.store.selectedItemID, f.items[3])
+    }
+
+    func testArrowLeftWalksOccupiedCellsThenWrapsLikeACaret() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.setCanvasSelection(f.items[2]) // B, first on row 2
+        XCTAssertTrue(f.store.moveCanvasSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "start of row wraps to C, last tile on earlier rows")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0], "A")
+
+        XCTAssertFalse(f.store.moveCanvasSelection(.left), "first tile: nowhere further left")
+        XCTAssertEqual(f.store.selectedItemID, f.items[0])
+    }
+
+    func testArrowVerticalWalksOccupiedCellsInTheSameColumnOnly() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.setCanvasSelection(f.items[0]) // A at (0,0); column 0 has nothing below
+        XCTAssertFalse(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0])
+
+        f.store.setCanvasSelection(f.items[2]) // B at (1,2); column 1 has nothing above
+        XCTAssertFalse(f.store.moveCanvasSelection(.up))
+        XCTAssertEqual(f.store.selectedItemID, f.items[2])
+
+        let stacked = makeFixture(items: {
+            [
+                Self.link("Top", column: 1, row: 0),
+                Self.link("Bottom", column: 1, row: 2),
+                Self.link("Side", column: 2, row: 1),
+            ]
+        })
+        stacked.store.setCanvasSelection(stacked.items[0])
+        XCTAssertTrue(stacked.store.moveCanvasSelection(.down))
+        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[1], "skips empty row 1; ignores Side in another column")
+        XCTAssertTrue(stacked.store.moveCanvasSelection(.up))
+        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[0])
+    }
+
+    func testArrowCollapsesMultiSelectionWithoutStepping() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.replaceCanvasSelection([f.items[1], f.items[3]])
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]], "C is top-left of the multi set")
+    }
+
     // MARK: - Option-copy to another collection
 
     func testCopyItemsClonesIconsAndManagedPastes() throws {
@@ -593,6 +660,27 @@ final class AppStoreTests: XCTestCase {
                 try? FileManager.default.removeItem(at: url)
             }
         }
+    }
+
+    /// A(0,0) C(2,0) / empty row / B(1,2) D(3,2) — reading order matches `items` indices.
+    private static func arrowGrid() -> [LauncherItem] {
+        [
+            link("A", column: 0, row: 0),
+            link("C", column: 2, row: 0),
+            link("B", column: 1, row: 2),
+            link("D", column: 3, row: 2),
+        ]
+    }
+
+    private static func link(_ name: String, column: Int, row: Int) -> LauncherItem {
+        LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/\(name)",
+            displayName: name,
+            position: .zero,
+            gridColumn: column,
+            gridRow: row
+        )
     }
 
     private func storeCanvasSize(_ f: Fixture) -> CGSize {
