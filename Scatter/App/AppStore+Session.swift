@@ -68,7 +68,7 @@ extension AppStore {
         let wasVisible = isMainWindowVisible
         // Clear visibility before `QuickLookPreview.shared.close()` so `onSessionEnd` does not re-raise.
         isMainWindowVisible = false
-        resetTransientSession(preserveSingletonSelection: true, preserveLibraryAlerts: true)
+        resetTransientSession(preserveCanvasSelection: true, preserveLibraryAlerts: true)
         if wasVisible {
             onMainWindowVisibilityChanged?(false)
         }
@@ -76,12 +76,12 @@ extension AppStore {
 
     /// Tear down all transient UI chrome, alerts, previews, and in-flight enrichers.
     /// Shared by `hideMainWindow()` and `applyReloadedLibrary(_:)` so they cannot drift.
-    func resetTransientSession(preserveSingletonSelection: Bool, preserveLibraryAlerts: Bool = false) {
+    func resetTransientSession(preserveCanvasSelection: Bool, preserveLibraryAlerts: Bool = false) {
         QuickLookPreview.shared.close()
         clearSearch()
         interruptedEnrichmentIDs.formUnion(webLinkEnricher.cancelAll())
         interruptedEnrichmentIDs.formUnion(fileThumbnailEnricher.cancelAll())
-        if !preserveSingletonSelection || isMultiSelecting {
+        if !preserveCanvasSelection {
             clearCanvasSelection()
         }
         backgroundPicker = nil

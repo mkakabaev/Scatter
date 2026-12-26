@@ -183,7 +183,7 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]])
     }
 
-    func testHideKeepsSingleSelectionButClearsMultiAndSearch() {
+    func testHideKeepsSelectionIncludingMultiAndClearsSearch() {
         let f = makeFixture()
         f.store.showMainWindow()
         f.store.setCanvasSelection(f.items[0])
@@ -196,7 +196,10 @@ final class AppStoreTests: XCTestCase {
         f.store.toggleItemSelection(f.items[1])
         XCTAssertTrue(f.store.isMultiSelecting)
         f.store.hideMainWindow()
-        XCTAssertTrue(f.store.selectedItemIDs.isEmpty)
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[0], f.items[1]])
+        f.store.showMainWindow()
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[0], f.items[1]])
+        XCTAssertTrue(f.store.isMultiSelecting)
     }
 
     func testAlreadyVisibleShowMainWindowKeepsSearch() {

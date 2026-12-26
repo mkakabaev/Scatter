@@ -252,7 +252,7 @@ final class AppStore {
 
     /// After disk replace: adopt new state, clear session chrome, notify window size restore.
     private func applyReloadedLibrary(_ newState: AppState) {
-        resetTransientSession(preserveSingletonSelection: false)
+        resetTransientSession(preserveCanvasSelection: false)
         interruptedEnrichmentIDs = []
         state = newState
         if let problem = persister.loadProblem {
