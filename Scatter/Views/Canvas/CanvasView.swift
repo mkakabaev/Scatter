@@ -43,6 +43,14 @@ struct CanvasView: View {
             : SnapToGrid.paintedTileHeight(for: item, settings: store.state.settings)
     }
 
+    /// Row item rect: tallest painted tile in the row. Swatches fill this height.
+    func rowItemHeight(for item: LauncherItem) -> CGFloat {
+        orderedItems.lazy
+            .filter { $0.gridRow == item.gridRow }
+            .map { paintedHeight(for: $0) }
+            .max() ?? paintedHeight(for: item)
+    }
+
     static let canvasTopInset: CGFloat = WindowMetrics.canvasTopInset
     /// Right / bottom margin when fitting the window to the tiles.
     static let fitContentMargin: CGFloat = SnapToGrid.origin.x
@@ -79,7 +87,7 @@ struct CanvasView: View {
                                 x: origin.x,
                                 y: origin.y,
                                 width: tileWidth,
-                                height: paintedHeight(for: $0)
+                                height: rowItemHeight(for: $0)
                             ),
                             // Registration only — paste size is read in `itemToolTip` at display time.
                             toolTip: canvasContextMenusBlocked ? "" : $0.displayName
@@ -142,7 +150,7 @@ struct CanvasView: View {
                         isSelected: itemIsSelected(item),
                         iconRefreshToken: store.mainWindowShowCount
                     )
-                    .frame(width: tileWidth, height: paintedHeight(for: item), alignment: .top)
+                    .frame(width: tileWidth, height: rowItemHeight(for: item), alignment: .top)
                     .offset(x: origin.x, y: origin.y)
                     .opacity(sourceOpacity)
                     .animation(sourceOpacity < 1 ? nil : AppStore.layoutAnimation, value: item.position)
@@ -349,7 +357,7 @@ struct CanvasView: View {
         let origin = item.position
         // Center horizontally under the tile; clamp so shadow stays on-canvas.
         var x = origin.x + (tileWidth - width) / 2
-        var y = origin.y + paintedHeight(for: item) + 6
+        var y = origin.y + rowItemHeight(for: item) + 6
         let maxX = max(margin, canvasSize.width - width - margin)
         let maxY = max(margin, canvasSize.height - height - margin)
         if y > maxY {

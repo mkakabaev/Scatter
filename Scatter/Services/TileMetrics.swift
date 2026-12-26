@@ -43,6 +43,33 @@ enum TileMetrics {
     static let titleSideInset: CGFloat = 8
     /// Gap between the title column and the tile edge. Included in `tileWidth`, so the painted background matches the grid cell.
     static let horizontalPadding: CGFloat = 6
+    /// Tile swatch / selection chrome corner radius.
+    static let tileCornerRadius: CGFloat = 10
+    /// Padding between the title glyphs and the selection rect.
+    static let titleSelectionPadding: CGFloat = 4
+    /// Keep the selection rect inside the swatch so concentric corners stay defined.
+    static let titleSelectionMinSwatchInset: CGFloat = 2
+
+    /// Full-width titles stay concentric with the swatch. Narrower hugged titles ease down
+    /// toward `titleSelectionMinCornerRadius` instead of dropping by the full inset.
+    static let titleSelectionMinCornerRadius: CGFloat = 6
+
+    static func titleSelectionCornerRadius(tileWidth: CGFloat, selectionWidth: CGFloat) -> CGFloat {
+        let fullWidth = max(1, tileWidth - titleSelectionMinSwatchInset * 2)
+        let fullRadius = max(
+            titleSelectionMinCornerRadius,
+            tileCornerRadius - titleSelectionMinSwatchInset
+        )
+        let t = min(1, max(0, selectionWidth / fullWidth))
+        return titleSelectionMinCornerRadius + (fullRadius - titleSelectionMinCornerRadius) * t
+    }
+
+    /// Hug the used title, plus padding, without crossing the swatch’s minimum inset.
+    static func titleSelectionWidth(usedTitleWidth: CGFloat, tileWidth: CGFloat) -> CGFloat {
+        let padded = usedTitleWidth + titleSelectionPadding * 2
+        let maxWidth = max(0, tileWidth - titleSelectionMinSwatchInset * 2)
+        return min(padded, maxWidth)
+    }
 
     /// Icon + title side room + horizontal padding. This is the painted tile width.
     static func tileWidth(iconSize: Double) -> CGFloat {
@@ -85,6 +112,27 @@ enum TileMetrics {
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)
         return ceil(manager.usedRect(for: container).height)
+    }
+
+    /// Laid-out width of the longest used title line, capped at the title column.
+    static func measuredTitleBlockWidth(
+        text: String,
+        labelSize: CGFloat,
+        titleLineLimit: Int,
+        width: CGFloat
+    ) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: labelSize)
+        let sample = text.isEmpty ? " " : text
+        let storage = NSTextStorage(string: sample, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = titleLineLimit
+        container.lineBreakMode = .byTruncatingTail
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return min(width, ceil(manager.usedRect(for: container).width))
     }
 
     /// Painted tile height: icon + the title’s used lines (not unused reserved lines) + chrome.
