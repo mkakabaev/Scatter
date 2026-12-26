@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Painted fill that content sits on, carried in `\.surface`.
@@ -12,12 +13,32 @@ struct Surface: Equatable, Sendable {
         self.init(fill.resolved)
     }
 
-    var palette: SurfacePalette {
+    /// Light vs dark ink. 0.179 is the WCAG equal black/white contrast crossover;
+    /// 0.185 keeps white ink a bit longer on mid-dark fills.
+    private var isLight: Bool {
         let luminance = 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue
-        // 0.179 is the WCAG equal black/white contrast crossover; 0.185 is a product
-        // choice that keeps white ink a bit longer on mid-dark fills.
-        let isLight = luminance > 0.185
-        return isLight ? .light : .dark
+        return luminance > 0.185
+    }
+
+    var palette: SurfacePalette {
+        isLight ? .light : .dark
+    }
+
+    /// System selection fill resolved for this surface’s light/dark tint, not macOS appearance.
+    private var selectedControlNSColor: NSColor {
+        var value = NSColor.selectedControlColor
+        NSAppearance(named: isLight ? .aqua : .darkAqua)?.performAsCurrentDrawingAppearance {
+            value = value.usingColorSpace(.sRGB) ?? value
+        }
+        return value
+    }
+
+    var selectedControlFill: Color {
+        Color(nsColor: selectedControlNSColor)
+    }
+
+    var selectedControlHex: HexColor? {
+        HexColor(selectedControlNSColor)
     }
 
     fileprivate init(_ color: Color.Resolved) {

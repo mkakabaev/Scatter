@@ -1,8 +1,7 @@
 import SwiftUI
-import AppKit
 
 struct LauncherItemView: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.surface) private var surface
 
     let item: LauncherItem
     let iconSize: CGFloat
@@ -15,24 +14,6 @@ struct LauncherItemView: View {
         TileMetrics.titleHeight(labelSize: labelSize, titleLineLimit: titleLineLimit)
     }
     private var titleWidth: CGFloat { iconSize + TileMetrics.titleSideInset * 2 }
-    private var tileWidth: CGFloat { TileMetrics.tileWidth(iconSize: iconSize) }
-    private var usedTitleWidth: CGFloat {
-        TileMetrics.measuredTitleBlockWidth(
-            text: item.displayName,
-            labelSize: labelSize,
-            titleLineLimit: titleLineLimit,
-            width: titleWidth
-        )
-    }
-    private var titleSelectionWidth: CGFloat {
-        TileMetrics.titleSelectionWidth(usedTitleWidth: usedTitleWidth, tileWidth: tileWidth)
-    }
-    private var titleSelectionCornerRadius: CGFloat {
-        TileMetrics.titleSelectionCornerRadius(
-            tileWidth: tileWidth,
-            selectionWidth: titleSelectionWidth
-        )
-    }
 
     /// SwiftUI’s rendered title size. Seeded with an estimate so the first frame is already shrunk.
     @State private var measuredTitleSize: CGSize?
@@ -46,7 +27,6 @@ struct LauncherItemView: View {
 
     var body: some View {
         let usedTitleHeight = usedTitleHeight
-        // Icon paints above the title selection. The clear frame keeps the title in place.
         ZStack(alignment: .top) {
             VStack(spacing: TileMetrics.iconTitleSpacing) {
                 Color.clear
@@ -66,20 +46,6 @@ struct LauncherItemView: View {
                     )
                     // Hug used lines (capped at settings limit). The swatch fills the row item rect.
                     .frame(width: titleWidth, height: usedTitleHeight, alignment: .top)
-                    .background {
-                        if isSelected {
-                            RoundedRectangle(
-                                cornerRadius: titleSelectionCornerRadius,
-                                style: .continuous
-                            )
-                            .fill(selectionFill)
-                            .frame(
-                                width: titleSelectionWidth,
-                                height: usedTitleHeight + TileMetrics.titleSelectionPadding * 2
-                            )
-                        }
-                    }
-                    .surfacePainted(isSelected ? selectionSurfaceFill : nil)
             }
 
             LauncherItemIconView(item: item, size: iconSize, refreshToken: iconRefreshToken)
@@ -89,8 +55,7 @@ struct LauncherItemView: View {
         .padding(.horizontal, TileMetrics.horizontalPadding)
         .padding(.vertical, TileMetrics.verticalPadding)
         .background {
-            RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
-                .fill(tileFill)
+            tileBackground
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.displayName)
@@ -100,29 +65,42 @@ struct LauncherItemView: View {
             guard size.width > 0, size.height > 0 else { return }
             measuredTitleSize = size
         }
-        // Item swatch over the canvas → black/white title (Finder folder-window contrast, no shadow).
-        .surfacePainted(item.backgroundColor)
+        // Selected tiles sit on the selection fill; unselected tiles sit on the item swatch.
+        .surfacePainted(tileSurfaceFill)
+    }
+
+    @ViewBuilder
+    private var tileBackground: some View {
+        let hasSwatch = item.backgroundColor != nil
+        let selectionInset: CGFloat = (isSelected && hasSwatch) ? TileMetrics.selectionSwatchInset : 0
+        ZStack {
+            RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
+                .fill(tileFill)
+            if isSelected {
+                RoundedRectangle(
+                    cornerRadius: max(0, TileMetrics.tileCornerRadius - selectionInset),
+                    style: .continuous
+                )
+                .fill(selectionFill)
+                .padding(selectionInset)
+            }
+        }
     }
 
     private var tileFill: Color {
         item.backgroundColor?.color ?? .clear
     }
 
+    private var tileSurfaceFill: HexColor? {
+        isSelected ? selectionSurfaceFill : item.backgroundColor
+    }
+
     private var selectionFill: Color {
-        Color(nsColor: resolved(.selectedControlColor))
+        surface.selectedControlFill
     }
 
     private var selectionSurfaceFill: HexColor? {
-        HexColor(resolved(.selectedControlColor))
-    }
-
-    /// Resolve dynamic selection colors for the current appearance so contrast matches the painted fill.
-    private func resolved(_ color: NSColor) -> NSColor {
-        var value = color
-        NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-            value = color.usingColorSpace(.sRGB) ?? color
-        }
-        return value
+        surface.selectedControlHex
     }
 
     /// `paintedHeight` already holds the TextKit title estimate for the current settings; measure only without it.

@@ -1,8 +1,7 @@
-import AppKit
 import SwiftUI
 
 struct NameListRowView: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.surface) private var surface
 
     let item: LauncherItem
     let labelSize: CGFloat
@@ -21,12 +20,12 @@ struct NameListRowView: View {
 
     /// Unselected: full-row swatch. Selected: `selectedControlColor`, swatch only behind the icon.
     private var rowFill: Color {
-        if isSelected { return Color(nsColor: resolved(.selectedControlColor)) }
+        if isSelected { return surface.selectedControlFill }
         return item.backgroundColor?.color ?? .clear
     }
 
     private var rowSurfaceFill: HexColor? {
-        if isSelected { return HexColor(resolved(.selectedControlColor)) }
+        if isSelected { return surface.selectedControlHex }
         return item.backgroundColor
     }
 
@@ -88,14 +87,5 @@ struct NameListRowView: View {
     private func loadPasteSubtitleIfNeeded() {
         guard pasteSubtitle == nil else { return }
         loadedPasteSubtitle = CanvasItemToolTip.pasteSubtitle(for: item)
-    }
-
-    /// Resolve dynamic selection colors for the current appearance so contrast matches the painted fill.
-    private func resolved(_ color: NSColor) -> NSColor {
-        var value = color
-        NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-            value = color.usingColorSpace(.sRGB) ?? color
-        }
-        return value
     }
 }
