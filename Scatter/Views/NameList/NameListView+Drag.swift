@@ -98,6 +98,10 @@ extension NameListView {
     }
 
     func handleNameListClick(_ item: LauncherItem, modifierFlags: NSEvent.ModifierFlags, clickCount: Int) {
+        suppressSelectionScroll = true
+        Task { @MainActor in
+            suppressSelectionScroll = false
+        }
         let keep = CanvasView.clickKeepsWindow(for: modifierFlags)
         switch CanvasView.clickIntent(for: modifierFlags) {
         case .reveal:

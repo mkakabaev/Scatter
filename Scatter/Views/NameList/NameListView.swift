@@ -11,8 +11,12 @@ struct NameListView: View {
     @State var canvasSize: CGSize = .zero
     @State var pendingDrop: CanvasPendingDrop?
     @State var rowFrames: [UUID: CGRect] = [:]
+    @State var viewportRowFrames: [UUID: CGRect] = [:]
+    /// Pointer selection leaves the list where it is so a click / double-click stays under the cursor.
+    @State var suppressSelectionScroll = false
 
     private static let listCoordinateSpace = "nameList"
+    private static let viewportCoordinateSpace = "nameListViewport"
 
     var labelSize: CGFloat { store.state.settings.labelSize }
 
@@ -74,7 +78,10 @@ struct NameListView: View {
                                     GeometryReader { rowGeo in
                                         Color.clear.preference(
                                             key: NameListRowFramesKey.self,
-                                            value: [item.id: rowGeo.frame(in: .named(Self.listCoordinateSpace))]
+                                            value: .init(
+                                                content: [item.id: rowGeo.frame(in: .named(Self.listCoordinateSpace))],
+                                                viewport: [item.id: rowGeo.frame(in: .named(Self.viewportCoordinateSpace))]
+                                            )
                                         )
                                     }
                                 }
@@ -114,11 +121,16 @@ struct NameListView: View {
                     }
                     .coordinateSpace(name: Self.listCoordinateSpace)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
-                    .onPreferenceChange(NameListRowFramesKey.self) { rowFrames = $0 }
+                    .onPreferenceChange(NameListRowFramesKey.self) { frames in
+                        rowFrames = frames.content
+                        viewportRowFrames = frames.viewport
+                    }
                 }
+                .coordinateSpace(name: Self.viewportCoordinateSpace)
                 .onChange(of: store.selectedItemID) { _, id in
+                    if suppressSelectionScroll { return }
                     guard let id else { return }
-                    scroller.scrollTo(id, anchor: .center)
+                    revealSelectedRow(id, scroller: scroller)
                 }
                 .onChange(of: store.selectedCollection?.id) { _, _ in
                     if let id = store.selectedItemID ?? orderedItems.first?.id {
@@ -232,10 +244,30 @@ struct NameListView: View {
         return CGSize(width: x, height: y)
     }
 
+    /// Scrolls the minimum amount that brings `id` fully into the viewport. Already-visible rows stay put.
+    private func revealSelectedRow(_ id: UUID, scroller: ScrollViewProxy) {
+        guard let frame = viewportRowFrames[id], canvasSize.height > 0 else {
+            scroller.scrollTo(id)
+            return
+        }
+        if frame.minY >= 0, frame.maxY <= canvasSize.height {
+            return
+        }
+        // Pin to the nearer edge so a clipped or off-screen row moves only as far as needed.
+        scroller.scrollTo(id, anchor: frame.minY < 0 ? .top : .bottom)
+    }
+
     private struct NameListRowFramesKey: PreferenceKey {
-        static let defaultValue: [UUID: CGRect] = [:]
-        static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-            value.merge(nextValue(), uniquingKeysWith: { $1 })
+        struct Value: Equatable {
+            var content: [UUID: CGRect] = [:]
+            var viewport: [UUID: CGRect] = [:]
+        }
+
+        static let defaultValue = Value()
+        static func reduce(value: inout Value, nextValue: () -> Value) {
+            let next = nextValue()
+            value.content.merge(next.content, uniquingKeysWith: { $1 })
+            value.viewport.merge(next.viewport, uniquingKeysWith: { $1 })
         }
     }
 }
