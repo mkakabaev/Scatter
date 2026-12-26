@@ -30,7 +30,10 @@ enum ItemDragImage {
         .environment(\.surface, Surface(canvasBackground))
         let renderer = ImageRenderer(content: view)
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        return renderer.nsImage
+        guard let image = renderer.nsImage else { return nil }
+        // Point size for `NSDraggingItem` — ImageRenderer can report pixel dimensions.
+        image.size = NSSize(width: width, height: height)
+        return image
     }
 
     /// Name-list drag preview at the live row size (full wrapped title).
@@ -56,6 +59,10 @@ enum ItemDragImage {
         .environment(\.surface, Surface(canvasBackground))
         let renderer = ImageRenderer(content: view)
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        return renderer.nsImage
+        guard let image = renderer.nsImage else { return nil }
+        if let size {
+            image.size = NSSize(width: max(size.width, 1), height: max(size.height, 1))
+        }
+        return image
     }
 }

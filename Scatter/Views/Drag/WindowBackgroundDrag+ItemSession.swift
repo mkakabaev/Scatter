@@ -121,9 +121,17 @@ extension WindowBackgroundDragView.Host {
         }
     }
 
+    /// Snapshot point size when it is usable; otherwise the hit-frame size.
+    nonisolated private static func dragPreviewSize(image: NSImage?, fallback: CGSize) -> CGSize {
+        guard let image else { return fallback }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return fallback }
+        return size
+    }
+
     /// Built outside the main actor: AppKit may call the provider from the same concurrent queue it
     /// uses to lay out many dragging items, where a main-actor closure would trap.
-    /// Custom key (not `.icon`): Finder’s `updateDraggingItemsForDrag` replaces
+    /// Custom key (`scatter.itemDragPreview`): Finder’s `updateDraggingItemsForDrag` replaces
     /// the standard icon component with the file’s Finder glyph on Desktop hover.
     nonisolated private static func imageComponentsProvider(
         image: NSImage?,
@@ -168,10 +176,14 @@ extension WindowBackgroundDragView.Host {
                 cleanups.append(cleanup)
             }
             let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
-            draggingItem.draggingFrame = frame
+            let image = handling.dragImage(id)
+            // Hit frames are the row item rect (tallest sibling). Preview uses the snapshot’s
+            // painted size so a short title keeps its proportions.
+            let previewSize = Self.dragPreviewSize(image: image, fallback: frame.size)
+            draggingItem.draggingFrame = CGRect(origin: frame.origin, size: previewSize)
             draggingItem.imageComponentsProvider = Self.imageComponentsProvider(
-                image: handling.dragImage(id),
-                size: frame.size
+                image: image,
+                size: previewSize
             )
             draggingItems.append(draggingItem)
         }
