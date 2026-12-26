@@ -1,13 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Persistence DTO for sRGB hex (`#RRGGBB` / `#AARRGGBB`).
+/// sRGB color stored as 8-bit channels. JSON stays `#RRGGBB` / `#AARRGGBB`.
 /// Trusted construction (`init(rawValue:)`) traps if the hex is invalid.
 /// Untrusted input uses `init?(parsing:)` / `Decodable` (invalid JSON hex throws; callers fall back).
-/// Hex ↔ `NSColor` codec: `Services/Persistence/NSColor+Hex.swift`.
 /// Runtime contrast: `Services/SurfaceContrast.swift`.
 struct HexColor: Hashable, Codable, Equatable {
-    private let rawValue: String
+    let alpha: UInt8
+    let red: UInt8
+    let green: UInt8
+    let blue: UInt8
 
     /// Trusted hex. Invalid input is a programmer error (defaults, swatch literals).
     init(rawValue: String) {
@@ -17,29 +19,69 @@ struct HexColor: Hashable, Codable, Equatable {
         self = value
     }
 
-    /// Untrusted hex from decode or other external input.
+    /// Untrusted hex from decode or other external input. Parsed once into channels.
     init?(parsing string: String) {
-        guard let normalized = NSColor(hex: string)?.hexString else { return nil }
-        self.rawValue = normalized
+        var cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if cleaned.hasPrefix("#") { cleaned.removeFirst() }
+        guard cleaned.count == 6 || cleaned.count == 8,
+              cleaned.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let value = UInt32(cleaned, radix: 16) else { return nil }
+        if cleaned.count == 8 {
+            alpha = UInt8((value & 0xFF00_0000) >> 24)
+            red = UInt8((value & 0x00FF_0000) >> 16)
+            green = UInt8((value & 0x0000_FF00) >> 8)
+            blue = UInt8(value & 0x0000_00FF)
+        } else {
+            alpha = 255
+            red = UInt8((value & 0x00FF_0000) >> 16)
+            green = UInt8((value & 0x0000_FF00) >> 8)
+            blue = UInt8(value & 0x0000_00FF)
+        }
     }
 
+    init(alpha: UInt8, red: UInt8, green: UInt8, blue: UInt8) {
+        self.alpha = alpha
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    /// Picker / system colors. Reads sRGB channels; does not round-trip through hex.
     init?(_ nsColor: NSColor) {
-        self.init(parsing: nsColor.hexString)
+        guard let rgb = nsColor.usingColorSpace(.sRGB) else { return nil }
+        self.init(
+            alpha: Self.byte(rgb.alphaComponent),
+            red: Self.byte(rgb.redComponent),
+            green: Self.byte(rgb.greenComponent),
+            blue: Self.byte(rgb.blueComponent)
+        )
     }
 
     /// sRGB components; input to `SurfaceContrast`.
     var resolved: Color.Resolved {
-        let rgb = NSColor(hex: rawValue) ?? .black
-        return Color.Resolved(
-            red: Float(rgb.redComponent),
-            green: Float(rgb.greenComponent),
-            blue: Float(rgb.blueComponent),
-            opacity: Float(rgb.alphaComponent)
+        Color.Resolved(
+            red: Float(red) / 255,
+            green: Float(green) / 255,
+            blue: Float(blue) / 255,
+            opacity: Float(alpha) / 255
         )
     }
 
     var color: Color {
         Color(resolved)
+    }
+
+    /// Alpha 0. Item swatches treat this as no color (`LauncherItem.backgroundColor`).
+    var isFullyTransparent: Bool {
+        alpha == 0
+    }
+
+    /// Opaque colors stay `#RRGGBB`. Translucent colors use `#AARRGGBB`.
+    var hexString: String {
+        if alpha < 255 {
+            return String(format: "#%02X%02X%02X%02X", alpha, red, green, blue)
+        }
+        return String(format: "#%02X%02X%02X", red, green, blue)
     }
 
     init(from decoder: Decoder) throws {
@@ -56,6 +98,10 @@ struct HexColor: Hashable, Codable, Equatable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
+        try container.encode(hexString)
+    }
+
+    private static func byte(_ component: CGFloat) -> UInt8 {
+        UInt8(clamping: Int(round(component * 255)))
     }
 }

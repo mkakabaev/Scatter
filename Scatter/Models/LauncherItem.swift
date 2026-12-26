@@ -70,7 +70,10 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     var gridRow: Int
     var openWithBookmarkData: Data?
     var openWithBundleIdentifier: String?
-    var backgroundColor: HexColor?
+    /// Visible tile swatch. `nil` and fully transparent hex are both clear.
+    var backgroundColor: HexColor? {
+        didSet { backgroundColor = Self.visibleBackground(backgroundColor) }
+    }
     var applyTimeZone: Bool
     /// In-memory custom tile PNG (`nil` = system / generic icon).
     /// Persisted as `icons/<id>.png` via `ItemIconStore` (URL favicons + image/video posters);
@@ -104,9 +107,15 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         self.gridRow = gridRow
         self.openWithBookmarkData = openWithBookmarkData
         self.openWithBundleIdentifier = openWithBundleIdentifier
-        self.backgroundColor = backgroundColor
+        self.backgroundColor = Self.visibleBackground(backgroundColor)
         self.applyTimeZone = applyTimeZone
         self.iconPNGData = iconPNGData
+    }
+
+    /// Zero-alpha hex is stored as no swatch (same as a missing `backgroundColor`).
+    static func visibleBackground(_ color: HexColor?) -> HexColor? {
+        guard let color, !color.isFullyTransparent else { return nil }
+        return color
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -129,8 +138,8 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         gridRow = try c.decodeIfPresent(Int.self, forKey: .gridRow) ?? 0
         openWithBookmarkData = try c.decodeIfPresent(Data.self, forKey: .openWithBookmarkData)
         openWithBundleIdentifier = try c.decodeIfPresent(String.self, forKey: .openWithBundleIdentifier)
-        // Invalid hex → clear tile background; do not fail the item (or the layout).
-        backgroundColor = try? c.decodeIfPresent(HexColor.self, forKey: .backgroundColor)
+        // Invalid hex or zero alpha → clear tile background; do not fail the item (or the layout).
+        backgroundColor = Self.visibleBackground(try? c.decodeIfPresent(HexColor.self, forKey: .backgroundColor))
         applyTimeZone = try c.decodeIfPresent(Bool.self, forKey: .applyTimeZone) ?? false
         iconPNGData = nil
     }

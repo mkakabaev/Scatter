@@ -89,6 +89,59 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertEqual(state.settings.windowHeight, WindowMetrics.minHeight)
     }
 
+    func testZeroAlphaItemBackgroundDecodesAsClear() throws {
+        let itemID = UUID()
+        let collectionID = UUID()
+        let json = """
+        {
+          "collections": [
+            {
+              "id": "\(collectionID.uuidString)",
+              "name": "Test",
+              "sortIndex": 0,
+              "items": [
+                {
+                  "id": "\(itemID.uuidString)",
+                  "kind": "app",
+                  "displayName": "Clear",
+                  "gridColumn": 0,
+                  "gridRow": 0,
+                  "backgroundColor": "#00000000"
+                },
+                {
+                  "id": "\(UUID().uuidString)",
+                  "kind": "file",
+                  "displayName": "Tinted",
+                  "gridColumn": 1,
+                  "gridRow": 0,
+                  "backgroundColor": "#97FFEC00"
+                }
+              ]
+            }
+          ],
+          "settings": {}
+        }
+        """
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        XCTAssertNil(state.collections[0].items[0].backgroundColor)
+        XCTAssertEqual(state.collections[0].items[1].backgroundColor, HexColor(parsing: "#97FFEC00"))
+
+        let encoded = try JSONEncoder().encode(state.collections[0].items[0])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertNil(object["backgroundColor"])
+    }
+
+    func testZeroAlphaItemBackgroundInitIsClear() {
+        let item = LauncherItem(
+            kind: .app,
+            displayName: "Clear",
+            position: .zero,
+            backgroundColor: HexColor(parsing: "#00000000")
+        )
+        XCTAssertNil(item.backgroundColor)
+    }
+
     func testInvalidBackgroundColorFallsBackToDefault() throws {
         let json = """
         {

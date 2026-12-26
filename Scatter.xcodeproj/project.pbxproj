@@ -12,7 +12,6 @@
 		065F846192C0D7097CA3256B /* HexColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41F970610EEE153A2900C31B /* HexColor.swift */; };
 		0A0C7A65AF0E15B3847DA886 /* SearchLayoutTranslit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F10219E725D5A6523C51F90 /* SearchLayoutTranslit.swift */; };
 		0AE004D905CAF32DDC604147 /* OpenWithResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 510110F90FCB2265FD807D2A /* OpenWithResolverTests.swift */; };
-		0B3FCBB621264098FE265F14 /* NSColor+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDFC89D0FFEE26DF8DE56B2 /* NSColor+Hex.swift */; };
 		0CB51773728DCF3F84219F0E /* NameListNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF508E7457649D8C0DCDD233 /* NameListNavigation.swift */; };
 		0D0A438B602370BA53E34896 /* CanvasView+OpenWithContextMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F847F0FB0F5787F805D055 /* CanvasView+OpenWithContextMenus.swift */; };
 		0E0EA7383DBB03AF7A381165 /* AppStore+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00D5703C3DAF3C572656A1C /* AppStore+Settings.swift */; };
@@ -275,7 +274,6 @@
 		F23D91DC1FBCD57952D1C831 /* SearchHit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchHit.swift; sourceTree = "<group>"; };
 		F7F847F0FB0F5787F805D055 /* CanvasView+OpenWithContextMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CanvasView+OpenWithContextMenus.swift"; sourceTree = "<group>"; };
 		FC8AB835100BF7E8DC9928BF /* CanvasClickModifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasClickModifierTests.swift; sourceTree = "<group>"; };
-		FCDFC89D0FFEE26DF8DE56B2 /* NSColor+Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSColor+Hex.swift"; sourceTree = "<group>"; };
 		FF508E7457649D8C0DCDD233 /* NameListNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameListNavigation.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -478,7 +476,6 @@
 			children = (
 				54D68DD4C740F1A293F7A10C /* ItemIconStore.swift */,
 				8A5E1EF7E17EBE86721CAA42 /* LibrarySnapshot.swift */,
-				FCDFC89D0FFEE26DF8DE56B2 /* NSColor+Hex.swift */,
 				2470F34526E608FF093072B1 /* PastedImageStore.swift */,
 				EF1386F2CC9FFC0A2AAE9562 /* SnapshotRestoreAlert.swift */,
 				EE6C26AED743D5180C2C761B /* StatePersister.swift */,
@@ -745,7 +742,6 @@
 				4446576B491407A3DD3C335F /* MainWindowView+Keys.swift in Sources */,
 				907EFDC3E3ED3A891BBEE417 /* MainWindowView.swift in Sources */,
 				64DC09554BE5BCB55043BF86 /* MinimalBookmark.swift in Sources */,
-				0B3FCBB621264098FE265F14 /* NSColor+Hex.swift in Sources */,
 				D0A68E74B8FEFA7BAED80681 /* NSPasteboard+PasteboardType.swift in Sources */,
 				B29F88FD825BAA1808EF8850 /* NameListMetrics.swift in Sources */,
 				0CB51773728DCF3F84219F0E /* NameListNavigation.swift in Sources */,
