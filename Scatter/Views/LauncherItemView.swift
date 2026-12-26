@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 
 struct LauncherItemView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let item: LauncherItem
     let iconSize: CGFloat
     let labelSize: CGFloat
@@ -44,6 +46,15 @@ struct LauncherItemView: View {
                 )
                 // Hug used lines (capped at settings limit) so the tile fits painted / row pitch.
                 .frame(width: titleWidth, height: usedTitleHeight, alignment: .top)
+                .background {
+                    if isSelected {
+                        Capsule(style: .continuous)
+                            .fill(selectionFill)
+                            .padding(.horizontal, -Self.titleCapsuleOutset)
+                            .padding(.vertical, -Self.titleCapsuleOutset)
+                    }
+                }
+                .surfacePainted(isSelected ? selectionSurfaceFill : nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, TileMetrics.horizontalPadding)
@@ -51,11 +62,6 @@ struct LauncherItemView: View {
         .background(alignment: .top) {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(tileFill)
-                .frame(height: huggedFillHeight, alignment: .top)
-        }
-        .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(selectionStroke, lineWidth: selectionStrokeWidth)
                 .frame(height: huggedFillHeight, alignment: .top)
         }
         .accessibilityElement(children: .ignore)
@@ -73,20 +79,29 @@ struct LauncherItemView: View {
         return iconSize + usedTitleHeight + TileMetrics.verticalChrome
     }
 
-    private var tileColor: Color? {
-        item.backgroundColor?.color
-    }
-
     private var tileFill: Color {
-        tileColor ?? .clear
+        item.backgroundColor?.color ?? .clear
     }
 
-    /// Accent ring only (no fill wash).
-    private var selectionStroke: Color {
-        isSelected ? Color.accentColor.opacity(0.85) : .clear
+    private var selectionFill: Color {
+        Color(nsColor: resolved(.selectedControlColor))
     }
 
-    private let selectionStrokeWidth: CGFloat = 2
+    private var selectionSurfaceFill: HexColor? {
+        HexColor(resolved(.selectedControlColor))
+    }
+
+    /// Resolve dynamic selection colors for the current appearance so contrast matches the painted fill.
+    private func resolved(_ color: NSColor) -> NSColor {
+        var value = color
+        NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            value = color.usingColorSpace(.sRGB) ?? color
+        }
+        return value
+    }
+
+    /// Extra capsule fill around the title block; layout stays on the hugged title frame.
+    private static let titleCapsuleOutset: CGFloat = 3
 
     /// `paintedHeight` already holds the TextKit title estimate for the current settings; measure only without it.
     private var estimatedTitleHeight: CGFloat {

@@ -23,7 +23,7 @@ extension AppStore {
         selectedItemIDs = selectedItemIDs.intersection(ids)
     }
 
-    /// Replace canvas selection with a single tile. Draws the accent frame.
+    /// Replace canvas selection with a single tile.
     func setCanvasSelection(_ id: UUID) {
         selectedItemIDs = [id]
     }
