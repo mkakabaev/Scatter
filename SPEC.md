@@ -375,7 +375,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop. If materializing fails, drop the temp URL instead of ingesting it.
 - Managed-paste external drag: see [Must never](#must-never). Do not subclass `NSFilePromiseProvider` in Swift; URL weblocs are eager temps (`ItemURLWebloc`).
-- Drag preview uses a custom `NSDraggingImageComponent` key (`itemDragImageComponentKey`), not `.icon` — Finder Desktop hover replaces `.icon`. Size the preview from the snapshot; `itemFrames` stay the row item rect for click / marquee / menus.
+- Size the drag preview from the snapshot; `itemFrames` stay the row item rect for click / marquee / menus.
 - Many-item `beginDraggingSession` lays items out on a concurrent queue: anything AppKit calls there on the drag source (`isFlipped`, `imageComponentsProvider`) must be `nonisolated` or Swift 6 traps (`dispatch_assert_queue_fail`, ~16+ tiles).
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.

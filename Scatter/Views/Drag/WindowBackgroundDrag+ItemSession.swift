@@ -131,15 +131,13 @@ extension WindowBackgroundDragView.Host {
 
     /// Built outside the main actor: AppKit may call the provider from the same concurrent queue it
     /// uses to lay out many dragging items, where a main-actor closure would trap.
-    /// Custom key (`scatter.itemDragPreview`): Finder’s `updateDraggingItemsForDrag` replaces
-    /// the standard icon component with the file’s Finder glyph on Desktop hover.
     nonisolated private static func imageComponentsProvider(
         image: NSImage?,
         size: CGSize
     ) -> () -> [NSDraggingImageComponent] {
         {
             guard let image else { return [] }
-            let component = NSDraggingImageComponent(key: itemDragImageComponentKey)
+            let component = NSDraggingImageComponent(key: .icon)
             component.contents = image
             component.frame = CGRect(origin: .zero, size: size)
             return [component]

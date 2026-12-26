@@ -65,8 +65,6 @@ extension WindowBackgroundDragView {
         var pendingDragTempSafetyWorkItem: DispatchWorkItem?
         /// Last-resort orphan cleanup if the user never starts another drag.
         static let dragTempSafetyCleanupDelay: TimeInterval = 5 * 60
-        /// Non-standard key so Finder does not replace the tile snapshot with a file glyph.
-        static let itemDragImageComponentKey = NSDraggingItem.ImageComponentKey("scatter.itemDragPreview")
 
         /// `nonisolated`: with many dragging items AppKit converts their frames on a concurrent queue
         /// (`beginDraggingSession` → `convertRect:toView:`), and a main-actor getter traps there.

@@ -66,7 +66,9 @@ enum WebLinkHTTP {
                     0,
                     NI_NUMERICHOST
                 ) == 0 {
-                    addresses.append(String(cString: buffer))
+                    let end = buffer.firstIndex(of: 0) ?? buffer.endIndex
+                    let utf8 = buffer[..<end].map { UInt8(bitPattern: $0) }
+                    addresses.append(String(decoding: utf8, as: UTF8.self))
                 }
                 ptr = info.pointee.ai_next
             }
