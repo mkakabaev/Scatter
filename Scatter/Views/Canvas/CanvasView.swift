@@ -14,24 +14,8 @@ struct CanvasView: View {
     /// reuses an empty AppKit field on the 2nd+ present when the bound string is unchanged.
     @State var renameFieldID = UUID()
     @State var canvasSize: CGSize = .zero
-    @State var pendingDrop: PendingDrop?
-
-    /// Held until Default / Open With {editor} / Cancel — whole batch is atomic.
-    struct PendingDrop: Identifiable {
-        let id = UUID()
-        /// The whole drop or paste, in pasteboard order; committed only if the dialog confirms.
-        let items: [LauncherItem]
-        /// Files/folders in `items` that need the Open With confirmation (not `*.code-workspace`).
-        let openChoiceIDs: Set<UUID>
-        /// Managed pastes written for this batch; recycled if it is discarded.
-        var ownedPastes: [URL] = []
-        /// Keyboard ⌘V next-free cells — honor them instead of re-probing the tile origin.
-        var honorsPrecomputedCells = false
-
-        var openChoiceItems: [LauncherItem] {
-            items.filter { openChoiceIDs.contains($0.id) }
-        }
-    }
+    @State var pendingDrop: CanvasPendingDrop?
+    @State private var handledPasteRequestID = 0
 
     /// Named space whose origin is the canvas top-left — the same coordinates as item positions.
     private static let canvasCoordinateSpace = "canvas"
@@ -203,10 +187,17 @@ struct CanvasView: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .coordinateSpace(name: Self.canvasCoordinateSpace)
             .padding(.top, Self.canvasTopInset)
-            .onAppear { canvasSize = size }
+            .onAppear {
+                canvasSize = size
+                consumePendingGridActionIfNeeded()
+            }
             .onChange(of: size) { _, newSize in canvasSize = newSize }
             .onChange(of: store.pasteRequestID) { _, _ in
-                pasteFromPasteboard()
+                handlePasteRequestIfNeeded()
+            }
+            .onChange(of: store.pendingGridAction) { _, action in
+                guard action != nil else { return }
+                consumePendingGridActionIfNeeded()
             }
             .onChange(of: store.visibleItems.map(\.id)) { _, ids in
                 let visible = Set(ids)
@@ -255,6 +246,24 @@ struct CanvasView: View {
             store.setBlockingModal(.itemRename, active: false)
             dragOverlay.resetExternalDrag()
         }
+    }
+
+    private func consumePendingGridActionIfNeeded() {
+        guard let action = store.consumePendingGridAction() else { return }
+        switch action {
+        case .paste:
+            handlePasteRequestIfNeeded()
+        case .add:
+            let point = WindowBackgroundDragView.canvasPointUnderMouse()
+                ?? CGPoint(x: tileWidth / 2, y: tileHeight / 2)
+            pickAndAdd(at: point)
+        }
+    }
+
+    private func handlePasteRequestIfNeeded() {
+        guard store.pasteRequestID != handledPasteRequestID else { return }
+        handledPasteRequestID = store.pasteRequestID
+        pasteFromPasteboard()
     }
 
     private func itemIsSelected(_ item: LauncherItem) -> Bool {

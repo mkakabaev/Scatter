@@ -104,9 +104,10 @@ Paths below are under `Scatter/` unless noted.
 | Item create from URL | `Services/LauncherItemFactory.swift` |
 | Launch-only bookmarks (no security scope) | `Services/MinimalBookmark.swift` |
 | Open / reveal / Open With | `Services/Open/*`, `Views/Canvas/CanvasView+OpenWithContextMenus.swift` |
-| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/Canvas/CanvasView+ContextMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
+| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/NameList/NameListView+Ingest.swift`, `Views/Canvas/CanvasView+ContextMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | Grid / placement / overflow | `Services/SnapToGrid.swift` (+ `SnapToGrid+Placement.swift`), `Views/Canvas/CanvasView+Overflow.swift` |
 | Canvas arrow neighbor | `Services/CanvasArrowNavigation.swift` (`AppStore.moveCanvasSelection`) |
+| Name list projection | `Views/NameList/*`, `Services/NameListNavigation.swift`, `Services/NameListMetrics.swift` |
 | Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `App/AppStore+Search.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore+QuickLook.swift`, `App/LauncherWindow.swift` |
@@ -180,7 +181,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Stay `.accessory` always.
 - Close traffic light only; resizable; no Dock miniaturize.
 - Content size persisted; each show goes to the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved). Position: the top-left where the launcher last hid on that display (in memory only, never persisted), pulled fully inside the visible frame; centered on a display it never hid on. Show while already open only raises (no move).
-- Layout: left collections sidebar + right canvas.
+- Layout: left collections sidebar + right pane. Default pane is the icon grid; a names projection is a session toggle (see [Name list](#name-list)). Mode is memory-only, starts as grid each launch, and survives hide/show.
 - Overflow chevrons and empty-canvas double-click fit the window to the tiles: grow or shrink, clamped to the live window minimum (`contentMinSize`, at least `WindowMetrics`) and the display (`CanvasView+Overflow`). No tiles → that minimum. Post-drop past-edge still only expands (never shrinks).
 - Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) — none left when the list fills the sidebar; accepted.
 - Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
@@ -191,7 +192,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Contrast: fill owners set `\.surface` (window root: canvas; sidebar, splitter and tiles: `surfacePainted(fill)` over the inherited surface; offscreen drag image seeds it explicitly). Content uses `SurfaceInk` styles (`.surfacePrimary`, …); `surface.palette` directly only when an ancestor set the surface and the API needs a `Color` (shadow, `Canvas`, AppKit). Never ink derived from a passed-in color, and no light/dark branching in views.
 - Appearance prefs in Settings (colors with opacity, icon/title metrics, spacing, empty-row factor). Color wells reset to `AppState.Settings.default`.
 - Visual target: dark sidebar + icon tiles. `HexColor` is persistence only.
-- Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips.
+- Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips. Names mode shows the same paste stats as a row subtitle instead of a tooltip (see [Name list](#name-list)).
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
 Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
@@ -219,29 +220,30 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
 - Multi: open / Space off; any arrow collapses to the top-left selected tile (no neighbor jump). Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
-- Collection switch and empty-canvas click clear the set. Empty-canvas double-click fits the window to the tiles (see [Window / chrome](#window--chrome)). Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
+- Collection switch and empty-canvas / empty-list click clear the set. Empty-canvas double-click fits the window to the tiles (see [Window / chrome](#window--chrome)); names mode has no empty-list double-click fit. Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
 - Also clear multi on Escape (once search is closed) / Settings.
-- Selected tiles: accent ring only (no fill wash).
-- Click / arrows / selection box set membership; item drag and item context menus do not — menu target is the tile under the pointer.
+- Grid selected tiles: accent ring only (no fill wash). Names selected rows: solid `selectedControlColor` fill (same as search); title ink follows that fill’s contrast. Unselected names rows keep the full item swatch. A selected names row paints the swatch as a plate behind the icon only.
+- Click / arrows / selection box / ingest (drop, paste, Add…) set membership; item drag and item context menus do not — menu target is the tile under the pointer.
+- Drop / paste / Add… selects the landed item(s) when the batch is added. One item is a singleton; several become a multi-selection.
 - Return / Space with missing/stale singleton → `ensureCanvasSelection(fallbackItemID:)` (pointer hit supplied by `MainWindowView+Keys`) or beep. Off while multi.
 
 | Input | Contract |
 |-------|----------|
-| Click | Sole-select then primary open; hide **only on success**. Option keeps window. Modifiers come from the mouse-up event, not a later flags read |
+| Click | Grid: sole-select then primary open; hide **only on success**. Names: sole-select only; double-click opens. Option keeps window. Modifiers come from the mouse-up event, not a later flags read |
 | Return (canvas) | Open sole `selectedItemID`; hide on success. ⌘Return = Reveal (Option keeps). Missing/stale → pointer-hit or beep. Off while multi |
 | Return (search) | Open highlighted hit; ⌘Return = Reveal; Option keeps |
 | Space (canvas) | Quick Look for sole selection when previewable. File URL or temp `.webloc` for URL tiles. Missing/stale → pointer-hit or beep. Peek + sticky timing: `QuickLookPreview`. Never type-to-search. Off while multi / search / blocking UI. While the session is up, arrows move selection with the same `CanvasArrowNavigation` rules and reload the preview (`AppStore.moveQuickLookSelection`) |
 | Item context Quick Look | Sticky immediately for pointer-hit tile; does not change canvas selection. First arrow then navigates from the previewed tile and adopts that neighbor as the canvas selection |
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
-| Empty-canvas drag | Selection box: set = every tile whose tile frame (icon + title) the box touches, live; box clamped to the canvas. Replaces the set — no Shift / ⌘ variants. Never opens. Press without movement = empty-canvas click. Escape mid-box restores the prior set (`WindowBackgroundDrag+Marquee`) |
-| Empty-canvas double-click | Fit the window to the tiles (grow or shrink; live window min and display clamp). Only `clickCount == 2` — later clicks in the same sequence stay single clicks. First click of the pair still clears the set. Off while search, blocking UI, or the background picker is up |
+| Empty-canvas drag | Selection box: set = every tile whose tile frame (icon + title) the box touches, live; box clamped to the canvas. Names: same box against row frames. Replaces the set — no Shift / ⌘ variants. Never opens. Press without movement = empty-canvas click. Escape mid-box restores the prior set (`WindowBackgroundDrag+Marquee`) |
+| Empty-canvas double-click | Grid only: fit the window to the tiles (grow or shrink; live window min and display clamp). Only `clickCount == 2` — later clicks in the same sequence stay single clicks. First click of the pair still clears the set. Off while search, blocking UI, or the background picker is up |
 | Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. One step per Escape: the duplicate AppKit cancel after closing search / palette / Colors does nothing (`suppressHideFromCancel`). Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
-| ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
+| ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`). In names mode, wheel over the name list scrolls that list; wheel over the sidebar still steps collections |
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Sole selection: top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap to the last tile on earlier rows / first tile on later rows). No neighbor → beep, selection stays. Multi → collapse to top-left selected tile. Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
+| Arrows | Grid: sole selection top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap). Names: first reading-order item if unset/stale, else `NameListNavigation` (↑/← previous, ↓/→ next). No neighbor → beep, selection stays. Multi → collapse to top-left (grid) or first reading-order selected item (names). Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
@@ -256,6 +258,16 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Matched spans in the title and the subtitle URL (direct or translit query; `SearchHit.titleMatches` / `urlMatches`) are semibold dark ink on `findHighlightColor` (selected row too) — rounded pills drawn over neighbouring glyphs with side-only shadows on macOS 15+ (`TextRenderer`), flat run background on 14.
 - Exit: Escape / dim click / hide / collection switch / Settings. Resign-key and Show Scatter while already open do not end search. Starting search keeps canvas selection (including multi).
 
+### Name list
+
+- Session mode on `AppStore.canvasViewMode` (`.grid` / `.names`). Not in `state.json`. Top-trailing two-segment control beside Settings (`MainWindowView`). Collection switches keep the mode.
+- Single column of the open collection in reading order (`gridRow`, then `gridColumn`). Reading order has no empty slots; rows have a 1pt visual gap (`NameListMetrics.rowSpacing`). Icon size is two title-line heights, minimum 32pt (`NameListMetrics.iconSize`). Title uses Settings `labelSize`, wraps to the list width with no line limit, and is vertically centered on the icon. Rows are dense (small vertical padding). A managed-paste row shows a secondary subtitle with the same pixel size / type / bytes as the canvas tooltip; other rows have no subtitle. Paste stats are read when the row appears (`CanvasItemToolTip.pasteSubtitle`), not while mapping `itemFrames`. Titles are fully visible, so name-list rows do not register hover tooltips. The list viewport starts below the mode / Settings chrome so the overlay scrollbar does not cover those buttons. Scrolls. Selected row scrolls into view.
+- Same `selectedItemIDs` set. Empty click clears. Empty drag is a selection box against row frames. Item / empty menus match the grid, except Add… / Paste / ⌘V switch to grid and then run the existing grid ingest (`pendingGridAction`).
+- Drag out, multi-drag, Dock Trash, and sidebar collection move/copy stay in names mode. Drag preview is the row at its live width and wrapped title. Same-collection rearrange or Option-clone switches to grid and rejects the list drop. An in-flight Finder/browser drop on the list auto-places with `nextFreePlacement`, then switches to grid. `.scatterlib` restore is unchanged.
+- Grid remains the placement source of truth. List order is never written back.
+
+Details: `NameListView` (+ `Drag` / `Ingest`), `NameListNavigation`, `NameListMetrics`.
+
 ### Layout / ingest
 
 - Canvas drag: AppKit `NSDraggingSession`; private item id always on pasteboard (`ItemDragPasteboard`).
@@ -268,7 +280,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Single-item drag: source stays put as a dim ghost (`ItemDragSessionController.sourceGhostOpacity`) unless Option (full). Dropping on the item’s own cell is rejected (no drop target, no `placeReplacing` / Option-copy).
 - Sidebar cross-collection: list-wide `SidebarItemDropSurface` + per-row views registered with the session (screen frames read live per probe — never cached, they go stale on window move / scroll); target by **primary** (grabbed) item **icon center**, not cursor. Commit prefers `ItemDragSessionController.hoverCollectionID`. If AppKit finds no destination (cursor in gap/filler while highlight shows), `draggingSession:endedAt` still commits that hover — never when the session ended by Escape (AppKit's drag loop eats the key; detected in `endedAt`).
 - Cross-collection auto-place (`moveItems` / `copyItems` / paste `nextFreePlacement`): `placementGridBounds` — only columns where the tile fits fully in the viewport (no new right overflow chevron). Same-collection `placeReplacing` may still shift past the edge.
-- Crossing a collection clears selection; drop calls `selectCollection`.
+- Sidebar hover during an item drag does not change `selectedItemIDs`. A successful cross-collection drop calls `selectCollection`, which clears the set.
 - Item drags never slide back on cancel / fail (`animatesToStartingPositionsOnCancelOrFail = false`) so `endedAt` runs at the mouse-up / Escape itself — the Escape check depends on it.
 - Canvas drop only while the grabbed tile’s icon center is in the drag grid area, not over another collection, and not a no-op (single: source cell) — else leave in place (no nearest-cell snap). Landing cell = the cell whose cell rect holds the icon center (`cell(for:)`).
 - Grid bounds (drag and auto-place) count rows that fit at real row heights as well as empty-row pitch (`gridBounds` / `placementGridBounds` with `pitches`), so every visible row stays droppable at high `emptyRowHeightFactor`.
@@ -338,7 +350,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, name-list mode, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 

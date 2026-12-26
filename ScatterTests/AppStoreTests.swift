@@ -123,6 +123,30 @@ final class AppStoreTests: XCTestCase {
         XCTAssertTrue(f.store.selectedItemIDs.isEmpty)
     }
 
+    func testIngestSelectsLandedItems() {
+        let f = makeFixture()
+        f.store.setCanvasSelection(f.items[0])
+        let first = LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/new-a",
+            displayName: "New A",
+            position: .zero,
+            gridColumn: 3
+        )
+        let second = LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/new-b",
+            displayName: "New B",
+            position: .zero,
+            gridColumn: 4
+        )
+        f.store.addItemFromFinder(first)
+        f.store.addItemFromFinder(second)
+        f.store.selectIngestedItems([first.id, second.id])
+        XCTAssertEqual(f.store.selectedItemIDs, [first.id, second.id])
+        XCTAssertTrue(f.store.isMultiSelecting)
+    }
+
     func testReselectingOpenCollectionKeepsSelectionButEndsSearch() {
         let f = makeFixture()
         f.store.setCanvasSelection(f.items[0])
@@ -289,6 +313,60 @@ final class AppStoreTests: XCTestCase {
         f.store.replaceCanvasSelection([f.items[1], f.items[3]])
         XCTAssertTrue(f.store.moveCanvasSelection(.right))
         XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]], "C is top-left of the multi set")
+    }
+
+    func testNameListArrowsWalkReadingOrder() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.setCanvasViewMode(.names)
+        XCTAssertTrue(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0], "unset selection seeds the first reading-order item")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "C follows A")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[2], "B follows C across the empty row")
+
+        XCTAssertTrue(f.store.moveCanvasSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "left walks back in reading order")
+
+        f.store.setCanvasSelection(f.items[0])
+        XCTAssertFalse(f.store.moveCanvasSelection(.up), "first item: nowhere further up")
+    }
+
+    func testNameListArrowsCollapseMultiToFirstReadingOrderItem() {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.setCanvasViewMode(.names)
+        f.store.replaceCanvasSelection([f.items[1], f.items[3]])
+        XCTAssertTrue(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]], "C is first in reading order")
+    }
+
+    func testHideKeepsNameListMode() {
+        let f = makeFixture()
+        f.store.showMainWindow()
+        f.store.setCanvasViewMode(.names)
+        f.store.hideMainWindow()
+        XCTAssertEqual(f.store.canvasViewMode, .names)
+        f.store.showMainWindow()
+        XCTAssertEqual(f.store.canvasViewMode, .names)
+    }
+
+    func testNameListModeIsNotPersisted() {
+        let url = tempDir.appendingPathComponent("state.json")
+        let store = AppStore(persister: StatePersister(fileURL: url))
+        store.setCanvasViewMode(.names)
+        XCTAssertTrue(store.flushPendingSave())
+        let reloaded = AppStore(persister: StatePersister(fileURL: url))
+        XCTAssertEqual(reloaded.canvasViewMode, .grid)
+    }
+
+    func testPasteFromNameListSwitchesToGrid() {
+        let f = makeFixture()
+        f.store.setCanvasViewMode(.names)
+        f.store.requestPaste()
+        XCTAssertEqual(f.store.canvasViewMode, .grid)
+        XCTAssertEqual(f.store.pendingGridAction, .paste)
     }
 
     func testQuickLookArrowsMoveSelectionAndKeepTheSession() throws {

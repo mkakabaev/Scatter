@@ -22,7 +22,34 @@ extension AppStore {
 
     func requestPaste() {
         backgroundPicker = nil
+        if canvasViewMode == .names {
+            canvasViewMode = .grid
+            pendingGridAction = .paste
+        }
         pasteRequestID &+= 1
+    }
+
+    func setCanvasViewMode(_ mode: CanvasViewMode) {
+        canvasViewMode = mode
+        if mode == .grid {
+            nameListScreenFrame = nil
+        }
+    }
+
+    /// Names-mode Add… / Paste: show the grid, then let CanvasView finish the command.
+    func requestGridAction(_ action: PendingGridAction) {
+        backgroundPicker = nil
+        canvasViewMode = .grid
+        pendingGridAction = action
+        if action == .paste {
+            pasteRequestID &+= 1
+        }
+    }
+
+    func consumePendingGridAction() -> PendingGridAction? {
+        let action = pendingGridAction
+        pendingGridAction = nil
+        return action
     }
 
     func showMainWindow() {

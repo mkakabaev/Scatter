@@ -57,23 +57,31 @@ struct MainWindowView: View {
                     .frame(maxHeight: .infinity)
                     .surfacePainted(store.state.settings.sidebarColor)
 
-                    CanvasView()
+                    if store.canvasViewMode == .names {
+                        NameListView()
+                    } else {
+                        CanvasView()
+                    }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
 
             // Flush with window top-trailing (opposite traffic lights).
-            Button {
-                store.requestSettings()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.surfacePrimary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
+            HStack(spacing: 2) {
+                canvasModeButton(.grid, systemName: "square.grid.2x2", help: "Grid")
+                canvasModeButton(.names, systemName: "list.bullet", help: "Names")
+                Button {
+                    store.requestSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.surfacePrimary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
             }
-            .buttonStyle(.plain)
-            .help("Settings")
             .padding(.top, 6)
             .padding(.trailing, 8)
             .opacity(store.isSearching ? 0.35 : 1)
@@ -248,5 +256,25 @@ struct MainWindowView: View {
     private func sidebarWidth(in containerWidth: CGFloat) -> CGFloat {
         let stored = sidebarWidthOverride ?? store.state.settings.sidebarWidth
         return CGFloat(WindowMetrics.clampedSidebarWidth(stored, containerWidth: Double(containerWidth)))
+    }
+
+    private func canvasModeButton(_ mode: CanvasViewMode, systemName: String, help: String) -> some View {
+        let selected = store.canvasViewMode == mode
+        return Button {
+            store.setCanvasViewMode(mode)
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.surfacePrimary)
+                .frame(width: 22, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(selected ? Color.primary.opacity(0.16) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

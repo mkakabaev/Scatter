@@ -3,27 +3,56 @@ import SwiftUI
 
 extension CanvasView {
     var emptyCanvasContextMenuItems: [WindowBackgroundDragView.MenuItem] {
+        LauncherItemMenus.emptyCanvas(
+            onAdd: { point in pickAndAdd(at: point) },
+            onPaste: { point in pasteFromPasteboard(at: point) }
+        )
+    }
+
+    /// AppKit item menu (icons / bold work; SwiftUI `.contextMenu` maps to NSMenu and drops both).
+    func itemAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
+        LauncherItemMenus.itemMenu(for: item, store: store) {
+            renameText = item.displayName
+            renameFieldID = UUID()
+            renameItemID = item.id
+        }
+    }
+}
+
+/// Shared canvas / name-list item menus. Rename stays with the hosting view.
+@MainActor
+enum LauncherItemMenus {
+    static func emptyCanvas(
+        onAdd: @escaping (CGPoint) -> Void,
+        onPaste: @escaping (CGPoint) -> Void
+    ) -> [WindowBackgroundDragView.MenuItem] {
         [
-            .init(title: "Add…") { point in pickAndAdd(at: point) },
+            .init(title: "Add…") { point in onAdd(point) },
             .separator(),
             .init(
                 title: "Paste",
                 keyEquivalent: "v",
                 isEnabled: { _ in PasteboardIngest.containsIngestiblePayload(on: .general) },
-                action: { point in pasteFromPasteboard(at: point) }
+                action: { point in onPaste(point) }
             ),
         ]
     }
 
-    /// AppKit item menu (icons / bold work; SwiftUI `.contextMenu` maps to NSMenu and drops both).
-    func itemAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
+    static func itemMenu(
+        for item: LauncherItem,
+        store: AppStore,
+        onRename: @escaping () -> Void
+    ) -> [WindowBackgroundDragView.MenuItem] {
         if store.isMultiSelecting, store.selectedItemIDs.contains(item.id) {
-            return selectionModeAppKitContextMenu(store.selectedItemIDs)
+            return selectionModeMenu(store.selectedItemIDs, store: store)
         }
-        return normalAppKitContextMenu(item)
+        return normalMenu(item, store: store, onRename: onRename)
     }
 
-    private func selectionModeAppKitContextMenu(_ targets: Set<UUID>) -> [WindowBackgroundDragView.MenuItem] {
+    private static func selectionModeMenu(
+        _ targets: Set<UUID>,
+        store: AppStore
+    ) -> [WindowBackgroundDragView.MenuItem] {
         let selectedID = store.selectedCollection?.id
         let moveChildren = store.sortedCollections.map { collection in
             WindowBackgroundDragView.MenuItem(
@@ -42,9 +71,13 @@ extension CanvasView {
         ]
     }
 
-    private func normalAppKitContextMenu(_ item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
+    private static func normalMenu(
+        _ item: LauncherItem,
+        store: AppStore,
+        onRename: @escaping () -> Void
+    ) -> [WindowBackgroundDragView.MenuItem] {
         var items: [WindowBackgroundDragView.MenuItem] = [
-            .init(title: openTitle(for: item)) { _ in
+            .init(title: LauncherItemMenus.openTitle(for: item)) { _ in
                 LauncherOpen.open(item, store: store, policy: .alwaysDismiss)
             },
         ]
@@ -56,7 +89,6 @@ extension CanvasView {
         items.append(.init(title: "Quick Look") { _ in
             store.showQuickLook(for: item)
         })
-        // Pasteboard commands stay in their own group (Copy Link, and later clipboard actions).
         var pasteboardItems: [WindowBackgroundDragView.MenuItem] = []
         if item.kind == .url, let pageURL = ItemURLResolver.resolve(item), pageURL.isHTTP {
             pasteboardItems.append(.init(title: "Copy Link") { _ in
@@ -72,9 +104,9 @@ extension CanvasView {
         if item.supportsOpenWith {
             items.append(.separator())
             if item.kind == .url {
-                items.append(contentsOf: urlOpenWithAppKitMenus(for: item))
+                items.append(contentsOf: LauncherItemMenus.urlOpenWithAppKitMenus(for: item, store: store))
             } else {
-                items.append(contentsOf: fileOpenWithAppKitMenus(for: item))
+                items.append(contentsOf: LauncherItemMenus.fileOpenWithAppKitMenus(for: item, store: store))
             }
             if item.hasOpenWith {
                 items.append(.init(title: "Clear Open With") { _ in
@@ -83,24 +115,17 @@ extension CanvasView {
             }
         }
         items.append(.separator())
-        items.append(.init(title: "Rename…") { _ in
-            renameText = item.displayName
-            renameFieldID = UUID()
-            renameItemID = item.id
-        })
+        items.append(.init(title: "Rename…") { _ in onRename() })
         items.append(.init(title: "Background…") { _ in
             store.openBackgroundPicker(for: [item.id])
         })
-        let moreChildren: [WindowBackgroundDragView.MenuItem] = [
+        items.append(.submenu(title: "More", children: [
             .init(
-                title: timeZoneMenuTitle,
+                title: timeZoneMenuTitle(store: store),
                 isOn: item.applyTimeZone,
                 action: { _ in store.setApplyTimeZone(for: item.id, enabled: !item.applyTimeZone) }
             ),
-        ]
-        if !moreChildren.isEmpty {
-            items.append(.submenu(title: "More", children: moreChildren))
-        }
+        ]))
         items.append(.separator())
         let selectedID = store.selectedCollection?.id
         items.append(.submenu(title: "Move to Collection", children: store.sortedCollections.map { collection in
@@ -116,7 +141,7 @@ extension CanvasView {
         return items
     }
 
-    private var timeZoneMenuTitle: String {
+    private static func timeZoneMenuTitle(store: AppStore) -> String {
         guard let identifier = store.state.settings.timeZoneIdentifier,
               TimeZone(identifier: identifier) != nil else {
             return "Time Zone"

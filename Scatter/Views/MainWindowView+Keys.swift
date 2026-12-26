@@ -11,7 +11,17 @@ extension MainWindowView {
         if store.isSearching { return false }
         if Self.isEditingText() { return false }
         if store.backgroundPicker != nil { return false }
+        // Name list scrolls under the pointer; sidebar wheel still steps collections.
+        if store.canvasViewMode == .names, Self.eventIsOverNameList(event, store: store) {
+            return false
+        }
         return true
+    }
+
+    private static func eventIsOverNameList(_ event: NSEvent, store: AppStore) -> Bool {
+        guard let frame = store.nameListScreenFrame, let window = event.window else { return false }
+        let screen = window.convertPoint(toScreen: event.locationInWindow)
+        return frame.contains(screen)
     }
 
     func handleKey(_ event: NSEvent) -> NSEvent? {

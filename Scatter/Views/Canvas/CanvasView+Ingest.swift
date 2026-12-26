@@ -36,7 +36,7 @@ extension CanvasView {
     }
 
     /// System icon for a single open-choice item (nil for multi / unresolved).
-    private func openChoiceItemIcon(for pending: PendingDrop) -> NSImage? {
+    private func openChoiceItemIcon(for pending: CanvasPendingDrop) -> NSImage? {
         guard pending.openChoiceItems.count == 1,
               let url = ItemURLResolver.resolve(pending.openChoiceItems[0]) else {
             return nil
@@ -48,7 +48,7 @@ extension CanvasView {
 
     /// LS/Finder handler for the open-choice item(s). Shared URL only when every item agrees
     /// (so multi-drops with mixed defaults do not mislabel `(default)`).
-    private func openChoiceItemDefaultURL(for pending: PendingDrop) -> URL? {
+    private func openChoiceItemDefaultURL(for pending: CanvasPendingDrop) -> URL? {
         let defaults = pending.openChoiceItems.compactMap { item -> URL? in
             guard let target = ItemURLResolver.resolve(item) else { return nil }
             return NSWorkspace.shared.urlForApplication(toOpen: target)?.standardizedFileURL
@@ -149,6 +149,7 @@ extension CanvasView {
                 store.addItemFromFinder(item, openWithWorkspaceApp: editor, landing: landing)
             }
         }
+        store.selectIngestedItems(items.map(\.id))
     }
 
     /// `canvasPoint` is the right-click location in the empty-canvas view (tile centers on it, same as drop).
@@ -326,7 +327,7 @@ extension CanvasView {
             addInPasteboardOrder(items, honorsPrecomputedCells: honorsPrecomputedCells)
             return true
         }
-        pendingDrop = PendingDrop(
+        pendingDrop = CanvasPendingDrop(
             items: items,
             openChoiceIDs: openChoiceIDs,
             ownedPastes: ownedPastes,

@@ -13,6 +13,11 @@ enum CanvasArrowNavigation {
         items.min(by: readingOrder)
     }
 
+    /// Occupied cells in reading order: `gridRow`, then `gridColumn`.
+    static func readingOrderItems(_ items: [LauncherItem]) -> [LauncherItem] {
+        items.sorted(by: readingOrder)
+    }
+
     static func neighbor(
         from current: LauncherItem,
         in items: [LauncherItem],
@@ -74,7 +79,7 @@ enum CanvasArrowNavigation {
         items.max(by: readingOrder)
     }
 
-    private static func readingOrder(_ a: LauncherItem, _ b: LauncherItem) -> Bool {
+    static func readingOrder(_ a: LauncherItem, _ b: LauncherItem) -> Bool {
         if a.gridRow != b.gridRow { return a.gridRow < b.gridRow }
         if a.gridColumn != b.gridColumn { return a.gridColumn < b.gridColumn }
         return a.id.uuidString < b.id.uuidString

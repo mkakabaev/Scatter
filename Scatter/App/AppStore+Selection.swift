@@ -28,6 +28,13 @@ extension AppStore {
         selectedItemIDs = [id]
     }
 
+    /// Drop / paste / Add…: the landed tiles become the selection (one = singleton, several = multi).
+    func selectIngestedItems(_ ids: [UUID]) {
+        let landed = ids.filter { id in visibleItems.contains(where: { $0.id == id }) }
+        guard !landed.isEmpty else { return }
+        selectedItemIDs = Set(landed)
+    }
+
     /// Selection box on empty canvas: the set becomes exactly the tiles it touches (live while dragging).
     func replaceCanvasSelection(_ ids: Set<UUID>) {
         guard selectedItemIDs != ids else { return }
@@ -46,20 +53,27 @@ extension AppStore {
     func moveCanvasSelection(_ direction: CanvasArrowNavigation.Direction) -> Bool {
         if isMultiSelecting {
             let selected = visibleItems.filter { selectedItemIDs.contains($0.id) }
-            guard let seed = CanvasArrowNavigation.topLeftItem(in: selected) else { return false }
+            let seed = canvasViewMode == .names
+                ? NameListNavigation.firstItem(in: selected)
+                : CanvasArrowNavigation.topLeftItem(in: selected)
+            guard let seed else { return false }
             setCanvasSelection(seed.id)
             return true
         }
         let items = visibleItems
         guard !items.isEmpty else { return false }
         guard let current = items.first(where: { $0.id == selectedItemID }) else {
-            guard let seed = CanvasArrowNavigation.topLeftItem(in: items) else { return false }
+            let seed = canvasViewMode == .names
+                ? NameListNavigation.firstItem(in: items)
+                : CanvasArrowNavigation.topLeftItem(in: items)
+            guard let seed else { return false }
             setCanvasSelection(seed.id)
             return true
         }
-        guard let target = CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction) else {
-            return false
-        }
+        let target = canvasViewMode == .names
+            ? NameListNavigation.neighbor(from: current, in: items, direction: direction)
+            : CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction)
+        guard let target else { return false }
         setCanvasSelection(target.id)
         return true
     }

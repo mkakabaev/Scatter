@@ -175,7 +175,7 @@ extension CanvasView {
             dragItemIDs: { pressedID in
                 dragItemIDs(startingFrom: pressedID)
             },
-            onItemClick: { itemID, flags in
+            onItemClick: { itemID, flags, _ in
                 guard let item = store.visibleItems.first(where: { $0.id == itemID }) else { return }
                 handleClick(item, modifierFlags: flags)
             },
@@ -275,10 +275,7 @@ extension CanvasView {
             itemDragSession.clearHoverCollection()
             return nil
         }
-        if itemDragSession.setHoverCollection(dest) {
-            // Crossing into another collection clears canvas selection (same as a collection switch).
-            store.clearCanvasSelection()
-        }
+        _ = itemDragSession.setHoverCollection(dest)
         return dest
     }
 

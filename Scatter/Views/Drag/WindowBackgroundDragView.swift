@@ -93,7 +93,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
         var dragItemIDs: (UUID) -> [UUID]
         /// Short click (no drag). Shift toggles membership; otherwise sole-select + open / modifiers.
         /// Flags are those of the mouse-up event — a later `NSEvent.modifierFlags` read can miss a released key.
-        var onItemClick: (UUID, NSEvent.ModifierFlags) -> Void
+        /// `clickCount` is the mouse-up count (name list opens on 2; grid ignores it).
+        var onItemClick: (UUID, NSEvent.ModifierFlags, Int) -> Void
         /// False while blocking UI is up (alert, restore). Item click / drag must not start.
         var allowsItemPointer: () -> Bool
         var dragImage: (UUID) -> NSImage?

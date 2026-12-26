@@ -52,7 +52,10 @@ extension AppStore {
         guard let current = items.first(where: { $0.id == currentID }) else {
             return false
         }
-        guard let neighbor = CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction) else {
+        let neighbor = canvasViewMode == .names
+            ? NameListNavigation.neighbor(from: current, in: items, direction: direction)
+            : CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction)
+        guard let neighbor else {
             return false
         }
         guard let target = quickLookTarget(for: neighbor) else {

@@ -32,4 +32,30 @@ enum ItemDragImage {
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         return renderer.nsImage
     }
+
+    /// Name-list drag preview at the live row size (full wrapped title).
+    @MainActor
+    static func nameListSnapshot(
+        item: LauncherItem,
+        labelSize: CGFloat,
+        canvasBackground: HexColor,
+        size: CGSize?
+    ) -> NSImage? {
+        let view = NameListRowView(
+            item: item,
+            labelSize: labelSize,
+            isSelected: false,
+            iconRefreshToken: 0,
+            pasteSubtitle: CanvasItemToolTip.pasteSubtitle(for: item)
+        )
+        .frame(
+            width: size.map { max($0.width, 1) },
+            height: size.map { max($0.height, 1) },
+            alignment: .leading
+        )
+        .environment(\.surface, Surface(canvasBackground))
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        return renderer.nsImage
+    }
 }

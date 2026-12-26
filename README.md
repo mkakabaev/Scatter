@@ -4,7 +4,7 @@ Yet another launch pad for macOS.
 
 I open a lot of folders-as-projects in Cursor and didn’t want to spend time making `.code-workspace` files for each one. Drop the folder once, open it in Cursor forever — that’s why this exists.
 
-It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, About, Save Snapshot…, and Quit.
+It also grew into a menu-bar launcher for apps, files, folders, and URLs — organized into collections, laid out on a grid or a names list, and a hotkey away. Lives in the menu bar only (no Dock icon). Show or hide with **⌥⌘Space**, or click the grid icon in the menu bar. Right-click that icon for Quick Access, Settings, About, Save Snapshot…, and Quit.
 
 Inspired by [Overflow 3](https://stuntsoftware.com/overflow/) from Stunt Software.
 
@@ -14,13 +14,16 @@ Inspired by [Overflow 3](https://stuntsoftware.com/overflow/) from Stunt Softwar
 
 ## Usage
 
-Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, paste from the clipboard (⌘V or empty-canvas **Paste**), or right-click empty canvas and choose **Add…**. Colorize a tile if you need it to stand out.
+Add a **file**, **folder**, or **URL** — drop it from Finder, paste from the clipboard (⌘V or empty-canvas **Paste**), or right-click empty canvas and choose **Add…**. Colorize a tile if you need it to stand out.
+
+The top-right control switches the right pane between the **grid** and a **names** list. The list is for reading long titles: one column, full wrapped names, and a subtitle on pasted images (pixel size, type, and file size). Grid placement stays the source of truth. Scatter opens in grid each launch and remembers the mode only until quit.
 
 - Apps open as usual
 - Files and folders open with the system default — or an app you choose
 - **⌘V** also pastes a clipboard image (screenshot, Copy Image, Preview) as a normal image tile when the pasteboard has no file or URL
 - Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**). **Copy Link** puts the URL on the clipboard
 - Drag a tile to rearrange on the grid; **⌥-drag** leaves a copy behind (including when dropping onto another collection). With a multi-selection, drag moves or copies the whole set — on the same canvas it keeps its shape around the tile you grabbed, or goes to another collection or out of Scatter
+- In names mode, drag still moves, copies, or sends items out of Scatter. Rearranging inside the same collection switches back to the grid. A Finder drop, **⌘V**, **Paste**, or **Add…** also switches to the grid so the new items can land on cells
 - Drag on empty canvas to select every tile the box touches. Double-click empty canvas to resize the window to fit the tiles (grows or shrinks, down to the minimum size). Overflow chevrons do the same when tiles sit past the edge. Move the window by dragging the sidebar or the strip with the window buttons. Each display remembers where you left the window until Scatter quits
 
 Type to search across every collection — by name, or by address for web links. Matches are highlighted.
@@ -41,14 +44,14 @@ Tiles can leave Scatter — drop them on Finder, other apps, or the Dock Trash.
 
 ### Collections
 
-Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). Drag a tile onto another collection to move it; **⌥-drag** copies it there instead.
+Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). In names mode the wheel over the list scrolls the names; over the sidebar it still steps collections. Drag a tile onto another collection to move it; **⌥-drag** copies it there instead.
 
 ### Opening items
 
-- **Click** — select that tile alone and open (hides the window on success)
+- **Click** — on the grid, select that tile alone and open (hides the window on success). In names mode, click selects; double-click opens
 - **⌥-click** — open and keep the window open
 - **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
-- **⇧-click** — add or remove that tile from the selection (no open). Dragging a box on empty canvas also selects. With two or more selected, drag the set, or right-click a selected tile for **Background…** (same color on all), Move, or Remove
+- **⇧-click** — add or remove that item from the selection (no open). Dragging a box on empty canvas or the names list also selects. With two or more selected, drag the set, or right-click a selected item for **Background…** (same color on all), Move, or Remove
 - **Space** — Quick Look for apps, files, folders, and URLs (tap to stick, hold to peek until release; Space again closes when sticky)
 - Empty canvas click or **Escape** clears a multi-selection. Double-click empty canvas to fit the window to the tiles
 

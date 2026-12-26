@@ -19,6 +19,10 @@ final class ItemDragSessionController {
     @ObservationIgnored private var sidebarRowViews: [UUID: WeakSidebarRow] = [:]
     /// Mouse position relative to the primary tile origin at drag start (flipped view coords).
     @ObservationIgnored private(set) var grabOffset: CGSize = .zero
+    /// Primary item hit frame size at drag start (name-list icon center uses row height).
+    @ObservationIgnored private(set) var primaryItemSize: CGSize = .zero
+    /// Name-list drags probe the sidebar with the list icon, not the grid tile center.
+    var usesNameListIconProbe = false
     /// Last cursor in canvas drop-view coords from `draggingSession:movedTo:` (sidebar drop must
     /// reuse this — `NSEvent.mouseLocation` at mouse-up can disagree with the highlight probe).
     @ObservationIgnored private(set) var lastCursorInCanvasView: CGPoint?
@@ -43,13 +47,22 @@ final class ItemDragSessionController {
 
     private var isMulti: Bool { draggingItemIDs.count >= 2 }
 
-    func begin(itemIDs: Set<UUID>, primaryID: UUID, hideSource: Bool, grabOffset: CGSize) {
+    func begin(
+        itemIDs: Set<UUID>,
+        primaryID: UUID,
+        hideSource: Bool,
+        grabOffset: CGSize,
+        primaryItemSize: CGSize = .zero,
+        usesNameListIconProbe: Bool = false
+    ) {
         draggingItemIDs = itemIDs
         primaryItemID = primaryID
         // Multi: never use the single-item ghost flag — originals stay put at reduced opacity.
         hidesSource = itemIDs.count >= 2 ? false : hideSource
         hoverCollectionID = nil
         self.grabOffset = grabOffset
+        self.primaryItemSize = primaryItemSize
+        self.usesNameListIconProbe = usesNameListIconProbe
         lastCursorInCanvasView = nil
         resetSessionCaches()
     }
@@ -90,6 +103,8 @@ final class ItemDragSessionController {
         hidesSource = false
         hoverCollectionID = nil
         grabOffset = .zero
+        primaryItemSize = .zero
+        usesNameListIconProbe = false
         lastCursorInCanvasView = nil
         resetSessionCaches()
     }
@@ -202,7 +217,13 @@ final class ItemDragSessionController {
     ) -> CGPoint? {
         guard isActive else { return nil }
         let origin = tileOrigin(forCursorInCanvasView: cursorInCanvasView)
-        let iconLocal = SnapToGrid.iconCenter(forTileOrigin: origin, settings: settings)
+        let iconLocal = usesNameListIconProbe
+            ? NameListMetrics.iconCenter(
+                forRowOrigin: origin,
+                rowHeight: primaryItemSize.height,
+                labelSize: CGFloat(settings.labelSize)
+            )
+            : SnapToGrid.iconCenter(forTileOrigin: origin, settings: settings)
         return convertCanvasPointToScreen(iconLocal)
     }
 

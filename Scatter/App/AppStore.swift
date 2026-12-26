@@ -33,6 +33,15 @@ final class AppStore {
 
     var searchSession: SearchSession?
     
+    /// Grid vs name-list projection of the open collection. Memory only; survives hide.
+    var canvasViewMode: CanvasViewMode = .grid
+
+    /// After a names-mode ingest command switches to grid, CanvasView runs this on appear.
+    var pendingGridAction: PendingGridAction?
+
+    /// Viewport of the name list in AppKit screen coordinates, for wheel routing.
+    @ObservationIgnored var nameListScreenFrame: CGRect?
+
     /// Canvas selection for the open collection. Transient; not persisted.
     /// Cardinality drives UI: 0 none, 1 single (keyboard / open / drag), 2+ multi chrome.
     var selectedItemIDs: Set<UUID> = []
@@ -154,6 +163,11 @@ final class AppStore {
     /// Items on the active collection canvas (never filtered by search — search uses overlay).
     var visibleItems: [LauncherItem] {
         selectedCollection?.items ?? []
+    }
+
+    /// Occupied items in reading order (`gridRow`, then `gridColumn`).
+    var visibleItemsInReadingOrder: [LauncherItem] {
+        CanvasArrowNavigation.readingOrderItems(visibleItems)
     }
 
     init(persister: StatePersister? = nil) {

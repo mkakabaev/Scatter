@@ -8,13 +8,19 @@ enum CanvasItemToolTip {
     /// reads as an image. Call only when the tooltip is about to show — this may open the paste file.
     static func string(for item: LauncherItem) -> String {
         let name = item.displayName
+        guard let details = pasteSubtitle(for: item) else { return name }
+        return name.isEmpty ? details : "\(name)\n\(details)"
+    }
+
+    /// Pixel size, image type, and byte size for a managed paste. Nil when the item is not a
+    /// readable managed paste. May open the paste file — not for `itemFrames` mapping.
+    static func pasteSubtitle(for item: LauncherItem) -> String? {
         guard item.kind == .file,
               let url = ItemURLResolver.resolve(item),
               FileManager.default.fileExists(atPath: url.path),
-              PastedImageStore.isManaged(url),
-              let details = pasteDetails(at: url)
-        else { return name }
-        return name.isEmpty ? details : "\(name)\n\(details)"
+              PastedImageStore.isManaged(url)
+        else { return nil }
+        return pasteDetails(at: url)
     }
 
     /// Header pixel size and type (no decode) and file bytes. Nil when the file is not a readable image.

@@ -31,6 +31,7 @@ final class CanvasItemToolTipTests: XCTestCase {
         let sizeText = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
 
         XCTAssertEqual(tooltip, "Shot\n32 × 16 · PNG · \(sizeText)")
+        XCTAssertEqual(CanvasItemToolTip.pasteSubtitle(for: item), "32 × 16 · PNG · \(sizeText)")
     }
 
     func testManagedJPEGPasteTooltipIncludesJPEGType() throws {
@@ -80,6 +81,7 @@ final class CanvasItemToolTipTests: XCTestCase {
 
         XCTAssertFalse(PastedImageStore.isManaged(url))
         XCTAssertEqual(CanvasItemToolTip.string(for: item), "Photo")
+        XCTAssertNil(CanvasItemToolTip.pasteSubtitle(for: item))
     }
 
     func testMissingPasteFallsBackToDisplayName() {

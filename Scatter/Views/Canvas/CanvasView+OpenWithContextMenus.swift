@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-extension CanvasView {
-    func openTitle(for item: LauncherItem) -> String {
+extension LauncherItemMenus {
+    static func openTitle(for item: LauncherItem) -> String {
         guard item.supportsOpenWith, item.hasOpenWith else { return "Open" }
         if let name = OpenWithResolver.resolve(for: item)?.displayName {
             return "Open in \(name)"
@@ -16,25 +16,26 @@ extension CanvasView {
     }
 
     /// URL Open With / Always Open in — Finder-like default row + other browsers + Other….
-    func urlOpenWithAppKitMenus(for item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
+    static func urlOpenWithAppKitMenus(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
         let selected = OpenWithResolver.resolve(for: item)?.url.standardizedFileURL
         return [
-            .submenu(title: "Open With", children: urlOpenWithChoices(for: item, selected: selected)),
-            .submenu(title: "Always Open in", children: urlAlwaysOpenInChoices(for: item, selected: selected)),
+            .submenu(title: "Open With", children: urlOpenWithChoices(for: item, selected: selected, store: store)),
+            .submenu(title: "Always Open in", children: urlAlwaysOpenInChoices(for: item, selected: selected, store: store)),
         ]
     }
 
     /// `"Browser (default)"` + other browsers + Other… (one-shot; does not set Open With).
-    private func urlOpenWithChoices(
+    private static func urlOpenWithChoices(
         for item: LauncherItem,
-        selected: URL?
+        selected: URL?,
+        store: AppStore
     ) -> [WindowBackgroundDragView.MenuItem] {
         let browsers = BrowserLocator.installedBrowsers
         if browsers.isEmpty {
             return [
                 .init(title: "No Browsers Found", isEnabled: { _ in false }, action: { _ in }),
                 .separator(),
-                .init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil) },
+                .init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil, store: store) },
             ]
         }
         var rows: [WindowBackgroundDragView.MenuItem] = []
@@ -43,7 +44,7 @@ extension CanvasView {
                 title: "\(defaultBrowser.displayName) (default)",
                 image: IconProvider.icon(forApplicationAt: defaultBrowser.url),
                 isBold: selected == defaultBrowser.url,
-                action: { _ in open(item, withApplicationAt: defaultBrowser.url, always: false) }
+                action: { _ in open(item, withApplicationAt: defaultBrowser.url, always: false, store: store) }
             ))
             rows.append(.separator())
         }
@@ -53,27 +54,28 @@ extension CanvasView {
                 title: browser.displayName,
                 image: IconProvider.icon(forApplicationAt: browser.url),
                 isBold: selected == browser.url,
-                action: { _ in open(item, withApplicationAt: browser.url, always: false) }
+                action: { _ in open(item, withApplicationAt: browser.url, always: false, store: store) }
             ))
         }
         if !others.isEmpty {
             rows.append(.separator())
         }
-        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil) })
+        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil, store: store) })
         return rows
     }
 
     /// Same layout as Open With: `"Browser (default)"` + others + Other… (sets Open With).
-    private func urlAlwaysOpenInChoices(
+    private static func urlAlwaysOpenInChoices(
         for item: LauncherItem,
-        selected: URL?
+        selected: URL?,
+        store: AppStore
     ) -> [WindowBackgroundDragView.MenuItem] {
         let browsers = BrowserLocator.installedBrowsers
         if browsers.isEmpty {
             return [
                 .init(title: "No Browsers Found", isEnabled: { _ in false }, action: { _ in }),
                 .separator(),
-                .init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: true) },
+                .init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: true, store: store) },
             ]
         }
         var rows: [WindowBackgroundDragView.MenuItem] = []
@@ -82,7 +84,7 @@ extension CanvasView {
                 title: "\(defaultBrowser.displayName) (default)",
                 image: IconProvider.icon(forApplicationAt: defaultBrowser.url),
                 isBold: selected == defaultBrowser.url,
-                action: { _ in open(item, withApplicationAt: defaultBrowser.url, always: true) }
+                action: { _ in open(item, withApplicationAt: defaultBrowser.url, always: true, store: store) }
             ))
             rows.append(.separator())
         }
@@ -92,28 +94,29 @@ extension CanvasView {
                 title: browser.displayName,
                 image: IconProvider.icon(forApplicationAt: browser.url),
                 isBold: selected == browser.url,
-                action: { _ in open(item, withApplicationAt: browser.url, always: true) }
+                action: { _ in open(item, withApplicationAt: browser.url, always: true, store: store) }
             ))
         }
         if !others.isEmpty {
             rows.append(.separator())
         }
-        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: true) })
+        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: true, store: store) })
         return rows
     }
 
     /// File/folder Open With only — Always Open in is via Other… panel checkbox.
-    func fileOpenWithAppKitMenus(for item: LauncherItem) -> [WindowBackgroundDragView.MenuItem] {
+    static func fileOpenWithAppKitMenus(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
         let selected = OpenWithResolver.resolve(for: item)?.url.standardizedFileURL
         return [
-            .submenu(title: "Open With", children: fileOpenWithChoices(for: item, selected: selected)),
+            .submenu(title: "Open With", children: fileOpenWithChoices(for: item, selected: selected, store: store)),
         ]
     }
 
     /// `"App (default)"` + separators + other Code OSS forks + Other… (one-shot; does not set Open With).
-    private func fileOpenWithChoices(
+    private static func fileOpenWithChoices(
         for item: LauncherItem,
-        selected: URL?
+        selected: URL?,
+        store: AppStore
     ) -> [WindowBackgroundDragView.MenuItem] {
         var rows: [WindowBackgroundDragView.MenuItem] = []
         let editors = CodeWorkspaceAppLocator.installedApplications
@@ -124,7 +127,7 @@ extension CanvasView {
                 title: "\(systemDefault.displayName) (default)",
                 image: IconProvider.icon(forApplicationAt: systemDefault.url),
                 isBold: selected == systemDefault.url,
-                action: { _ in open(item, withApplicationAt: systemDefault.url, always: false) }
+                action: { _ in open(item, withApplicationAt: systemDefault.url, always: false, store: store) }
             ))
             rows.append(.separator())
         }
@@ -141,13 +144,13 @@ extension CanvasView {
                 title: editor.displayName,
                 image: IconProvider.icon(forApplicationAt: editor.url),
                 isBold: selected == editor.url,
-                action: { _ in open(item, withApplicationAt: editor.url, always: false) }
+                action: { _ in open(item, withApplicationAt: editor.url, always: false, store: store) }
             ))
         }
         if !otherEditors.isEmpty {
             rows.append(.separator())
         }
-        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil) })
+        rows.append(.init(title: "Other…") { _ in pickOpenWith(for: item, forceAlways: nil, store: store) })
         return rows
     }
 
@@ -158,7 +161,7 @@ extension CanvasView {
     }
 
     /// Launch Services default for this file/folder (Finder-style “(default)” row).
-    private func systemDefaultApplication(for item: LauncherItem) -> SystemDefaultApp? {
+    private static func systemDefaultApplication(for item: LauncherItem) -> SystemDefaultApp? {
         guard let target = ItemURLResolver.resolve(item) else { return nil }
         guard let url = NSWorkspace.shared.urlForApplication(toOpen: target)?.standardizedFileURL else {
             return nil
@@ -171,12 +174,12 @@ extension CanvasView {
     }
 
     /// `forceAlways`: `true` forces Always; `nil` uses the panel checkbox.
-    private func pickOpenWith(for item: LauncherItem, forceAlways: Bool?) {
+    private static func pickOpenWith(for item: LauncherItem, forceAlways: Bool?, store: AppStore) {
         guard let result = OpenWithPanel.run() else { return }
-        open(item, withApplicationAt: result.applicationURL, always: forceAlways ?? result.alwaysOpenIn)
+        open(item, withApplicationAt: result.applicationURL, always: forceAlways ?? result.alwaysOpenIn, store: store)
     }
 
-    private func open(_ item: LauncherItem, withApplicationAt appURL: URL, always: Bool) {
+    private static func open(_ item: LauncherItem, withApplicationAt appURL: URL, always: Bool, store: AppStore) {
         if always, item.supportsOpenWith {
             store.setOpenWith(
                 for: item.id,
