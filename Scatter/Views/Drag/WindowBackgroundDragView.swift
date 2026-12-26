@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Empty-area hit target: click runs `onClick`; drag past a small threshold moves the window,
 /// or draws a selection box when `marqueeHandling` is set (canvas).
-/// Uses AppKit so `performDrag(with:)` receives the original mouse-down event.
+/// Window moves use `LauncherWindow.trackUserMove` so the grab point stays under the cursor.
 /// Finder / browser drops are handled here too — SwiftUI `.onDrop` on an `NSViewRepresentable`
 /// often shows the green-plus cursor but never completes `NSItemProvider` loads for regular files.
 /// Canvas item reposition uses `NSDraggingSession` (tiles are display-only; this view owns the pointer).

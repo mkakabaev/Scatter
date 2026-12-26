@@ -105,8 +105,8 @@ extension WindowBackgroundDragView {
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-        /// The panel is movable by background; a selection-box surface must never move it.
-        override var mouseDownCanMoveWindow: Bool { marqueeHandling == nil }
+        /// Window moves are owned by `LauncherWindow.trackUserMove`, never AppKit background drag.
+        override var mouseDownCanMoveWindow: Bool { false }
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)

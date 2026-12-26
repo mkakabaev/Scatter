@@ -118,7 +118,7 @@ Paths below are under `Scatter/` unless noted.
 | Settings / About | `Views/SettingsView.swift`, `Views/AboutView.swift` (AppKit via `AppDelegate`) |
 | Item Background… / Colors panel | `Views/ItemBackgroundPicker.swift`, `AppStore.backgroundPicker` / `setItemsBackground` |
 | Rename dialogs | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
-| Window / canvas / sidebar drag | `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/CollectionSidebar+ItemDrop.swift` (`SidebarItemDropSurface`) |
+| Window / canvas / sidebar drag | `App/LauncherWindow.swift` (`trackUserMove`), `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/CollectionSidebar+ItemDrop.swift` (`SidebarItemDropSurface`) |
 | Canvas item tooltips | `Views/Canvas/CanvasItemToolTip.swift`, `WindowBackgroundDragView` (`itemFrames` / `itemToolTip`) |
 | Feedback (beep / Trash sound / report) | `Services/Feedback.swift` (`somethingWentWrong`, `draggedToTrash`, `report`) |
 
@@ -183,7 +183,8 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Content size persisted; each show goes to the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved). Position: the top-left where the launcher last hid on that display (in memory only, never persisted), pulled fully inside the visible frame; centered on a display it never hid on. Show while already open only raises (no move).
 - Layout: left collections sidebar + right pane. Default pane is the icon grid; a names projection is a session toggle (see [Name list](#name-list)). Mode is memory-only, starts as grid each launch, and survives hide/show.
 - Overflow chevrons and empty-canvas double-click fit the window to the tiles: grow or shrink, clamped to the live window minimum (`contentMinSize`, at least `WindowMetrics`) and the display (`CanvasView+Overflow`). No tiles → that minimum. Post-drop past-edge still only expands (never shrinks).
-- Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) — none left when the list fills the sidebar; accepted.
+- Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) and the title-bar band — none left in the sidebar when the list fills it; accepted. Moves are mouse-tracked (`LauncherWindow.trackUserMove`): the grab point stays under the cursor, including across displays. AppKit / WindowServer title-bar and background drags stay off (`isMovable` / `isMovableByWindowBackground`). After mouse-up the frame is constrained so the title bar stays reachable.
+- Starting a window drag orders the launcher front and holds it above other apps’ windows until the drag ends (including a move onto another display), then restores its level. Settings / About / Colors / Quick Look stay above the launcher. Never `NSApp.activate` for this (`LauncherWindow`).
 - Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
 - Rename/Delete target the **context-menu row**.
 - Last collection cannot be deleted.
@@ -195,7 +196,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips. Names mode shows the same paste stats as a row subtitle instead of a tooltip (see [Name list](#name-list)).
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
-Details: `AppDelegate`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
+Details: `AppDelegate`, `LauncherWindow`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
 
 ### Launching
 
@@ -378,6 +379,8 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Many-item `beginDraggingSession` lays items out on a concurrent queue: anything AppKit calls there on the drag source (`isFlipped`, `imageComponentsProvider`) must be `nonisolated` or Swift 6 traps (`dispatch_assert_queue_fail`, ~16+ tiles).
 - Launch opts out of `NSMenuEnableActionImages` (Quick Access text-only); context menus force images via `preferredImageVisibility` on macOS 26+.
 - QL `makeKey` activates the app — raise paths must stand down while `QuickLookPreview.isSessionActive` or Settings / About is visible. `ItemColorPanel` host vs `raiseMainWindowIfVisible` / `bringMainWindowToFront` / Escape dismiss: see those call sites.
+- Dragging the launcher onto another display can restack a normal-level panel behind other apps. Window-drag ordering in `LauncherWindow` holds `.floating` for the drag only; restore the previous level on mouse-up.
+- Transparent launcher chrome (`isOpaque = false`) plus AppKit `performDrag` can desync on macOS 27.2 (`Window move completed without beginning`) and jump the grab point at a display edge. Window moves stay on `trackUserMove`; do not re-enable `isMovable` or call `performDrag` for the live drag. During the drag, `constrainFrameRect` must leave the tracked frame unchanged.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`). Sticky QL is key, so canvas arrows while a session is up also bypass that gate and reload the preview (`moveQuickLookSelection`).
 - Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.

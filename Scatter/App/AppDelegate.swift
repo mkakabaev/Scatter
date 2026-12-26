@@ -339,7 +339,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nonactivating: shown by hotkey / status item the app stays inactive, and AppKit
         // suppresses `.help` tooltips for inactive apps unless this is set.
         window.allowsToolTipsWhenApplicationIsInactive = true
-        window.isMovableByWindowBackground = true
+        // Tracked moves live on `LauncherWindow`; AppKit background / title-bar drags stay off.
+        window.isMovable = false
+        window.isMovableByWindowBackground = false
         // Appear on the Space the user is currently viewing (not the Space where the panel last lived).
         window.collectionBehavior.insert(.moveToActiveSpace)
         // Clear AppKit chrome so SwiftUI can paint a translucent preference color once
