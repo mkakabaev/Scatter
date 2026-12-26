@@ -55,7 +55,7 @@ final class LauncherWindow: NSPanel {
     }
 
     /// Empty title-bar band (canvas / names top inset, chrome beside controls) moves the window.
-    /// Sidebar `WindowBackgroundDragView` hosts still receive their own mouse-down.
+    /// Tiles, name rows, sidebar chrome hosts, and trailing controls keep their own mouse-down.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, shouldBeginTitlebarUserMove(event) {
             if !isKeyWindow { makeKey() }
@@ -235,26 +235,27 @@ private extension LauncherWindow {
         // Mode / Settings sit in the top-trailing chrome; SwiftUI hits are not always `NSControl`.
         if point.x >= frame.width - 96 { return false }
         guard let hit = hitView(atWindowPoint: point) else { return true }
-        if isInteractiveTitlebarHit(hit) { return false }
-        // Empty chrome / hosting fill / title-bar container: we own the drag.
-        // A specific subview (SwiftUI button, field, …) keeps the click.
-        if hit === contentView { return true }
-        if String(describing: type(of: hit)).contains("NSHostingView") { return true }
-        let typeName = String(describing: type(of: hit))
-        if typeName.contains("Titlebar") || typeName.contains("ThemeFrame") { return true }
-        if hit === contentView?.superview { return true }
-        return false
+        if ancestor(of: hit, is: SidebarSplitterView.self) != nil { return false }
+        if ancestor(of: hit, is: NSControl.self) != nil { return false }
+        if ancestor(of: hit, is: NSTextView.self) != nil { return false }
+        if let host = ancestor(of: hit, is: WindowBackgroundDragView.Host.self) {
+            // Sidebar chrome already tracks a window move. Canvas / names hosts own tiles and
+            // rows; empty space in this band is title-bar, so a click must not clear selection.
+            guard host.marqueeHandling != nil else { return false }
+            let local = host.convert(point, from: nil)
+            return host.itemID(at: local) == nil
+        }
+        // Empty inset, hosting fill, scroll chrome, title-bar container: we own the drag.
+        return true
     }
 
-    func isInteractiveTitlebarHit(_ hit: NSView) -> Bool {
+    func ancestor<T: NSView>(of hit: NSView, is type: T.Type) -> T? {
         var ancestor: NSView? = hit
         while let view = ancestor {
-            if view is WindowBackgroundDragView.Host { return true }
-            if view is SidebarSplitterView { return true }
-            if view is NSControl { return true }
+            if let match = view as? T { return match }
             ancestor = view.superview
         }
-        return false
+        return nil
     }
 
     func isInResizeEdge(_ point: NSPoint) -> Bool {
