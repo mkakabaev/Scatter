@@ -381,7 +381,7 @@ extension CanvasView {
             : commitSingleCanvasDrop(primaryID, proposed: proposed, collection: collection, geometry: geometry, isCopy: isCopy)
         publishDropTargets(nil)
         guard committed else { return false }
-        // Insert may shift tiles past the canvas; grow like the overflow chevron.
+        // Insert may shift tiles past the canvas; grow so they stay visible. Do not shrink.
         expandWindowToFitContent()
         return true
     }

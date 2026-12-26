@@ -3,7 +3,8 @@ import Carbon.HIToolbox
 
 extension WindowBackgroundDragView.Host {
     /// Empty-canvas drag: select every tile the box touches, live. A press without movement is a
-    /// click (`onClick`). Escape ends the box and puts back the selection from before it.
+    /// click (`onClick`), or `onDoubleClick` when that mouse-up is a double-click. Escape ends
+    /// the box and puts back the selection from before it.
     func trackMarquee(event: NSEvent, handling: WindowBackgroundDragView.MarqueeHandling) {
         guard let window else { return }
         let start = convert(event.locationInWindow, from: nil)
@@ -32,7 +33,14 @@ extension WindowBackgroundDragView.Host {
                 if isBoxing {
                     handling.showBox(nil)
                 } else {
-                    DispatchQueue.main.async { self.onClick?() }
+                    let isDoubleClick = tracked.clickCount == 2
+                    DispatchQueue.main.async {
+                        if isDoubleClick, let onDoubleClick = self.onDoubleClick {
+                            onDoubleClick()
+                        } else {
+                            self.onClick?()
+                        }
+                    }
                 }
                 stop.pointee = true
             default:

@@ -7,6 +7,7 @@ extension WindowBackgroundDragView {
         private static let canvasDropIdentifier = NSUserInterfaceItemIdentifier("scatter.canvasDrop")
 
         var onClick: (() -> Void)?
+        var onDoubleClick: (() -> Void)?
         var contextMenuItems: [WindowBackgroundDragView.MenuItem] = []
         var onContextMenuOpen: (() -> Void)?
         var onURLsDropped: ((PasteboardContents, CGPoint) -> Bool)?

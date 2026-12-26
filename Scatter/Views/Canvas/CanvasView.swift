@@ -60,7 +60,7 @@ struct CanvasView: View {
     }
 
     static let canvasTopInset: CGFloat = WindowMetrics.canvasTopInset
-    /// Right / bottom margin when expanding the window to fit clipped tiles.
+    /// Right / bottom margin when fitting the window to the tiles.
     static let fitContentMargin: CGFloat = SnapToGrid.origin.x
 
     private var orderedItems: [LauncherItem] {
@@ -74,6 +74,10 @@ struct CanvasView: View {
                 WindowBackgroundDragView(
                     onClick: {
                         store.clearCanvasSelection()
+                    },
+                    onDoubleClick: {
+                        guard store.backgroundPicker == nil, !canvasContextMenusBlocked else { return }
+                        fitWindowToContent()
                     },
                     contextMenuItems: canvasContextMenusBlocked ? [] : emptyCanvasContextMenuItems,
                     onContextMenuOpen: {

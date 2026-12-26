@@ -21,7 +21,7 @@ Add a **file**, **folder**, or **URL** to the canvas — drop it from Finder, pa
 - **⌘V** also pastes a clipboard image (screenshot, Copy Image, Preview) as a normal image tile when the pasteboard has no file or URL
 - Web links keep their favicon. Drag from a browser and Scatter binds that browser when it isn’t the system default; change or clear it anytime from the context menu (**Open With** / **Always Open in**). **Copy Link** puts the URL on the clipboard
 - Drag a tile to rearrange on the grid; **⌥-drag** leaves a copy behind (including when dropping onto another collection). With a multi-selection, drag moves or copies the whole set — on the same canvas it keeps its shape around the tile you grabbed, or goes to another collection or out of Scatter
-- Drag on empty canvas to select every tile the box touches. Move the window by dragging the sidebar or the strip with the window buttons. Each display remembers where you left the window until Scatter quits
+- Drag on empty canvas to select every tile the box touches. Double-click empty canvas to resize the window to fit the tiles (grows or shrinks, down to the minimum size). Overflow chevrons do the same when tiles sit past the edge. Move the window by dragging the sidebar or the strip with the window buttons. Each display remembers where you left the window until Scatter quits
 
 Type to search across every collection — by name, or by address for web links. Matches are highlighted.
 
@@ -50,7 +50,7 @@ Items live in named collections in the sidebar — create, rename, reorder, and 
 - **⌘-click** / **⌘Return** — Reveal in Finder (apps, files, folders)
 - **⇧-click** — add or remove that tile from the selection (no open). Dragging a box on empty canvas also selects. With two or more selected, drag the set, or right-click a selected tile for **Background…** (same color on all), Move, or Remove
 - **Space** — Quick Look for apps, files, folders, and URLs (tap to stick, hold to peek until release; Space again closes when sticky)
-- Empty canvas click or **Escape** clears a multi-selection
+- Empty canvas click or **Escape** clears a multi-selection. Double-click empty canvas to fit the window to the tiles
 
 ## Special options
 

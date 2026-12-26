@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 extension CanvasView {
-    /// Right / bottom edge hints when tiles are clipped by the window. Click expands to fit all.
+    /// Right / bottom edge hints when tiles are clipped by the window. Click fits the window
+    /// to the tiles (grow or shrink).
     @ViewBuilder
     func overflowChevrons(canvasSize: CGSize) -> some View {
         let overflow = overflowEdges(canvasSize: canvasSize)
@@ -22,7 +23,7 @@ extension CanvasView {
 
     private func overflowChevronButton(systemName: String, size: CGSize) -> some View {
         Button {
-            expandWindowToFitContent()
+            fitWindowToContent()
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: 11, weight: .semibold))
@@ -39,7 +40,7 @@ extension CanvasView {
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help("Resize window to show all items")
+        .help("Resize window to fit all items")
     }
 
     private func overflowEdges(canvasSize: CGSize) -> (right: Bool, bottom: Bool) {
@@ -78,12 +79,23 @@ extension CanvasView {
         )
     }
 
+    /// Resize the main window so every visible tile fits: grow or shrink, clamped to the
+    /// window minimum and the display. Empty canvas with no tiles fits to the minimum size.
+    /// Chevron click and empty-canvas double-click share this.
+    func fitWindowToContent() {
+        resizeWindowToFitContent(allowShrink: true)
+    }
+
     /// Expand the main window so every visible tile fits (clamped to the display).
-    /// Also used after a canvas drop that shifted items past the edge (same as the chevron).
+    /// Used after a canvas drop that shifted items past the edge — never shrinks.
     func expandWindowToFitContent() {
+        resizeWindowToFitContent(allowShrink: false)
+    }
+
+    private func resizeWindowToFitContent(allowShrink: Bool) {
         guard let window = LauncherWindow.shared else { return }
         let bounds = SnapToGrid.contentBounds(items: store.visibleItems, settings: store.state.settings)
-        guard bounds != .null else { return }
+        if bounds == .null && !allowShrink { return }
 
         let contentW = window.contentView?.bounds.width ?? window.frame.width
         let contentH = window.contentView?.bounds.height ?? window.frame.height
@@ -91,26 +103,48 @@ extension CanvasView {
             store.state.settings.sidebarWidth,
             containerWidth: Double(contentW)
         )
-        let neededCanvasW = bounds.maxX + Self.fitContentMargin
-        let neededCanvasH = bounds.maxY + Self.fitContentMargin + Self.canvasTopInset
-        var targetContent = CGSize(
-            width: max(contentW, sidebar + WindowMetrics.splitterThickness + neededCanvasW),
-            height: max(contentH, neededCanvasH)
+
+        // SwiftUI `.frame(minHeight:)` is measured in the title-bar-safe layout, so
+        // `contentMinSize` is taller than `WindowMetrics.minHeight` under `.fullSizeContentView`.
+        // Targeting the metrics min shrinks, then AppKit snaps back to `contentMinSize`.
+        let minContent = CGSize(
+            width: max(WindowMetrics.minWidth, window.contentMinSize.width),
+            height: max(WindowMetrics.minHeight, window.contentMinSize.height)
         )
+
+        var targetContent: CGSize
+        if bounds == .null {
+            targetContent = minContent
+        } else {
+            let neededCanvasW = bounds.maxX + Self.fitContentMargin
+            let neededCanvasH = bounds.maxY + Self.fitContentMargin + Self.canvasTopInset
+            targetContent = CGSize(
+                width: sidebar + WindowMetrics.splitterThickness + neededCanvasW,
+                height: neededCanvasH
+            )
+        }
+
+        if !allowShrink {
+            targetContent.width = max(contentW, targetContent.width)
+            targetContent.height = max(contentH, targetContent.height)
+        }
+
+        targetContent.width = max(minContent.width, targetContent.width)
+        targetContent.height = max(minContent.height, targetContent.height)
 
         if let screen = window.screen ?? NSScreen.main {
             let visible = screen.visibleFrame
             let chromeW = window.frame.width - contentW
             let chromeH = window.frame.height - contentH
-            let maxContentW = max(WindowMetrics.minWidth, visible.maxX - window.frame.minX - chromeW)
-            let maxContentH = max(WindowMetrics.minHeight, window.frame.maxY - visible.minY - chromeH)
+            let maxContentW = max(minContent.width, visible.maxX - window.frame.minX - chromeW)
+            let maxContentH = max(minContent.height, window.frame.maxY - visible.minY - chromeH)
             targetContent.width = min(targetContent.width, maxContentW)
             targetContent.height = min(targetContent.height, maxContentH)
         }
 
         let deltaW = targetContent.width - contentW
         let deltaH = targetContent.height - contentH
-        guard deltaW > 0.5 || deltaH > 0.5 else { return }
+        guard abs(deltaW) > 0.5 || abs(deltaH) > 0.5 else { return }
 
         var frame = window.frame
         frame.size.width += deltaW

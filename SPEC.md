@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-25
+**Last reviewed:** 2026-12-26
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -181,7 +181,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Close traffic light only; resizable; no Dock miniaturize.
 - Content size persisted; each show goes to the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved). Position: the top-left where the launcher last hid on that display (in memory only, never persisted), pulled fully inside the visible frame; centered on a display it never hid on. Show while already open only raises (no move).
 - Layout: left collections sidebar + right canvas.
-- Overflow chevrons (and post-drop past-edge) expand to fit (`CanvasView+Overflow`).
+- Overflow chevrons and empty-canvas double-click fit the window to the tiles: grow or shrink, clamped to the live window minimum (`contentMinSize`, at least `WindowMetrics`) and the display (`CanvasView+Overflow`). No tiles → that minimum. Post-drop past-edge still only expands (never shrinks).
 - Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) — none left when the list fills the sidebar; accepted.
 - Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
 - Rename/Delete target the **context-menu row**.
@@ -219,7 +219,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - One set: `selectedItemIDs`. **0** none; **1** single (Return / arrows / Space / drag); **2+** multi (Background… / Move / Remove / drag).
 - Multi: open / Space off; any arrow collapses to the top-left selected tile (no neighbor jump). Type-to-search still starts a session; multi survives under the overlay. Drag allowed — see [Layout / ingest](#layout--ingest).
 - Singleton survives open/reveal and hide/show; multi clears on hide.
-- Collection switch and empty-canvas click clear the set. Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
+- Collection switch and empty-canvas click clear the set. Empty-canvas double-click fits the window to the tiles (see [Window / chrome](#window--chrome)). Re-selecting the open collection is not a switch: it ends search / the palette but keeps the set and writes nothing.
 - Also clear multi on Escape (once search is closed) / Settings.
 - Selected tiles: accent ring only (no fill wash).
 - Click / arrows / selection box set membership; item drag and item context menus do not — menu target is the tile under the pointer.
@@ -235,6 +235,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘-click | Sole-select then Reveal (no-op for URLs); hide on success (Option keeps). ⌘ wins over Shift |
 | Shift-click | Toggle membership only (no open). Mouse-only multi-select |
 | Empty-canvas drag | Selection box: set = every tile whose tile frame (icon + title) the box touches, live; box clamped to the canvas. Replaces the set — no Shift / ⌘ variants. Never opens. Press without movement = empty-canvas click. Escape mid-box restores the prior set (`WindowBackgroundDrag+Marquee`) |
+| Empty-canvas double-click | Fit the window to the tiles (grow or shrink; live window min and display clamp). Only `clickCount == 2` — later clicks in the same sequence stay single clicks. First click of the pair still clears the set. Off while search, blocking UI, or the background picker is up |
 | Escape | `handleMainWindowCancel` — Colors first; then palette / search / multi / hide. One step per Escape: the duplicate AppKit cancel after closing search / palette / Colors does nothing (`suppressHideFromCancel`). Do not hide under an open Colors window. The pre-key-gate Colors swallow applies only to the launcher’s own Colors session (`ItemColorPanel.isLauncherSession`) with launcher / Colors key and no blocking UI. Settings handles its own Escape (`SettingsWindow.cancelOperation` in `AppDelegate.swift`): close Colors if visible, else close Settings |
 | ⌘↑ / ⌘↓ / wheel | Prev/next collection when not searching; wraps (`CollectionWheelMonitor`) |
 | ⌘1–9 | Jump to collection N (not searching) |

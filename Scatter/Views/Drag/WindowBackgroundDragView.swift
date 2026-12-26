@@ -127,6 +127,8 @@ struct WindowBackgroundDragView: NSViewRepresentable {
     }
 
     var onClick: () -> Void
+    /// Empty-canvas double-click (no drag). Nil keeps a double-click as a second click.
+    var onDoubleClick: (() -> Void)? = nil
     /// Right-click menu for empty canvas / sidebar padding (AppKit — reliable over NSView).
     var contextMenuItems: [MenuItem] = []
     /// Called when the empty-area context menu is about to appear.
@@ -164,6 +166,7 @@ struct WindowBackgroundDragView: NSViewRepresentable {
 
     private func apply(to view: Host) {
         view.onClick = onClick
+        view.onDoubleClick = onDoubleClick
         view.contextMenuItems = contextMenuItems
         view.onContextMenuOpen = onContextMenuOpen
         view.onURLsDropped = onURLsDropped
