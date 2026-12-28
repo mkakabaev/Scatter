@@ -18,9 +18,20 @@ struct HexColor: Hashable, Codable, Equatable {
         }
         self = value
     }
+    
+    /// Picker / system colors. Reads sRGB channels; does not round-trip through hex.
+    init?(_ nsColor: NSColor) {
+        guard let rgb = nsColor.usingColorSpace(.sRGB) else { return nil }
+        self.init(
+            alpha: Self.byte(rgb.alphaComponent),
+            red: Self.byte(rgb.redComponent),
+            green: Self.byte(rgb.greenComponent),
+            blue: Self.byte(rgb.blueComponent)
+        )
+    }
 
     /// Untrusted hex from decode or other external input. Parsed once into channels.
-    init?(parsing string: String) {
+    private init?(parsing string: String) {
         var cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if cleaned.hasPrefix("#") { cleaned.removeFirst() }
         guard cleaned.count == 6 || cleaned.count == 8,
@@ -39,23 +50,16 @@ struct HexColor: Hashable, Codable, Equatable {
         }
     }
 
-    init(alpha: UInt8, red: UInt8, green: UInt8, blue: UInt8) {
+    private init(alpha: UInt8, red: UInt8, green: UInt8, blue: UInt8) {
         self.alpha = alpha
         self.red = red
         self.green = green
         self.blue = blue
     }
 
-    /// Picker / system colors. Reads sRGB channels; does not round-trip through hex.
-    init?(_ nsColor: NSColor) {
-        guard let rgb = nsColor.usingColorSpace(.sRGB) else { return nil }
-        self.init(
-            alpha: Self.byte(rgb.alphaComponent),
-            red: Self.byte(rgb.redComponent),
-            green: Self.byte(rgb.greenComponent),
-            blue: Self.byte(rgb.blueComponent)
-        )
-    }
+    private static func byte(_ component: CGFloat) -> UInt8 {
+        UInt8(clamping: Int(round(component * 255)))
+    }    
 
     /// sRGB components; input to `SurfaceContrast`.
     var resolved: Color.Resolved {
@@ -77,7 +81,7 @@ struct HexColor: Hashable, Codable, Equatable {
     }
 
     /// Opaque colors stay `#RRGGBB`. Translucent colors use `#AARRGGBB`.
-    var hexString: String {
+    private var hexString: String {
         if alpha < 255 {
             return String(format: "#%02X%02X%02X%02X", alpha, red, green, blue)
         }
@@ -99,9 +103,5 @@ struct HexColor: Hashable, Codable, Equatable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(hexString)
-    }
-
-    private static func byte(_ component: CGFloat) -> UInt8 {
-        UInt8(clamping: Int(round(component * 255)))
     }
 }

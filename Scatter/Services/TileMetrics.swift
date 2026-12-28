@@ -40,7 +40,7 @@ enum TileMetrics {
     static let horizontalPadding: CGFloat = 6
     /// Tile swatch / selection chrome corner radius.
     static let tileCornerRadius: CGFloat = 10
-    /// Selected tiles with a background swatch inset the selection fill so the swatch reads as a ring.
+    /// Width of the selection-color ring around selected tiles with a background swatch.
     static let selectionSwatchInset: CGFloat = 4
 
     /// Icon + title side room + horizontal padding. This is the painted tile width.

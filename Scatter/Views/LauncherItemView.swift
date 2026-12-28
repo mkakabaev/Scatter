@@ -65,24 +65,22 @@ struct LauncherItemView: View {
             guard size.width > 0, size.height > 0 else { return }
             measuredTitleSize = size
         }
-        // Selected tiles sit on the selection fill; unselected tiles sit on the item swatch.
+        // Tiles with a swatch sit on that swatch; selected tiles without one sit on the selection fill.
         .surfacePainted(tileSurfaceFill)
     }
 
     @ViewBuilder
     private var tileBackground: some View {
-        let hasSwatch = item.backgroundColor != nil
-        let selectionInset: CGFloat = (isSelected && hasSwatch) ? TileMetrics.selectionSwatchInset : 0
         ZStack {
             RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
                 .fill(tileFill)
             if isSelected {
-                RoundedRectangle(
-                    cornerRadius: max(0, TileMetrics.tileCornerRadius - selectionInset),
-                    style: .continuous
-                )
-                .fill(selectionFill)
-                .padding(selectionInset)
+                let shape = RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
+                if item.backgroundColor != nil {
+                    shape.strokeBorder(selectionFill, lineWidth: TileMetrics.selectionSwatchInset)
+                } else {
+                    shape.fill(selectionFill)
+                }
             }
         }
     }
@@ -92,15 +90,11 @@ struct LauncherItemView: View {
     }
 
     private var tileSurfaceFill: HexColor? {
-        isSelected ? selectionSurfaceFill : item.backgroundColor
+        isSelected && item.backgroundColor == nil ? surface.selectedControlHex : item.backgroundColor
     }
 
     private var selectionFill: Color {
         surface.selectedControlFill
-    }
-
-    private var selectionSurfaceFill: HexColor? {
-        surface.selectedControlHex
     }
 
     /// `paintedHeight` already holds the TextKit title estimate for the current settings; measure only without it.

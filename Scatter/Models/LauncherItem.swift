@@ -113,7 +113,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
     }
 
     /// Zero-alpha hex is stored as no swatch (same as a missing `backgroundColor`).
-    static func visibleBackground(_ color: HexColor?) -> HexColor? {
+    private static func visibleBackground(_ color: HexColor?) -> HexColor? {
         guard let color, !color.isFullyTransparent else { return nil }
         return color
     }
