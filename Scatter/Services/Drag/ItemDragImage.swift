@@ -27,7 +27,7 @@ enum ItemDragImage {
         )
         .frame(width: width, height: height, alignment: .top)
         // Offscreen render: no window environment, so seed the canvas surface explicitly.
-        .environment(\.surface, Surface(canvasBackground))
+        .environment(\.surface, Surface.root(canvasBackground))
         let renderer = ImageRenderer(content: view)
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         guard let image = renderer.nsImage else { return nil }
@@ -56,7 +56,7 @@ enum ItemDragImage {
             height: size.map { max($0.height, 1) },
             alignment: .leading
         )
-        .environment(\.surface, Surface(canvasBackground))
+        .environment(\.surface, Surface.root(canvasBackground))
         let renderer = ImageRenderer(content: view)
         renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         guard let image = renderer.nsImage else { return nil }

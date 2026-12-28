@@ -176,6 +176,8 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 ### Window / chrome
 
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`).
+- Canvas alpha below 5%: disable the launcher window shadow and draw a one-point system-gray frame around the entire window, including the sidebar (`MainWindowView`, `AppDelegate`). The top toolbar and canvas content in grid, names, and drag previews use the same system gray; items with their own background or selection fill keep their normal contrast. At 5% and above, restore the window shadow and remove the frame.
+- Sidebar content uses the same system gray when the combined opacity of the sidebar color over the canvas color is below 5% (`CollectionSidebar`).
 - Show with `makeKeyAndOrderFront` + `orderFrontRegardless` + `.moveToActiveSpace` — never `NSApp.activate` on the main path (see [Must never](#must-never)).
 - Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible. Invoking either brings that window frontmost (above the other if both exist).
 - Stay `.accessory` always.
@@ -190,7 +192,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Last collection cannot be deleted.
 - Non-empty collection delete asks first (no undo); empty goes at once.
 - Deleting the **open** collection clears switch transients.
-- Contrast: fill owners set `\.surface` (window root: canvas; sidebar, splitter and tiles: `surfacePainted(fill)` over the inherited surface; offscreen drag image seeds it explicitly). Content uses `SurfaceInk` styles (`.surfacePrimary`, …); `surface.palette` directly only when an ancestor set the surface and the API needs a `Color` (shadow, `Canvas`, AppKit). Never ink derived from a passed-in color, and no light/dark branching in views.
+- Contrast: fill owners set `\.surface` (window root (`Surface.root`): canvas composited over the system window background for the current appearance, for contrast only, with system-gray ink when the canvas is transparent; sidebar, splitter and tiles: `surfacePainted(fill)` over the inherited surface; offscreen drag image seeds the same root surface explicitly; sidebar and background picker override ink via `transparentCanvasInk`). Content uses `SurfaceInk` styles (`.surfacePrimary`, …); `surface.palette` directly only when an ancestor set the surface and the API needs a `Color` (shadow, `Canvas`, AppKit). Never ink derived from a passed-in color, and no light/dark branching in views.
 - Appearance prefs in Settings (colors with opacity, icon/title metrics, spacing, empty-row factor). Color wells reset to `AppState.Settings.default`.
 - Visual target: dark sidebar + icon tiles. `HexColor` stores sRGB channels; JSON remains `#RRGGBB` / `#AARRGGBB`.
 - Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips. Names mode shows the same paste stats as a row subtitle instead of a tooltip (see [Name list](#name-list)).

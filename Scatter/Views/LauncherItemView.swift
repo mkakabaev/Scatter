@@ -71,22 +71,18 @@ struct LauncherItemView: View {
 
     @ViewBuilder
     private var tileBackground: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
-                .fill(tileFill)
-            if isSelected {
-                let shape = RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
-                if item.backgroundColor != nil {
-                    shape.strokeBorder(selectionFill, lineWidth: TileMetrics.selectionSwatchInset)
-                } else {
-                    shape.fill(selectionFill)
+        let shape = RoundedRectangle(cornerRadius: TileMetrics.tileCornerRadius, style: .continuous)
+        if let color = item.backgroundColor?.color {
+            shape
+                .fill(color)
+                .overlay {
+                    if isSelected {
+                        shape.strokeBorder(selectionFill, lineWidth: TileMetrics.selectionSwatchInset)
+                    }
                 }
-            }
+        } else if isSelected {
+            shape.fill(selectionFill)
         }
-    }
-
-    private var tileFill: Color {
-        item.backgroundColor?.color ?? .clear
     }
 
     private var tileSurfaceFill: HexColor? {

@@ -7,10 +7,35 @@ import SwiftUI
 /// Read `surface.palette` directly only where the surface is set by an ancestor and the API needs a `Color`
 /// (shadow, `Canvas`, AppKit drawing).
 struct Surface: Equatable, Sendable {
-    private let color: Color.Resolved
+    fileprivate let color: Color.Resolved
+    fileprivate var usesTransparentInk = false
 
-    init(_ fill: HexColor) {
-        self.init(fill.resolved)
+    /// Root surface for contrast only: composite the canvas fill over the system window background.
+    /// The window itself still paints the original fill, preserving its transparency.
+    static func root(_ fill: HexColor, colorScheme: ColorScheme) -> Surface {
+        var background = NSColor.windowBackgroundColor
+        NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            background = background.usingColorSpace(.sRGB) ?? background
+        }
+        let fallbackComponent: Float = colorScheme == .dark ? 0 : 1
+        let base = HexColor(background)?.resolved
+            ?? Color.Resolved(red: fallbackComponent, green: fallbackComponent, blue: fallbackComponent)
+        var surface = Surface(fill.resolved.compositing(over: base))
+        surface.usesTransparentInk = usesTransparentChrome(for: fill)
+        return surface
+    }
+
+    /// Offscreen drag previews use the launcher window's current appearance.
+    @MainActor
+    static func root(_ fill: HexColor) -> Surface {
+        let appearance = LauncherWindow.shared?.effectiveAppearance ?? NSApp?.effectiveAppearance
+        let dark = appearance?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return root(fill, colorScheme: dark ? .dark : .light)
+    }
+
+
+    fileprivate init(_ color: Color.Resolved) {
+        self.color = color
     }
 
     /// Light vs dark ink. 0.179 is the WCAG equal black/white contrast crossover;
@@ -21,7 +46,19 @@ struct Surface: Equatable, Sendable {
     }
 
     var palette: SurfacePalette {
-        isLight ? .light : .dark
+        if usesTransparentInk {
+            return isLight ? .transparentLight : .transparentDark
+        }
+        return isLight ? .light : .dark
+    }
+
+    static func usesTransparentChrome(for fill: HexColor, over background: HexColor? = nil) -> Bool {
+        if let background {
+            let top = Double(fill.alpha) / 255
+            let bottom = Double(background.alpha) / 255
+            return top + bottom * (1 - top) < 0.05
+        }
+        return Double(fill.alpha) / 255 < 0.05
     }
 
     /// System selection fill resolved for this surface’s light/dark tint, not macOS appearance.
@@ -40,16 +77,6 @@ struct Surface: Equatable, Sendable {
     var selectedControlHex: HexColor? {
         HexColor(selectedControlNSColor)
     }
-
-    fileprivate init(_ color: Color.Resolved) {
-        self.color = color
-    }
-
-    /// `fill` composited over this surface; nil leaves it unchanged.
-    fileprivate func painted(_ fill: HexColor?) -> Surface {
-        guard let fill else { return self }
-        return Surface(fill.resolved.compositing(over: color))
-    }
 }
 
 /// Every ink / chrome color drawn on a surface; `Surface.palette` picks `light` or `dark` by luminance.
@@ -61,6 +88,8 @@ struct SurfacePalette: Sendable {
     let tertiary: Color
     /// Selected sidebar row.
     let selectionWash: Color
+    /// Selected top toolbar button.
+    let toolbarSelection: Color
     /// Drag grid lines.
     let hairline: Color
     /// Sidebar / canvas splitter.
@@ -75,6 +104,7 @@ struct SurfacePalette: Sendable {
         secondary: .black.opacity(0.5),
         tertiary: .black.opacity(0.35),
         selectionWash: .black.opacity(0.12),
+        toolbarSelection: .black.opacity(0.08),
         hairline: .black.opacity(0.08),
         divider: .black.opacity(0.12),
         windowBackground: .white,
@@ -87,12 +117,32 @@ struct SurfacePalette: Sendable {
         secondary: .white.opacity(0.55),
         tertiary: .white.opacity(0.35),
         selectionWash: .white.opacity(0.12),
+        toolbarSelection: .white.opacity(0.08),
         hairline: .white.opacity(0.08),
         divider: .white.opacity(0.12),
         windowBackground: Color(white: 0.1176),
         windowBorder: .white.opacity(0.12),
         windowShadow: .black.opacity(0.4)
     )
+
+    static let transparentGray = Color(nsColor: .systemGray)
+    static let transparentLight = transparent(basedOn: light)
+    static let transparentDark = transparent(basedOn: dark)
+
+    private static func transparent(basedOn base: SurfacePalette) -> SurfacePalette {
+        SurfacePalette(
+            primary: transparentGray,
+            secondary: transparentGray,
+            tertiary: transparentGray,
+            selectionWash: transparentGray.opacity(0.16),
+            toolbarSelection: transparentGray.opacity(0.16),
+            hairline: transparentGray.opacity(0.4),
+            divider: base.divider,
+            windowBackground: base.windowBackground,
+            windowBorder: base.windowBorder,
+            windowShadow: base.windowShadow
+        )
+    }
 }
 
 extension EnvironmentValues {
@@ -100,9 +150,20 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// Neutral ink for content directly over a nearly transparent canvas.
+    func transparentCanvasInk(_ enabled: Bool) -> some View {
+        transformEnvironment(\.surface) {
+            $0.usesTransparentInk = enabled
+        }
+    }
+
     /// Ink below follows `fill` painted over the inherited surface. Drawing the fill stays with the caller.
     func surfacePainted(_ fill: HexColor?) -> some View {
-        transformEnvironment(\.surface) { $0 = $0.painted(fill) }
+        transformEnvironment(\.surface) {
+            if let fill  {
+                $0 = Surface(fill.resolved.compositing(over: $0.color))
+            }
+        }
     }
 }
 
@@ -110,7 +171,7 @@ extension View {
 /// so content inside a view that applies `surfacePainted` to its own body still gets that view's surface.
 struct SurfaceInk: ShapeStyle {
     enum Role: Sendable {
-        case primary, secondary, tertiary, selectionWash, windowBackground, windowBorder
+        case primary, secondary, tertiary, selectionWash, toolbarSelection, windowBackground, windowBorder
     }
 
     let role: Role
@@ -122,6 +183,7 @@ struct SurfaceInk: ShapeStyle {
         case .secondary: return palette.secondary
         case .tertiary: return palette.tertiary
         case .selectionWash: return palette.selectionWash
+        case .toolbarSelection: return palette.toolbarSelection
         case .windowBackground: return palette.windowBackground
         case .windowBorder: return palette.windowBorder
         }
@@ -133,6 +195,7 @@ extension ShapeStyle where Self == SurfaceInk {
     static var surfaceSecondary: SurfaceInk { SurfaceInk(role: .secondary) }
     static var surfaceTertiary: SurfaceInk { SurfaceInk(role: .tertiary) }
     static var surfaceSelectionWash: SurfaceInk { SurfaceInk(role: .selectionWash) }
+    static var surfaceToolbarSelection: SurfaceInk { SurfaceInk(role: .toolbarSelection) }
     static var surfaceWindowBackground: SurfaceInk { SurfaceInk(role: .windowBackground) }
     static var surfaceWindowBorder: SurfaceInk { SurfaceInk(role: .windowBorder) }
 }

@@ -53,6 +53,7 @@ struct ItemBackgroundPicker: View {
                 .stroke(.surfaceWindowBorder, lineWidth: 1)
         )
         .shadow(color: surface.palette.windowShadow, radius: 16, y: 6)
+        .transparentCanvasInk(false)
     }
 
     static let width: CGFloat = 196

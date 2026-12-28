@@ -2,6 +2,14 @@ import Foundation
 
 /// Launcher window shell: content-size mins and sidebar | splitter | canvas partition.
 enum WindowMetrics {
+    /// Rounded corners of the titled launcher window.
+    static var cornerRadius: Double {
+        if #available(macOS 26.0, *) {
+            return 16
+        }
+        return 10
+    }
+
 
     /// Matches SwiftUI `.frame(minWidth:minHeight:)` on the main window.
     static let minWidth: Double = 640

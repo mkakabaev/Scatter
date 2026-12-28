@@ -83,10 +83,19 @@ struct CollectionSidebar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(store.state.settings.sidebarColor.color)
+        .transparentCanvasInk(usesTransparentInk)
         .surfacePainted(store.state.settings.sidebarColor)
         .contextMenu {
             Button("New Collection…") { onRequestNew() }
         }
+    }
+
+    /// The sidebar fill is painted over the canvas fill; use their combined opacity.
+    private var usesTransparentInk: Bool {
+        Surface.usesTransparentChrome(
+            for: store.state.settings.sidebarColor,
+            over: store.state.settings.backgroundColor
+        )
     }
 
     /// Shared with the canvas path: prefer highlight, then icon-center probe.

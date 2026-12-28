@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Size, place on the display under the mouse, then make key and order front (nonactivating).
     private func presentMainWindow() {
         guard let window = mainWindow else { return }
+        applyMainWindowShadow(transparent: Surface.usesTransparentChrome(for: store.state.settings.backgroundColor))
         applyRestoredContentSize(to: window)
         placeOnActiveScreen(window)
         bringMainWindowToFront()
@@ -353,6 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.delegate = self
         window.isOpaque = false
         window.backgroundColor = .clear
+        window.hasShadow = !Surface.usesTransparentChrome(for: store.state.settings.backgroundColor)
         // Close only — keep .resizable for edge resize, but hide minimize/zoom (agent app).
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
@@ -522,7 +524,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func observeMainWindowShadow() {
+        let transparent = withObservationTracking {
+            Surface.usesTransparentChrome(for: store.state.settings.backgroundColor)
+        } onChange: { [weak self] in
+            // Observation fires before the new value is stored.
+            DispatchQueue.main.async {
+                self?.observeMainWindowShadow()
+            }
+        }
+        applyMainWindowShadow(transparent: transparent)
+    }
+
+    private func applyMainWindowShadow(transparent: Bool) {
+        guard let window = mainWindow else { return }
+        let hasShadow = !transparent
+        guard window.hasShadow != hasShadow else { return }
+        window.hasShadow = hasShadow
+        window.invalidateShadow()
+    }
+
     private func observeStore() {
+        observeMainWindowShadow()
+
         store.onMainWindowVisibilityChanged = { [weak self] visible in
             guard let self else { return }
             if visible {

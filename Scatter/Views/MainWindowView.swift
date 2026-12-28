@@ -3,6 +3,7 @@ import AppKit
 
 struct MainWindowView: View {
     @Environment(AppStore.self) var store
+    @Environment(\.colorScheme) private var colorScheme
     /// Isolated from `AppStore` so drag session chrome does not redraw every subscriber.
     @State private var itemDragSession = ItemDragSessionController()
     @State private var renameText: String = ""
@@ -69,18 +70,13 @@ struct MainWindowView: View {
             // Flush with window top-trailing (opposite traffic lights).
             HStack(spacing: 2) {
                 canvasModeButton(.grid, systemName: "square.grid.2x2", help: "Grid")
-                canvasModeButton(.names, systemName: "list.bullet", help: "Names")
-                Button {
-                    store.requestSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.surfacePrimary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Settings")
+                canvasModeButton(.names, systemName: "list.bullet", help: "List")
+                LauncherToolbarButton(
+                    systemName: "gearshape",
+                    iconSize: 12,
+                    help: "Settings",
+                    action: { store.requestSettings() }
+                )
             }
             .padding(.top, 6)
             .padding(.trailing, 8)
@@ -92,8 +88,13 @@ struct MainWindowView: View {
                 SearchOverlayView(session: session)
                     .zIndex(10)
             }
+
+            if Surface.usesTransparentChrome(for: store.state.settings.backgroundColor) {
+                TransparentWindowFrame()
+                    .zIndex(20)
+            }
         }
-        .environment(\.surface, Surface(store.state.settings.backgroundColor))
+        .environment(\.surface, Surface.root(store.state.settings.backgroundColor, colorScheme: colorScheme))
         .environment(itemDragSession)
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: WindowMetrics.minWidth, minHeight: WindowMetrics.minHeight)
@@ -259,22 +260,47 @@ struct MainWindowView: View {
     }
 
     private func canvasModeButton(_ mode: CanvasViewMode, systemName: String, help: String) -> some View {
-        let selected = store.canvasViewMode == mode
-        return Button {
-            store.setCanvasViewMode(mode)
-        } label: {
+        LauncherToolbarButton(
+            systemName: systemName,
+            help: help,
+            isSelected: store.canvasViewMode == mode,
+            action: { store.setCanvasViewMode(mode) }
+        )
+    }
+}
+
+private struct LauncherToolbarButton: View {
+    let systemName: String
+    var iconSize: CGFloat = 11
+    let help: String
+    var isSelected = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(.surfacePrimary)
                 .frame(width: 22, height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(selected ? Color.primary.opacity(0.16) : Color.clear)
-                )
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(.surfaceToolbarSelection)
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct TransparentWindowFrame: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: WindowMetrics.cornerRadius, style: .continuous)
+            .strokeBorder(SurfacePalette.transparentGray, lineWidth: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
