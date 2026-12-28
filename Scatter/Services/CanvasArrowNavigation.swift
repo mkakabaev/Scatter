@@ -1,8 +1,10 @@
 import Foundation
 
 /// Canvas arrow neighbor. Grid cells are the source of truth.
-/// Vertical: next occupied cell in the same column. Horizontal: next occupied cell
-/// on the same row, else caret wrap (← last tile on earlier rows, → first tile on later rows).
+/// Vertical: nearest occupied row in that direction (empty rows skipped), then the
+/// nearest column on that row. Equal column distance: ↑ prefers left, ↓ prefers right.
+/// Horizontal: next occupied cell on the same row, else caret wrap (← last tile on
+/// earlier rows, → first tile on later rows).
 enum CanvasArrowNavigation {
     enum Direction {
         case left, right, up, down
@@ -31,9 +33,9 @@ enum CanvasArrowNavigation {
             return sameRowNeighbor(from: current, in: items, forward: true)
                 ?? firstItem(in: items.filter { $0.gridRow > current.gridRow })
         case .up:
-            return sameColumnNeighbor(from: current, in: items, forward: false)
+            return verticalNeighbor(from: current, in: items, forward: false)
         case .down:
-            return sameColumnNeighbor(from: current, in: items, forward: true)
+            return verticalNeighbor(from: current, in: items, forward: true)
         }
     }
 
@@ -54,20 +56,26 @@ enum CanvasArrowNavigation {
             }
     }
 
-    /// Next occupied cell in this column (`forward` = higher row).
-    private static func sameColumnNeighbor(
+    /// Nearest occupied row in this direction (`forward` = down), then nearest column
+    /// on that row. Equal column distance: up prefers the left tile, down prefers the right.
+    private static func verticalNeighbor(
         from current: LauncherItem,
         in items: [LauncherItem],
         forward: Bool
     ) -> LauncherItem? {
-        items
-            .filter { item in
-                item.id != current.id
-                    && item.gridColumn == current.gridColumn
-                    && (forward ? item.gridRow > current.gridRow : item.gridRow < current.gridRow)
-            }
+        let candidates = items.filter { item in
+            item.id != current.id
+                && (forward ? item.gridRow > current.gridRow : item.gridRow < current.gridRow)
+        }
+        let rows = candidates.map(\.gridRow)
+        guard let nearestRow = forward ? rows.min() : rows.max() else { return nil }
+        return candidates
+            .filter { $0.gridRow == nearestRow }
             .min { a, b in
-                forward ? a.gridRow < b.gridRow : a.gridRow > b.gridRow
+                let da = abs(a.gridColumn - current.gridColumn)
+                let db = abs(b.gridColumn - current.gridColumn)
+                if da != db { return da < db }
+                return forward ? a.gridColumn > b.gridColumn : a.gridColumn < b.gridColumn
             }
     }
 

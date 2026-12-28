@@ -287,28 +287,62 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(f.store.selectedItemID, f.items[0])
     }
 
-    func testArrowVerticalWalksOccupiedCellsInTheSameColumnOnly() {
+    func testArrowVerticalPicksNearestColumnOnTheNearestOccupiedRow() {
         let f = makeFixture(items: { Self.arrowGrid() })
-        f.store.setCanvasSelection(f.items[0]) // A at (0,0); column 0 has nothing below
-        XCTAssertFalse(f.store.moveCanvasSelection(.down))
+        // A(0,0) C(2,0) / empty row / B(1,2) D(3,2)
+        f.store.setCanvasSelection(f.items[0]) // A
+        XCTAssertTrue(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[2], "A → B, nearest column on the next occupied row")
+
+        f.store.setCanvasSelection(f.items[2]) // B at (1,2); A and C are equally far above
+        XCTAssertTrue(f.store.moveCanvasSelection(.up))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0], "equal column distance: up prefers left")
+
+        f.store.setCanvasSelection(f.items[1]) // C at (2,0); B and D are equally far below
+        XCTAssertTrue(f.store.moveCanvasSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[3], "equal column distance: down prefers right")
+
+        f.store.setCanvasSelection(f.items[3]) // D
+        XCTAssertTrue(f.store.moveCanvasSelection(.up))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "D → C, nearest column above")
+
+        f.store.setCanvasSelection(f.items[0])
+        XCTAssertFalse(f.store.moveCanvasSelection(.up), "top row: nowhere further up")
         XCTAssertEqual(f.store.selectedItemID, f.items[0])
 
-        f.store.setCanvasSelection(f.items[2]) // B at (1,2); column 1 has nothing above
-        XCTAssertFalse(f.store.moveCanvasSelection(.up))
-        XCTAssertEqual(f.store.selectedItemID, f.items[2])
+        f.store.setCanvasSelection(f.items[3])
+        XCTAssertFalse(f.store.moveCanvasSelection(.down), "bottom row: nowhere further down")
+        XCTAssertEqual(f.store.selectedItemID, f.items[3])
+    }
 
+    func testArrowVerticalPrefersSameColumnOnTheNearestRowAndSkipsEmptyRows() {
         let stacked = makeFixture(items: {
             [
                 Self.link("Top", column: 1, row: 0),
-                Self.link("Bottom", column: 1, row: 2),
                 Self.link("Side", column: 2, row: 1),
+                Self.link("Bottom", column: 1, row: 2),
             ]
         })
         stacked.store.setCanvasSelection(stacked.items[0])
         XCTAssertTrue(stacked.store.moveCanvasSelection(.down))
-        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[1], "skips empty row 1; ignores Side in another column")
+        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[1], "Side is on the nearest occupied row")
+        XCTAssertTrue(stacked.store.moveCanvasSelection(.down))
+        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[2], "Bottom is the only tile on the next row")
         XCTAssertTrue(stacked.store.moveCanvasSelection(.up))
-        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[0])
+        XCTAssertEqual(stacked.store.selectedItemID, stacked.items[1])
+
+        let skip = makeFixture(items: {
+            [
+                Self.link("Top", column: 1, row: 0),
+                Self.link("Far", column: 4, row: 2),
+                Self.link("Near", column: 1, row: 2),
+            ]
+        })
+        skip.store.setCanvasSelection(skip.items[0])
+        XCTAssertTrue(skip.store.moveCanvasSelection(.down))
+        XCTAssertEqual(skip.store.selectedItemID, skip.items[2], "skips empty row 1; same column wins on row 2")
+        XCTAssertTrue(skip.store.moveCanvasSelection(.up))
+        XCTAssertEqual(skip.store.selectedItemID, skip.items[0])
     }
 
     func testArrowCollapsesMultiSelectionWithoutStepping() {

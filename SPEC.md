@@ -247,7 +247,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Grid: sole selection top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ next occupied cell in the same column; ←/→ next occupied cell on the same row, else caret wrap). Names: first reading-order item if unset/stale, else `NameListNavigation` (↑/← previous, ↓/→ next). No neighbor → beep, selection stays. Multi → collapse to top-left (grid) or first reading-order selected item (names). Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
+| Arrows | Grid: sole selection top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ nearest occupied row in that direction, then nearest column on that row — equal distance: ↑ prefers left, ↓ prefers right; ←/→ next occupied cell on the same row, else caret wrap). Names: first reading-order item if unset/stale, else `NameListNavigation` (↑/← previous, ↓/→ next). No neighbor → beep, selection stays. Multi → collapse to top-left (grid) or first reading-order selected item (names). Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 

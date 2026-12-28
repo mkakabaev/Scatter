@@ -31,7 +31,7 @@ struct HexColor: Hashable, Codable, Equatable {
     }
 
     /// Untrusted hex from decode or other external input. Parsed once into channels.
-    private init?(parsing string: String) {
+    init?(parsing string: String) {
         var cleaned = string.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if cleaned.hasPrefix("#") { cleaned.removeFirst() }
         guard cleaned.count == 6 || cleaned.count == 8,
