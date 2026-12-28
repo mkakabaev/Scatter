@@ -49,6 +49,22 @@ final class CanvasItemToolTipTests: XCTestCase {
         XCTAssertEqual(tooltip, "Photo\n20 × 10 · JPEG · \(sizeText)")
     }
 
+    func testManagedRetinaPasteTooltipIncludesDPI() throws {
+        let png = try XCTUnwrap(Self.pngData(width: 32, height: 16, dpi: 144))
+        let url = try XCTUnwrap(PastedImageStore.savePNG(png))
+        createdManagedURLs.append(url)
+        let item = pasteItem(url: url, name: "Shot")
+
+        let tooltip = CanvasItemToolTip.string(for: item)
+        let bytes = try XCTUnwrap(
+            (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize
+        )
+        let sizeText = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+
+        XCTAssertEqual(tooltip, "Shot\n32 × 16 · PNG · 144 DPI · \(sizeText)")
+        XCTAssertEqual(CanvasItemToolTip.pasteSubtitle(for: item), "32 × 16 · PNG · 144 DPI · \(sizeText)")
+    }
+
     func testManagedWebPPasteTooltipIncludesWebPType() throws {
         let webp = try XCTUnwrap(Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"))
         let url = try XCTUnwrap(PastedImageStore.save(webp, fileExtension: "webp"))
@@ -126,23 +142,17 @@ final class CanvasItemToolTipTests: XCTestCase {
         )
     }
 
-    private static func pngData(width: Int, height: Int) -> Data? {
-        guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        ) else { return nil }
+    private static func pngData(width: Int, height: Int, dpi: CGFloat? = nil) -> Data? {
+        guard let rep = bitmapRep(width: width, height: height, dpi: dpi) else { return nil }
         return rep.representation(using: .png, properties: [:])
     }
 
     private static func jpegData(width: Int, height: Int) -> Data? {
+        guard let rep = bitmapRep(width: width, height: height, dpi: nil) else { return nil }
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
+
+    private static func bitmapRep(width: Int, height: Int, dpi: CGFloat?) -> NSBitmapImageRep? {
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: width,
@@ -155,6 +165,10 @@ final class CanvasItemToolTipTests: XCTestCase {
             bytesPerRow: 0,
             bitsPerPixel: 0
         ) else { return nil }
-        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        if let dpi, dpi > 0 {
+            let scale = dpi / 72
+            rep.size = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        }
+        return rep
     }
 }

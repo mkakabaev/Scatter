@@ -36,7 +36,11 @@ enum LauncherItemFactory {
         case .app:
             name = FileDisplayName.of(url)
         case .file:
-            name = url.deletingPathExtension().lastPathComponent
+            if PastedImageStore.isManaged(url) {
+                name = PastedImageStore.tileDisplayName(for: url)
+            } else {
+                name = url.deletingPathExtension().lastPathComponent
+            }
         case .url:
             name = url.lastPathComponent
         }

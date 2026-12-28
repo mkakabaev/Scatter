@@ -1,19 +1,18 @@
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /// Canvas hover text. Managed-paste stats are read here so `itemFrames` stays cheap.
 enum CanvasItemToolTip {
-    /// `displayName`, plus pixel size, image type, and byte size for a managed paste that still
-    /// reads as an image. Call only when the tooltip is about to show — this may open the paste file.
+    /// `displayName`, plus pixel size, image type, DPI when present, and byte size for a managed
+    /// paste that still reads as an image. Call only when the tooltip is about to show — this may
+    /// open the paste file.
     static func string(for item: LauncherItem) -> String {
         let name = item.displayName
         guard let details = pasteSubtitle(for: item) else { return name }
         return name.isEmpty ? details : "\(name)\n\(details)"
     }
 
-    /// Pixel size, image type, and byte size for a managed paste. Nil when the item is not a
-    /// readable managed paste. May open the paste file — not for `itemFrames` mapping.
+    /// Pixel size, image type, DPI when present, and byte size for a managed paste. Nil when the
+    /// item is not a readable managed paste. May open the paste file — not for `itemFrames` mapping.
     static func pasteSubtitle(for item: LauncherItem) -> String? {
         guard item.kind == .file,
               let url = ItemURLResolver.resolve(item),
@@ -23,38 +22,21 @@ enum CanvasItemToolTip {
         return pasteDetails(at: url)
     }
 
-    /// Header pixel size and type (no decode) and file bytes. Nil when the file is not a readable image.
+    /// Header pixel size, type, optional DPI (no decode) and file bytes. Nil when the file is not a
+    /// readable image.
     private static func pasteDetails(at url: URL) -> String? {
-        guard let header = imageHeader(at: url),
+        guard let header = ImageHeaderReader.read(at: url),
               let byteCount = fileByteCount(at: url)
         else { return nil }
-        let bytes = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
-        if header.typeLabel.isEmpty {
-            return "\(header.width) × \(header.height) · \(bytes)"
+        var parts = ["\(header.pixelWidth) × \(header.pixelHeight)"]
+        if !header.typeLabel.isEmpty {
+            parts.append(header.typeLabel)
         }
-        return "\(header.width) × \(header.height) · \(header.typeLabel) · \(bytes)"
-    }
-
-    private static func imageHeader(at url: URL) -> (width: Int, height: Int, typeLabel: String)? {
-        let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
-              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-              width >= 1, height >= 1
-        else { return nil }
-        return (width, height, imageTypeLabel(source: source, url: url))
-    }
-
-    /// Uppercase extension from ImageIO (`PNG`, `JPEG`, `WEBP`); else the file’s own extension.
-    private static func imageTypeLabel(source: CGImageSource, url: URL) -> String {
-        if let raw = CGImageSourceGetType(source) as String?,
-           let ext = UTType(raw)?.preferredFilenameExtension,
-           !ext.isEmpty {
-            return ext.uppercased()
+        if let dpi = header.dpi {
+            parts.append("\(Int(dpi.rounded())) DPI")
         }
-        let ext = url.pathExtension
-        return ext.isEmpty ? "" : ext.uppercased()
+        parts.append(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file))
+        return parts.joined(separator: " · ")
     }
 
     private static func fileByteCount(at url: URL) -> Int64? {

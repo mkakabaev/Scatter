@@ -3,6 +3,8 @@ import Foundation
 
 /// Bitmap pastes (⌘V) live beside `icons/` as `pasted-images/<name>.<ext>` — owned by Scatter.
 enum PastedImageStore {
+    /// macOS point baseline: 72 DPI is 1×, 144 DPI is 2×.
+    private static let pointsPerInch: Double = 72
     private static var directory: URL {
         AppIdentity.applicationSupportDirectory
             .appendingPathComponent("pasted-images", isDirectory: true)
@@ -56,10 +58,32 @@ enum PastedImageStore {
         save(data, fileExtension: FileExtension.png.rawValue)
     }
 
+    /// Tile title for a managed paste: filename stem without a trailing `@Nx` scale suffix.
+    /// The suffix stays on the file so Quick Look can show Retina size.
+    static func tileDisplayName(for url: URL) -> String {
+        strippingScaleSuffix(from: url.deletingPathExtension().lastPathComponent)
+    }
+
+    /// Drop a trailing `@` + digits + `x` (for example `@2x`). Unchanged when absent.
+    static func strippingScaleSuffix(from name: String) -> String {
+        guard let at = name.lastIndex(of: "@") else { return name }
+        let suffix = name[name.index(after: at)...]
+        guard suffix.count >= 2, suffix.last == "x" else { return name }
+        let digits = suffix.dropLast()
+        guard !digits.isEmpty, digits.allSatisfy(\.isNumber) else { return name }
+        let stripped = String(name[..<at])
+        return stripped.isEmpty ? name : stripped
+    }
+
     /// Write image bytes with `fileExtension`; returns the new file URL or nil on failure.
+    /// When ImageIO reports DPI/72 ≥ 2, the name gets that `@Nx` suffix so Quick Look
+    /// shows Retina scale. Missing DPI leaves the name unsuffixed. Tile titles omit the suffix.
     static func save(_ data: Data, fileExtension: String) -> URL? {
         ensureDirectory()
-        let url = uniqueURL(fileExtension: sanitizedExtension(fileExtension))
+        let url = uniqueURL(
+            fileExtension: sanitizedExtension(fileExtension),
+            scaleSuffix: scaleSuffix(dpi: ImageHeaderReader.dpi(from: data))
+        )
         do {
             try data.write(to: url, options: [.atomic])
             return url
@@ -109,7 +133,10 @@ enum PastedImageStore {
     static func duplicateIfManaged(_ url: URL) -> URL? {
         guard isManaged(url) else { return nil }
         ensureDirectory()
-        let dest = uniqueURL(fileExtension: sanitizedExtension(url.pathExtension))
+        let dest = uniqueURL(
+            fileExtension: sanitizedExtension(url.pathExtension),
+            scaleSuffix: scaleSuffix(dpi: ImageHeaderReader.dpi(at: url))
+        )
         do {
             try FileManager.default.copyItem(at: url, to: dest)
             return dest
@@ -149,8 +176,17 @@ enum PastedImageStore {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    private static func uniqueURL(fileExtension: String) -> URL {
-        let dotted = ".\(fileExtension)"
+    /// `@2x` / `@3x` when rounded DPI/72 is at least 2; otherwise empty.
+    /// Quick Look keys off that suffix immediately before the extension.
+    private static func scaleSuffix(dpi: Double?) -> String {
+        guard let dpi, dpi > 0 else { return "" }
+        let scale = Int((dpi / pointsPerInch).rounded())
+        guard scale >= 2 else { return "" }
+        return "@\(scale)x"
+    }
+
+    private static func uniqueURL(fileExtension: String, scaleSuffix: String) -> URL {
+        let dotted = "\(scaleSuffix).\(fileExtension)"
         let stamp = Self.fileNameDateFormatter.string(from: Date())
         var candidate = directory.appendingPathComponent("Pasted Image \(stamp)\(dotted)", isDirectory: false)
         var suffix = 2

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Scatter_Dev
 
@@ -101,6 +102,77 @@ final class PastedImageStoreTests: XCTestCase {
         XCTAssertEqual(owned.items[1].url, foreign, "unmanaged files are ingested as-is")
     }
 
+    func testSaveAppendsRetinaScaleSuffixFromDPI() throws {
+        let retina = try XCTUnwrap(Self.pngData(width: 32, height: 16, dpi: 144))
+        let url = try XCTUnwrap(PastedImageStore.savePNG(retina))
+        createdManagedURLs.append(url)
+        XCTAssertTrue(
+            url.deletingPathExtension().lastPathComponent.hasSuffix("@2x"),
+            url.lastPathComponent
+        )
+        XCTAssertEqual(url.pathExtension.lowercased(), "png")
+        let item = try XCTUnwrap(LauncherItemFactory.makeItem(from: url, at: .zero))
+        XCTAssertEqual(item.displayName, PastedImageStore.tileDisplayName(for: url))
+        XCTAssertFalse(item.displayName.contains("@"), item.displayName)
+
+        let oneX = try XCTUnwrap(Self.pngData(width: 32, height: 16, dpi: 72))
+        let plain = try XCTUnwrap(PastedImageStore.savePNG(oneX))
+        createdManagedURLs.append(plain)
+        XCTAssertFalse(plain.lastPathComponent.contains("@"), plain.lastPathComponent)
+    }
+
+    func testSaveAppendsRetinaScaleSuffixForJPEG() throws {
+        let jpeg = try XCTUnwrap(Self.jpegData(width: 20, height: 10, dpi: 144))
+        let url = try XCTUnwrap(PastedImageStore.save(jpeg, fileExtension: "jpeg"))
+        createdManagedURLs.append(url)
+        XCTAssertTrue(
+            url.deletingPathExtension().lastPathComponent.hasSuffix("@2x"),
+            url.lastPathComponent
+        )
+        XCTAssertEqual(url.pathExtension.lowercased(), "jpeg")
+    }
+
+    func testDuplicateKeepsRetinaScaleSuffix() throws {
+        let retina = try XCTUnwrap(Self.pngData(width: 16, height: 16, dpi: 144))
+        let url = try XCTUnwrap(PastedImageStore.savePNG(retina))
+        createdManagedURLs.append(url)
+        let copy = try XCTUnwrap(PastedImageStore.duplicateIfManaged(url))
+        createdManagedURLs.append(copy)
+        XCTAssertTrue(
+            copy.deletingPathExtension().lastPathComponent.hasSuffix("@2x"),
+            copy.lastPathComponent
+        )
+        XCTAssertNotEqual(copy.standardizedFileURL, url.standardizedFileURL)
+    }
+
+    func testUnmanagedFileDisplayNameKeepsScaleSuffix() throws {
+        let png = try XCTUnwrap(Self.pngData(width: 8, height: 8, dpi: 144))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scatter-unmanaged-\(UUID().uuidString)@2x.png")
+        try png.write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertFalse(PastedImageStore.isManaged(url))
+        let item = try XCTUnwrap(LauncherItemFactory.makeItem(from: url, at: .zero))
+        XCTAssertTrue(item.displayName.hasSuffix("@2x"), item.displayName)
+    }
+
+    func testStrippingScaleSuffixDropsTrailingAtNx() {
+        XCTAssertEqual(
+            PastedImageStore.strippingScaleSuffix(from: "Pasted Image Dec 28 at 19.51@2x"),
+            "Pasted Image Dec 28 at 19.51"
+        )
+        XCTAssertEqual(
+            PastedImageStore.strippingScaleSuffix(from: "Pasted Image Dec 28 at 19.51 2@3x"),
+            "Pasted Image Dec 28 at 19.51 2"
+        )
+        XCTAssertEqual(
+            PastedImageStore.strippingScaleSuffix(from: "Pasted Image Dec 28 at 19.51"),
+            "Pasted Image Dec 28 at 19.51"
+        )
+        XCTAssertEqual(PastedImageStore.strippingScaleSuffix(from: "@2x"), "@2x")
+    }
+
     func testSaveAndDuplicateKeepJPEGExtension() throws {
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
         let url = try XCTUnwrap(PastedImageStore.save(jpeg, fileExtension: "jpeg"))
@@ -141,5 +213,34 @@ final class PastedImageStoreTests: XCTestCase {
         try handle.truncate(atOffset: 0)
         try handle.write(contentsOf: Data(count: Int(byteCount)))
         return url
+    }
+
+    private static func pngData(width: Int, height: Int, dpi: CGFloat) -> Data? {
+        bitmapRep(width: width, height: height, dpi: dpi)?.representation(using: .png, properties: [:])
+    }
+
+    private static func jpegData(width: Int, height: Int, dpi: CGFloat) -> Data? {
+        bitmapRep(width: width, height: height, dpi: dpi)?
+            .representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
+
+    private static func bitmapRep(width: Int, height: Int, dpi: CGFloat) -> NSBitmapImageRep? {
+        guard dpi > 0,
+              let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: width,
+                pixelsHigh: height,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+              )
+        else { return nil }
+        let scale = dpi / 72
+        rep.size = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        return rep
     }
 }
