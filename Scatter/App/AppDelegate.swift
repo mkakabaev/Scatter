@@ -325,39 +325,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let root = MainWindowView()
             .environment(store)
         let hosting = NSHostingController(rootView: root)
-        let window = LauncherWindow(
-            contentRect: NSRect(x: 0, y: 0, width: store.state.settings.windowWidth, height: store.state.settings.windowHeight),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = AppIdentity.displayName
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.toolbar = nil
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        // Nonactivating: shown by hotkey / status item the app stays inactive, and AppKit
-        // suppresses `.help` tooltips for inactive apps unless this is set.
-        window.allowsToolTipsWhenApplicationIsInactive = true
-        // Tracked moves live on `LauncherWindow`; AppKit background / title-bar drags stay off.
-        window.isMovable = false
-        window.isMovableByWindowBackground = false
-        // Appear on the Space the user is currently viewing (not the Space where the panel last lived).
-        window.collectionBehavior.insert(.moveToActiveSpace)
-        // Clear AppKit chrome so SwiftUI can paint a translucent preference color once
-        // (avoid double-compositing the same alpha on window + content).
-        hosting.view.wantsLayer = true
-        hosting.view.layer?.backgroundColor = NSColor.clear.cgColor
-        hosting.view.focusRingType = .none
-        window.contentViewController = hosting
+        let window = LauncherWindow(content: hosting)
         window.delegate = self
-        window.isOpaque = false
-        window.backgroundColor = .clear
         window.hasShadow = !Surface.usesTransparentChrome(for: store.state.settings.backgroundColor)
-        // Close only — keep .resizable for edge resize, but hide minimize/zoom (agent app).
-        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        window.standardWindowButton(.zoomButton)?.isHidden = true
         window.onCancel = { [weak self] in
             self?.store.handleMainWindowCancel()
         }
@@ -367,12 +337,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // first type-to-search focus does not flash frosted glass chrome.
         FieldEditorStyle.warm(in: window)
         mainWindow = window
-        QuickLookPreview.shared.onSessionEnd = { [weak self] in
-            guard let self else { return }
-            self.store.clearQuickLookPreviewItem()
-            guard self.store.isMainWindowVisible else { return }
-            self.bringMainWindowToFront()
-        }
     }
 
     /// Saved size, capped to the display under the mouse. The saved size itself is kept, so a
@@ -556,6 +520,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.rememberLauncherPosition(window)
                 window.orderOut(nil)
             }
+        }
+
+        QuickLookPreview.shared.onSessionEnd = { [weak self] in
+            guard let self else { return }
+            self.store.clearQuickLookPreviewItem()
+            guard self.store.isMainWindowVisible else { return }
+            self.bringMainWindowToFront()
         }
 
         store.onRequestSettings = { [weak self] in

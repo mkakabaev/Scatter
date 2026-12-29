@@ -18,16 +18,43 @@ final class LauncherWindow: NSPanel {
     /// Outer frame slop reserved for live resize, matching AppKit’s edge grab.
     private static let resizeEdgeSlop: CGFloat = 5
 
-    override init(
-        contentRect: NSRect,
-        styleMask style: NSWindow.StyleMask,
-        backing backingStoreType: NSWindow.BackingStoreType,
-        defer flag: Bool
-    ) {
-        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+    /// Builds the panel with its fixed chrome. Sizing, placement, shadow, and delegate wiring
+    /// depend on app state and stay in `AppDelegate.setupMainWindow`.
+    init(content: NSViewController) {
+        super.init(
+            // Placeholder; `AppDelegate` applies the restored size before the panel is shown.
+            contentRect: NSRect(x: 0, y: 0, width: WindowMetrics.minWidth, height: WindowMetrics.minHeight),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        title = AppIdentity.displayName
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        toolbar = nil
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        // Nonactivating: shown by hotkey / status item the app stays inactive, and AppKit
+        // suppresses `.help` tooltips for inactive apps unless this is set.
+        allowsToolTipsWhenApplicationIsInactive = true
         // Server-side / `performDrag` moves desync on macOS 27.2 for this transparent panel.
-        isMovable = false
-        isMovableByWindowBackground = false
+        // isMovable = false 
+        // isMovableByWindowBackground = false
+        // Appear on the Space the user is currently viewing (not the Space where the panel last lived).
+        collectionBehavior.insert(.moveToActiveSpace)
+
+        // Clear AppKit chrome so SwiftUI can paint a translucent preference color once
+        // (avoid double-compositing the same alpha on window + content).
+        content.view.wantsLayer = true
+        content.view.layer?.backgroundColor = NSColor.clear.cgColor
+        content.view.focusRingType = .none
+        contentViewController = content
+        isOpaque = false
+        backgroundColor = .clear
+        // Close only — keep .resizable for edge resize, but hide minimize/zoom (agent app).
+        standardWindowButton(.miniaturizeButton)?.isHidden = true
+        standardWindowButton(.zoomButton)?.isHidden = true
+
         installWindowDragOrdering()
     }
 
