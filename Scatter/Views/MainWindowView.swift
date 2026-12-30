@@ -27,7 +27,7 @@ struct MainWindowView: View {
             GeometryReader { geo in
                 let width = sidebarWidth(in: geo.size.width)
                 HStack(spacing: 0) {
-                    CollectionSidebar(
+                    SidebarView(
                         onRequestNew: { showNewCollection = true },
                         onRequestRename: { collection in
                             renameText = collection.name

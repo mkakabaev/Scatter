@@ -8,9 +8,12 @@ struct LauncherItemIconView: View, Equatable {
     /// Bump to re-read `IconProvider` after it drops its cache (launcher show) — trashed / missing
     /// status and moved targets change on disk, not in `item`.
     var refreshToken: Int = 0
+    /// Off for icons too small to carry the 16pt minimum badge; unavailable targets still dim.
+    var showsBadge = true
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.size == rhs.size
+            && lhs.showsBadge == rhs.showsBadge
             && lhs.refreshToken == rhs.refreshToken
             && lhs.item.id == rhs.item.id
             && lhs.item.kind == rhs.item.kind
@@ -33,15 +36,17 @@ struct LauncherItemIconView: View, Equatable {
                 .frame(width: size, height: size)
                 .opacity(isUnavailable ? Self.unavailableIconOpacity : 1)
 
-            if isUnavailable {
-                statusBadge(images.status)
-                    .offset(x: 2, y: 2)
-            } else if let badge = images.badge {
-                Image(nsImage: badge)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: badgeSize, height: badgeSize)
-                    .offset(x: 2, y: 2)
+            if showsBadge {
+                if isUnavailable {
+                    statusBadge(images.status)
+                        .offset(x: 2, y: 2)
+                } else if let badge = images.badge {
+                    Image(nsImage: badge)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: badgeSize, height: badgeSize)
+                        .offset(x: 2, y: 2)
+                }
             }
         }
         .frame(width: size, height: size)

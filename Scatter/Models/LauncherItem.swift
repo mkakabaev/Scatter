@@ -75,6 +75,8 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         didSet { backgroundColor = Self.visibleBackground(backgroundColor) }
     }
     var applyTimeZone: Bool
+    /// Last successful open through Scatter; orders the sidebar Recent list. `nil` = never opened.
+    var lastOpenedAt: Date?
     /// In-memory custom tile PNG (`nil` = system / generic icon).
     /// Persisted as `icons/<id>.png` via `ItemIconStore` (URL favicons + image/video posters);
     /// hydrated at launch. Never encoded into `state.json`.
@@ -94,6 +96,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         openWithBundleIdentifier: String? = nil,
         backgroundColor: HexColor? = nil,
         applyTimeZone: Bool = false,
+        lastOpenedAt: Date? = nil,
         iconPNGData: Data? = nil
     ) {
         self.id = id
@@ -109,6 +112,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         self.openWithBundleIdentifier = openWithBundleIdentifier
         self.backgroundColor = Self.visibleBackground(backgroundColor)
         self.applyTimeZone = applyTimeZone
+        self.lastOpenedAt = lastOpenedAt
         self.iconPNGData = iconPNGData
     }
 
@@ -122,7 +126,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         case id, kind, bookmarkData, urlString, displayName
         case gridColumn, gridRow
         case openWithBookmarkData, openWithBundleIdentifier
-        case backgroundColor, applyTimeZone
+        case backgroundColor, applyTimeZone, lastOpenedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -141,6 +145,8 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         // Invalid hex or zero alpha → clear tile background; do not fail the item (or the layout).
         backgroundColor = Self.visibleBackground(try? c.decodeIfPresent(HexColor.self, forKey: .backgroundColor))
         applyTimeZone = try c.decodeIfPresent(Bool.self, forKey: .applyTimeZone) ?? false
+        // A bad date only drops the item from Recent; do not fail the item.
+        lastOpenedAt = try? c.decodeIfPresent(Date.self, forKey: .lastOpenedAt)
         iconPNGData = nil
     }
 
@@ -159,6 +165,7 @@ struct LauncherItem: Codable, Identifiable, Equatable {
         if applyTimeZone {
             try c.encode(true, forKey: .applyTimeZone)
         }
+        try c.encodeIfPresent(lastOpenedAt, forKey: .lastOpenedAt)
     }
 
     var hasOpenWith: Bool {

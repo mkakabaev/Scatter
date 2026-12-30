@@ -70,6 +70,7 @@ extension AppStore {
     private func makeItemClone(of original: LauncherItem) -> LauncherItem? {
         var clone = original
         clone.id = UUID()
+        clone.lastOpenedAt = nil
         // Managed paste files are owned by one item — copy so Remove on either side stays independent.
         // Prefer a managed `urlString` when the bookmark followed the original into the Trash.
         if let sourceURL = managedPasteSource(of: original) {

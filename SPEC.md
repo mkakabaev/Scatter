@@ -7,7 +7,7 @@ Do not treat as end-user documentation.
 
 **When sections overlap:** [Must never](#must-never) → canonical UX subsections (Selection, Open With) → [Gotchas](#gotchas-non-obvious) → cited source.
 
-**Last reviewed:** 2026-12-28
+**Last reviewed:** 2026-12-30
 
 **Contents:** [Must never](#must-never) · [Glossary](#glossary) · [Identity](#identity) · [Goals](#goals) · [Non-goals](#non-goals) · [Architecture](#architecture) · [Persistence](#persistence) · [UX contracts](#ux-contracts) · [Build / run](#build--run) · [Extension hooks](#extension-hooks) · [Gotchas](#gotchas-non-obvious)
 
@@ -109,6 +109,9 @@ Paths below are under `Scatter/` unless noted.
 | Grid / placement / overflow | `Services/SnapToGrid.swift` (+ `SnapToGrid+Placement.swift`), `Views/Canvas/CanvasView+Overflow.swift` |
 | Canvas arrow neighbor | `Services/CanvasArrowNavigation.swift` (`AppStore.moveCanvasSelection`) |
 | Name list projection | `Views/NameList/*`, `Services/NameListNavigation.swift`, `Services/NameListMetrics.swift` |
+| Sidebar views | `Views/Sidebar/*` |
+| Sidebar row height / spacing (collections + Recent) | `Services/SidebarRowMetrics.swift` |
+| Sidebar Recent list | `App/AppStore+Recents.swift`, `Views/Sidebar/RecentItemsSection.swift`, `Services/RecentListMetrics.swift` |
 | Tile / window metrics | `Services/TileMetrics.swift`, `Services/WindowMetrics.swift` |
 | Type-to-search | `Views/SearchOverlayView.swift`, `App/AppStore+Search.swift`, `Services/SearchLayoutTranslit.swift` |
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore+QuickLook.swift`, `App/LauncherWindow.swift` |
@@ -119,7 +122,7 @@ Paths below are under `Scatter/` unless noted.
 | Settings / About | `Views/SettingsView.swift`, `Views/AboutView.swift` (AppKit via `AppDelegate`) |
 | Item Background… / Colors panel | `Views/ItemBackgroundPicker.swift`, `AppStore.backgroundPicker` / `setItemsBackground` |
 | Rename dialogs | SwiftUI `.alert` + `TextField`; bump `.id` (`renameFieldID`) on every open |
-| Window / canvas / sidebar drag | `App/LauncherWindow.swift` (`trackUserMove`), `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/CollectionSidebar+ItemDrop.swift` (`SidebarItemDropSurface`) |
+| Window / canvas / sidebar drag | `App/LauncherWindow.swift` (`trackUserMove`), `Services/Drag/*`, `Views/Drag/*`, `Views/Canvas/CanvasView+Drag.swift`, `Views/Sidebar/SidebarView+ItemDrop.swift` (`SidebarItemDropSurface`) |
 | Canvas item tooltips | `Views/Canvas/CanvasItemToolTip.swift`, `Services/ImageHeaderReader.swift`, `WindowBackgroundDragView` (`itemFrames` / `itemToolTip`) |
 | Feedback (beep / Trash sound / report) | `Services/Feedback.swift` (`somethingWentWrong`, `draggedToTrash`, `report`) |
 
@@ -155,6 +158,7 @@ LauncherItem
   openWithBookmarkData?, openWithBundleIdentifier?
   backgroundColor?                // HexColor?; nil or zero alpha = clear
   applyTimeZone                   // default false; encoded only when true
+  lastOpenedAt?                   // last confirmed open; nil = never; not copied to Option-clones
   iconPNGData?                    // memory only; disk via icons/<id>.png
 
 AppState.Settings
@@ -178,7 +182,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 
 - Main window: dark nonactivating `NSPanel` (`LauncherWindow`).
 - Canvas alpha below 5%: disable the launcher window shadow and draw a one-point system-gray frame around the entire window, including the sidebar (`MainWindowView`, `AppDelegate`). The top toolbar and canvas content in grid, names, and drag previews use the same system gray; items with their own background or selection fill keep their normal contrast. At 5% and above, restore the window shadow and remove the frame.
-- Sidebar content uses the same system gray when the combined opacity of the sidebar color over the canvas color is below 5% (`CollectionSidebar`).
+- Sidebar content uses the same system gray when the combined opacity of the sidebar color over the canvas color is below 5% (`SidebarView`).
 - Show with `makeKeyAndOrderFront` + `orderFrontRegardless` + `.moveToActiveSpace` — never `NSApp.activate` on the main path (see [Must never](#must-never)).
 - Settings and About are activating `NSWindow`s above the panel; do not raise the main panel while either is visible. Invoking either brings that window frontmost (above the other if both exist).
 - Stay `.accessory` always.
@@ -199,7 +203,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), DPI when ImageIO reports it, and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `ImageHeaderReader` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips. Names mode shows the same paste stats as a row subtitle instead of a tooltip (see [Name list](#name-list)).
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
-Details: `AppDelegate`, `LauncherWindow`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `CollectionSidebar` (+ `CollectionSidebar+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
+Details: `AppDelegate`, `LauncherWindow`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `SidebarView` (+ `SidebarView+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
 
 ### Launching
 
@@ -271,6 +275,16 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 - Grid remains the placement source of truth. List order is never written back.
 
 Details: `NameListView` (+ `Drag` / `Ingest`), `NameListNavigation`, `NameListMetrics`.
+
+### Recent list
+
+- Pinned under the sidebar collections: most recently opened items across all collections (including the open one), newest first. Hidden when nothing was opened yet.
+- Every confirmed open through `LauncherOpen.open` counts, Quick Access included; Reveal and Quick Look do not. The stamp (`lastOpenedAt`) is written after the hide.
+- Order is rebuilt only on launcher show and library load, so rows never move under the pointer. Renames and removals show at once.
+- Rows share the collection rows’ font, fixed height, padding, and gap (`SidebarRowMetrics`, `sidebarRowLayout`), plus a leading icon that never changes the row height.
+- Up to 5 single-line rows; collections get their height first, down to 2 rows (`RecentListMetrics.rowLimit`).
+- Click opens, ⌘-click reveals (no-op for URLs), Option keeps the window. Clicks never change canvas selection. Rows are not drag sources or drop targets, and have no keyboard navigation.
+- Icons carry no Open With / status badge at this size; unavailable targets only dim.
 
 ### Layout / ingest
 
@@ -354,7 +368,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, name-list mode, search, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, name-list mode, search, recents, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 

@@ -61,6 +61,9 @@ final class AppStore {
     /// `IconProvider` (cleared on show) to pick up trashed / missing / moved targets.
     var mainWindowShowCount = 0
 
+    /// Every opened item, newest first. Rebuilt on launcher show and library load only (`AppStore+Recents`).
+    var recentItemIDs: [UUID] = []
+
     /// Incremented each time the canvas should paste from the clipboard (⌘V).
     var pasteRequestID: Int = 0
 
@@ -174,6 +177,7 @@ final class AppStore {
         let persister = persister ?? StatePersister()
         self.persister = persister
         state = persister.bootstrap()
+        refreshRecentItemIDs()
         if let problem = persister.loadProblem {
             // The layout on screen is not the one that was saved — say so instead of starting hidden.
             mainWindowAlert = .loadFailure(message: problem.message)
@@ -255,6 +259,7 @@ final class AppStore {
         resetTransientSession(preserveCanvasSelection: false)
         interruptedEnrichmentIDs = []
         state = newState
+        refreshRecentItemIDs()
         if let problem = persister.loadProblem {
             mainWindowAlert = .loadFailure(message: problem.message)
         } else if persister.bootstrapSaveFailed {

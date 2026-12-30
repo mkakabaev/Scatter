@@ -132,6 +132,14 @@ final class AppStatePersistTests: XCTestCase {
         XCTAssertNil(object["backgroundColor"])
     }
 
+    func testInvalidLastOpenedAtKeepsTheItem() throws {
+        let json = """
+        {"id": "\(UUID().uuidString)", "kind": "app", "displayName": "App", "lastOpenedAt": "yesterday"}
+        """
+        let item = try JSONDecoder().decode(LauncherItem.self, from: Data(json.utf8))
+        XCTAssertNil(item.lastOpenedAt)
+    }
+
     func testZeroAlphaItemBackgroundInitIsClear() {
         let item = LauncherItem(
             kind: .app,

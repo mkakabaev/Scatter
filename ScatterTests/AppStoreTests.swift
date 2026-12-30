@@ -95,6 +95,51 @@ final class AppStoreTests: XCTestCase {
         XCTAssertNotNil(f.store.mainWindowAlert)
     }
 
+    // MARK: - Recents
+
+    func testRecentsAreNewestFirstAndReorderOnlyOnShow() {
+        let f = makeFixture()
+        f.store.recordOpen(f.items[0], at: Date(timeIntervalSinceReferenceDate: 100))
+        f.store.recordOpen(f.items[2], at: Date(timeIntervalSinceReferenceDate: 200))
+        f.store.showMainWindow()
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.id), [f.items[2], f.items[0]])
+        XCTAssertEqual(f.store.recentItems(limit: 1).map(\.id), [f.items[2]])
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.collectionName), ["Open", "Open"])
+
+        f.store.recordOpen(f.items[1], at: Date(timeIntervalSinceReferenceDate: 300))
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.id), [f.items[2], f.items[0]], "frozen while visible")
+
+        f.store.hideMainWindow()
+        f.store.showMainWindow()
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.id), [f.items[1], f.items[2], f.items[0]])
+    }
+
+    func testRemovedItemLeavesRecentsAndTheNextOneFillsIn() {
+        let f = makeFixture()
+        for (offset, id) in f.items.enumerated() {
+            f.store.recordOpen(id, at: Date(timeIntervalSinceReferenceDate: Double(offset)))
+        }
+        f.store.showMainWindow()
+        f.store.removeItem(f.items[2])
+        XCTAssertEqual(f.store.recentItems(limit: 2).map(\.id), [f.items[1], f.items[0]])
+    }
+
+    func testRecentsSurviveRelaunchAndAreNotCopiedToClones() {
+        let f = makeFixture()
+        f.store.recordOpen(f.items[0])
+        XCTAssertTrue(f.store.copyItems([f.items[0]], toCollection: f.other))
+        XCTAssertTrue(f.store.flushPendingSave())
+
+        let relaunched = AppStore(persister: StatePersister(fileURL: tempDir.appendingPathComponent("state.json")))
+        XCTAssertEqual(relaunched.recentItems(limit: 5).map(\.id), [f.items[0]])
+    }
+
+    func testRecentRowLimitLetsCollectionsGoFirst() {
+        XCTAssertEqual(RecentListMetrics.rowLimit(sidebarHeight: 700, collectionCount: 6), 5)
+        XCTAssertEqual(RecentListMetrics.rowLimit(sidebarHeight: 400, collectionCount: 6), 3)
+        XCTAssertEqual(RecentListMetrics.rowLimit(sidebarHeight: 350, collectionCount: 14), 2)
+    }
+
     // MARK: - Selection and search
 
     func testSwitchingCollectionClearsSelectionAndEndsSearch() {

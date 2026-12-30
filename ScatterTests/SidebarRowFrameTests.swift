@@ -12,7 +12,7 @@ final class SidebarRowFrameTests: XCTestCase {
             store.addCollection(named: "Row \(index)")
         }
         let session = ItemDragSessionController()
-        let root = CollectionSidebar(onRequestNew: {}, onRequestRename: { _ in }, onRequestDelete: { _ in })
+        let root = SidebarView(onRequestNew: {}, onRequestRename: { _ in }, onRequestDelete: { _ in })
             .environment(store)
             .environment(session)
         // Short enough that the last rows sit below the scroll viewport.

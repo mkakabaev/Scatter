@@ -59,6 +59,7 @@ extension AppStore {
             clearSearch()
             mainWindowShowCount += 1
             IconProvider.invalidateTileImages()
+            refreshRecentItemIDs()
             onMainWindowVisibilityChanged?(true)
             resumeInterruptedEnrichment()
         }

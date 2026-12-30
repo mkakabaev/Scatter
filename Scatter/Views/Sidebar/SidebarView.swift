@@ -1,6 +1,7 @@
 import SwiftUI
 
-struct CollectionSidebar: View {
+/// Launcher sidebar: collections on top, Recent pinned below.
+struct SidebarView: View {
     @Environment(AppStore.self) private var store
     @Environment(ItemDragSessionController.self) private var itemDragSession
     var onRequestNew: () -> Void
@@ -13,8 +14,13 @@ struct CollectionSidebar: View {
     /// Index in the list after the dragged row is removed.
     @State private var insertionIndex: Int?
     @State private var rowFrames: [UUID: CGRect] = [:]
+    @State private var sidebarHeight: CGFloat = 0
 
     var body: some View {
+        let recents = store.recentItems(limit: RecentListMetrics.rowLimit(
+            sidebarHeight: sidebarHeight,
+            collectionCount: store.state.collections.count
+        ))
         VStack(spacing: 0) {
             // Traffic-light / top chrome — window drag when not in an item session. Outside the
             // scroll view so a scrolled list never slides under the window buttons.
@@ -26,7 +32,7 @@ struct CollectionSidebar: View {
                 ScrollViewReader { scroller in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: SidebarRowMetrics.spacing) {
                                 ForEach(store.sortedCollections) { collection in
                                     collectionRow(collection)
                                 }
@@ -64,7 +70,16 @@ struct CollectionSidebar: View {
                         guard let id else { return }
                         scroller.scrollTo(id)
                     }
+                    // Recent rows appearing (or a shorter window) can push the selected row out of view.
+                    .onChange(of: geo.size.height) { _, _ in
+                        guard let id = store.state.settings.selectedCollectionID else { return }
+                        scroller.scrollTo(id)
+                    }
                 }
+            }
+
+            if !recents.isEmpty {
+                RecentItemsSection(recents: recents)
             }
 
             // Lift the viewport's bottom edge off the window corner.
@@ -82,6 +97,7 @@ struct CollectionSidebar: View {
             )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarHeight = $0 }
         .background(store.state.settings.sidebarColor.color)
         .transparentCanvasInk(usesTransparentInk)
         .surfacePainted(store.state.settings.sidebarColor)
@@ -140,9 +156,7 @@ struct CollectionSidebar: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.surfaceTertiary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .sidebarRowLayout()
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(rowBackground(isSelected: isSelected, isDropTarget: isDropTarget))

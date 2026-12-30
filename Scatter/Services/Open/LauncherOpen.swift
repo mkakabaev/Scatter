@@ -46,6 +46,8 @@ enum LauncherOpen {
             switch result {
             case .success:
                 if hideOnSuccess, store.mainWindowShowCount == showCount { store.hideMainWindow() }
+                // After the hide, so the state write does not redraw a visible launcher.
+                store.recordOpen(item.id)
             case .failure(let failure):
                 store.reportOpenFailure(
                     itemName: itemName,
