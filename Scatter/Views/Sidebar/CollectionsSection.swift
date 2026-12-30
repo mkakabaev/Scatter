@@ -80,7 +80,7 @@ struct CollectionsSection: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text("\(collection.items.count)")
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(.surfaceTertiary)
         }
         .sidebarRowLayout()

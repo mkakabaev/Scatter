@@ -10,7 +10,7 @@ struct RecentItemsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Recent")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.surfaceTertiary)
                 .padding(.horizontal, SidebarRowMetrics.horizontalPadding)
                 .padding(.bottom, 4)
@@ -30,8 +30,9 @@ struct RecentItemsSection: View {
                 }
             }
             .background { contextMenuSurface }
+            .padding(.leading, -2)
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 8)
     }
 
     /// Right-click only: pops item menus the same way as the canvas. Clicks pass through to the rows.
@@ -59,7 +60,7 @@ struct RecentItemsSection: View {
     }
 
     private func row(_ recent: RecentItem) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             LauncherItemIconView(
                 item: recent.item,
                 size: RecentListMetrics.iconSize,
