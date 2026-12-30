@@ -97,7 +97,7 @@ final class WebLinkHTTPTests: XCTestCase {
         let rendered = try XCTUnwrap(result)
         XCTAssertEqual(rendered.sourceSide, 1024)
         let image = try XCTUnwrap(NSBitmapImageRep(data: rendered.png))
-        XCTAssertEqual(max(image.pixelsWide, image.pixelsHigh), WebFavicon.maxIconPixels)
+        XCTAssertEqual(max(image.pixelsWide, image.pixelsHigh), IconMetrics.maxStoredPixels)
     }
 
     func testRenderedPNGKeepsSmallIconSize() async throws {

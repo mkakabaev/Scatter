@@ -2,6 +2,9 @@ import Foundation
 
 /// Loads favicon PNG and page title for a dropped/pasted http(s) link (one shared HTML prefix fetch).
 enum WebLinkFetcher {
+    /// Icon downloads tried per link before settling for the best one so far.
+    private static let maxIconDownloads = 8
+
     struct PageAssets {
         var png: Data?
         var title: String?
@@ -53,7 +56,7 @@ enum WebLinkFetcher {
         for candidate in candidates {
             if Task.isCancelled { return PageAssets() }
             guard seen.insert(candidate.absoluteString).inserted else { continue }
-            guard downloads < WebFavicon.maxDownloads else { break }
+            guard downloads < maxIconDownloads else { break }
             guard policy.permits(candidate) else { continue }
             downloads += 1
             guard let data = await WebLinkHTTP.downloadImage(candidate, policy: policy) else { continue }
@@ -62,8 +65,8 @@ enum WebLinkFetcher {
             if best == nil || rendered.sourceArea > best!.sourceArea {
                 best = rendered
             }
-            // Good enough for Settings max @2× (and the 512 floor) — skip weaker leftovers.
-            if let best, best.sourceSide >= WebFavicon.maxIconPixels { break }
+            // Already fills the stored size — skip weaker leftovers.
+            if let best, best.sourceSide >= IconMetrics.maxStoredPixels { break }
         }
         return PageAssets(png: best?.png, title: title)
     }

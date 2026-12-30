@@ -1,7 +1,7 @@
 import AppKit
 
 enum TileMetrics {
-    /// Settings icon-size slider bounds (points). Favicon storage uses at least `max(maxIconSize×2, 512)` (see `WebFavicon`).
+    /// Settings icon-size slider bounds (points). Raising the max: keep `IconMetrics.maxStoredPixels` above it in pixels.
     static let minIconSize: Double = 36
     static let maxIconSize: Double = 128
 

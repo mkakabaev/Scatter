@@ -4,12 +4,6 @@ import ImageIO
 
 /// Favicon / touch-icon candidate discovery and PNG rendering for web-link enrichment.
 enum WebFavicon {
-    /// Largest side stored in the favicon sidecar (`ItemIconStore`). Fetched once at drop and must stay sharp
-    /// if the user later raises Settings icon size. Floor at 512 so common apple-touch / touch-icon
-    /// sources (180–512) are kept at full strength; never upscale smaller bitmaps.
-    static let maxIconPixels = max(Int(TileMetrics.maxIconSize) * 2, 512)
-    static let maxDownloads = 8
-
     struct RenderedIcon {
         var sourceSide: Int
         var sourceArea: Int
@@ -64,7 +58,7 @@ enum WebFavicon {
     /// Frames with a side above this are rejected before decoding (a tiny file can declare a huge bitmap).
     static let maxSourcePixels = 4096
 
-    /// Largest frame in the file (an `.ico` often holds 16, 32, and 256). Downscale only above `maxIconPixels`.
+    /// Largest frame in the file (an `.ico` often holds 16, 32, and 256). Downscale only above `IconMetrics.maxStoredPixels`.
     /// Drawn with ImageIO. `NSImageRep.draw` places an `.ico` frame in the top-right of the bitmap.
     static func renderedPNG(from data: Data) async -> RenderedIcon? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -72,7 +66,7 @@ enum WebFavicon {
         let sourcePixels = max(frame.width, frame.height)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(sourcePixels, maxIconPixels),
+            kCGImageSourceThumbnailMaxPixelSize: min(sourcePixels, IconMetrics.maxStoredPixels),
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let sourceImage = CGImageSourceCreateThumbnailAtIndex(source, frame.index, options as CFDictionary) else {

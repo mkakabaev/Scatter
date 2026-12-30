@@ -118,6 +118,7 @@ Paths below are under `Scatter/` unless noted.
 | Quick Look (Space) | `Services/QuickLookPreview.swift`, `App/AppStore+QuickLook.swift`, `App/LauncherWindow.swift` |
 | Collection wheel | `Views/CollectionWheelMonitor.swift` |
 | Icons / Open With badge | `Services/IconProvider.swift`, `Views/LauncherItemIconView.swift` |
+| Icon render scale / saved icon size | `Services/IconMetrics.swift` |
 | Web favicons | `Services/Web/*`, `Services/Persistence/ItemIconStore.swift` |
 | Image / video tile thumbs | `Services/FileThumbnailGenerator.swift`, `Services/FileThumbnailEnricher.swift` |
 | Settings / About | `Views/SettingsView.swift`, `Views/AboutView.swift` (AppKit via `AppDelegate`) |
@@ -405,6 +406,6 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 - Transparent launcher chrome (`isOpaque = false`) plus AppKit `performDrag` can desync on macOS 27.2 (`Window move completed without beginning`) and jump the grab point at a display edge. Route AppKit move requests to `trackUserMove`; do not call `super.performDrag`. During a tracked drag, `constrainFrameRect` must leave the tracked frame unchanged.
 - Space QL: keyUp must run even when QL is key; sticky close bypasses the launcher-key gate but not blocking UI or a focused text field — a Rename field keeps its Space (`QuickLookPreview`, `AppStore.handleSpacePreviewKeyDown`). Sticky QL is key, so canvas arrows while a session is up also bypass that gate and reload the preview (`moveQuickLookSelection`).
 - `QLPreviewPanel.orderOut` fades: the panel stays `isVisible`, then QL's completion calls `endPreviewPanelControl` and orders it out. A session opened during that fade must wait for it, or the completion closes the new session (`QuickLookPreview.presentAfterFadeOut`).
-- Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session.
+- Tile icons + Open With badges are cached per item inputs and size (`IconProvider.tileImages`) and dropped on every launcher show — a moved target or changed LS handler shows up on the next show, not mid-session. Folder tiles use the Quick Look icon (paper in non-empty folders, like Finder; `NSWorkspace` icons never show it): it loads async on each show, and the last one stays on screen until the new one arrives (`IconProvider.loadFolderIcon`).
 - Canvas coordinates start below `WindowMetrics.canvasTopInset`; `canvasSize` (and `canvasSizeFromWindowSettings`) already excludes it — do not subtract it again in grid / overflow math.
 - Finder ingest sets a provisional `gridColumn`/`gridRow` before `placeReplacing` so empty-row pitch matches the drop. It must come from `SnapToGrid.cell(for:)` (icon-center probe, drag grid without the new tile) — a probe at the tile's top-left lands a row up. When that provisional already equals the empty landing (hole between filled cells), `placeReplacing` must still refresh absolute `position` — otherwise the free-form drop point sticks between cells (`SnapToGrid.placeReplacing`, `AppStore.addItemFromFinder`).

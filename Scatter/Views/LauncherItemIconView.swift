@@ -11,6 +11,20 @@ struct LauncherItemIconView: View, Equatable {
     /// Off for icons too small to carry the 16pt minimum badge; unavailable targets still dim.
     var showsBadge = true
 
+    /// Latest Quick Look folder icon; kept while a new size loads so resizing doesn't flash the plain folder.
+    @State private var folderIcon: FolderIcon?
+
+    private struct FolderIcon {
+        var url: URL
+        var image: NSImage
+    }
+
+    private struct FolderIconRequest: Equatable {
+        var url: URL?
+        var size: CGFloat
+        var refreshToken: Int
+    }
+
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.size == rhs.size
             && lhs.showsBadge == rhs.showsBadge
@@ -29,8 +43,9 @@ struct LauncherItemIconView: View, Equatable {
     var body: some View {
         let images = IconProvider.tileImages(for: item, size: size, badgeSize: badgeSize)
         let isUnavailable = images.status != .available
+        let loadedFolderIcon = folderIcon.flatMap { $0.url == images.folderURL ? $0.image : nil }
         ZStack(alignment: .bottomTrailing) {
-            Image(nsImage: images.icon)
+            Image(nsImage: loadedFolderIcon ?? images.icon)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
@@ -50,6 +65,11 @@ struct LauncherItemIconView: View, Equatable {
             }
         }
         .frame(width: size, height: size)
+        .task(id: FolderIconRequest(url: images.folderURL, size: size, refreshToken: refreshToken)) {
+            guard let url = images.folderURL,
+                  let image = await IconProvider.loadFolderIcon(for: url, size: size) else { return }
+            folderIcon = FolderIcon(url: url, image: image)
+        }
     }
 
     private static let unavailableIconOpacity: Double = 0.4

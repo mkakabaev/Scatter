@@ -29,7 +29,7 @@ enum ItemDragImage {
         // Offscreen render: no window environment, so seed the canvas surface explicitly.
         .environment(\.surface, Surface.root(canvasBackground))
         let renderer = ImageRenderer(content: view)
-        renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        renderer.scale = IconMetrics.renderScale
         guard let image = renderer.nsImage else { return nil }
         // Point size for `NSDraggingItem` — ImageRenderer can report pixel dimensions.
         image.size = NSSize(width: width, height: height)
@@ -58,7 +58,7 @@ enum ItemDragImage {
         )
         .environment(\.surface, Surface.root(canvasBackground))
         let renderer = ImageRenderer(content: view)
-        renderer.scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        renderer.scale = IconMetrics.renderScale
         guard let image = renderer.nsImage else { return nil }
         if let size {
             image.size = NSSize(width: max(size.width, 1), height: max(size.height, 1))

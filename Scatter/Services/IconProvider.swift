@@ -3,10 +3,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum IconProvider {
-    /// Custom PNG ImageRenderer results keyed by PNG bytes + point size + backing scale.
+    /// Ready-to-draw icons: framed custom PNGs (`faviconKey`) and the last Quick Look folder icons (`folderIconKey`).
+    /// Survives `invalidateTileImages`, so a launcher show paints the previous folder icon while the new one loads.
     /// Bounded via `NSCache` so Settings icon-size scrubbing and removed items don't grow memory unboundedly.
     @MainActor
-    private static let faviconCache: NSCache<NSString, NSImage> = {
+    private static let renderedIconCache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 256
         cache.totalCostLimit = 32 * 1024 * 1024
@@ -20,6 +21,8 @@ enum IconProvider {
         var badge: NSImage?
         /// Trashed / missing tiles dim and swap the Open With badge for a status badge.
         var status: ItemURLResolver.TargetStatus = .available
+        /// Set for folder tiles: `icon` may still be the plain system folder until `loadFolderIcon` returns.
+        var folderURL: URL?
     }
 
     private struct TileKey: Hashable {
@@ -61,13 +64,14 @@ enum IconProvider {
             size: size,
             badgeSize: badgeSize
         )
-        if let cached = tileImageCache[key] { return cached }
+        if let cached = tileImageCache[key] { return withFolderIcon(cached, size: size) }
 
         let target = item.kind == .url ? nil : ItemURLResolver.resolve(item)
         let openWith = item.supportsOpenWith && item.hasOpenWith ? OpenWithResolver.resolve(for: item)?.url : nil
         let isWorkspace = ItemURLResolver.isCodeWorkspace(item, resolvedTarget: target)
 
         let icon: NSImage
+        var folderURL: URL?
         if isWorkspace, let handler = workspaceHandlerURL(openWith: openWith, target: target) {
             icon = scaled(NSWorkspace.shared.icon(forFile: handler.path), to: size)
         } else if let data = item.iconPNGData,
@@ -78,18 +82,47 @@ enum IconProvider {
             icon = scaled(NSWorkspace.shared.icon(for: UTType.html), to: size)
         } else if let target {
             icon = scaled(NSWorkspace.shared.icon(forFile: target.path), to: size)
+            if item.kind == .folder { folderURL = target }
         } else {
             icon = scaled(NSImage(named: NSImage.applicationIconName) ?? NSImage(), to: size)
         }
         let badge = isWorkspace ? nil : openWith.map { self.icon(forApplicationAt: $0, size: badgeSize) }
         let status = ItemURLResolver.status(of: item, resolved: target)
 
-        let images = TileImages(icon: icon, badge: badge, status: status)
+        let images = TileImages(icon: icon, badge: badge, status: status, folderURL: folderURL)
         if tileImageCache.count >= tileImageCacheLimit {
             tileImageCache.removeAll()
         }
         tileImageCache[key] = images
+        return withFolderIcon(images, size: size)
+    }
+
+    /// Finder-style folder icon: Quick Look draws paper in non-empty folders, `NSWorkspace` never does.
+    /// Nil when Quick Look has no icon or the task was cancelled — keep the current one.
+    @MainActor
+    static func loadFolderIcon(for url: URL, size: CGFloat) async -> NSImage? {
+        guard let cgImage = await FileThumbnailGenerator.icon(for: url, pointSize: size),
+              !Task.isCancelled else { return nil }
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
+        renderedIconCache.setObject(
+            image,
+            forKey: folderIconKey(url, size: size),
+            cost: cgImage.bytesPerRow * cgImage.height
+        )
+        return image
+    }
+
+    @MainActor
+    private static func withFolderIcon(_ images: TileImages, size: CGFloat) -> TileImages {
+        guard let url = images.folderURL,
+              let icon = renderedIconCache.object(forKey: folderIconKey(url, size: size)) else { return images }
+        var images = images
+        images.icon = icon
         return images
+    }
+
+    private static func folderIconKey(_ url: URL, size: CGFloat) -> NSString {
+        "folder:\(size.bitPattern):\(url.path)" as NSString
     }
 
     /// System icon for an app (or any on-disk) URL. Default size matches AppKit menu rows.
@@ -111,16 +144,15 @@ enum IconProvider {
     }
 
     /// Draw `pngData` at the icon-grid body size so a full-bleed favicon matches neighboring app icons.
-    /// Checks `faviconCache` before decoding PNG bytes.
+    /// Checks `renderedIconCache` before decoding PNG bytes.
     /// Web icons get a continuous (squircle) clip via SwiftUI `RoundedRectangle(..., style: .continuous)`.
     @MainActor
     private static func insetLikeMacOSIcon(
         pngData: Data,
         pointSize: CGFloat
     ) -> NSImage? {
-        let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let key = faviconCacheKey(pngData: pngData, pointSize: pointSize, scale: scale)
-        if let cached = faviconCache.object(forKey: key) {
+        let key = faviconKey(pngData: pngData, pointSize: pointSize)
+        if let cached = renderedIconCache.object(forKey: key) {
             return cached
         }
         guard let image = NSImage(data: pngData) else {
@@ -130,24 +162,20 @@ enum IconProvider {
         let renderer = ImageRenderer(
             content: WebIconCanvas(image: image, pointSize: pointSize)
         )
-        renderer.scale = scale
+        renderer.scale = IconMetrics.renderScale
         guard let rendered = renderer.nsImage else {
             return scaled(image, to: pointSize)
         }
         rendered.isTemplate = false
-        let pixelSide = max(1, Int((pointSize * scale).rounded(.up)))
-        faviconCache.setObject(rendered, forKey: key, cost: pixelSide * pixelSide * 4)
+        let pixelSide = max(1, Int((pointSize * IconMetrics.renderScale).rounded(.up)))
+        renderedIconCache.setObject(rendered, forKey: key, cost: pixelSide * pixelSide * 4)
         return rendered
     }
 
-    private static func faviconCacheKey(
-        pngData: Data,
-        pointSize: CGFloat,
-        scale: CGFloat
-    ) -> NSString {
+    private static func faviconKey(pngData: Data, pointSize: CGFloat) -> NSString {
         var hasher = Hasher()
         hasher.combine(pngData)
-        return "\(hasher.finalize()):\(pngData.count):\(pointSize.bitPattern):\(scale.bitPattern)" as NSString
+        return "favicon:\(hasher.finalize()):\(pngData.count):\(pointSize.bitPattern)" as NSString
     }
 
     /// Never mutate `NSWorkspace` / shared icon instances — always draw into a fresh image.

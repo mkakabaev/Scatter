@@ -6,9 +6,6 @@ import UniformTypeIdentifiers
 
 /// Image / video poster frames for launcher tiles (generated on ingest; sidecars hydrate at launch).
 enum FileThumbnailGenerator {
-    /// Same floor as favicons so Settings icon size stays sharp.
-    private static let maxIconPixels = WebFavicon.maxIconPixels
-
     /// Images and movies only — not PDF, audio, or generic documents.
     static func isSupported(at url: URL) -> Bool {
         guard let type = contentType(of: url) else { return false }
@@ -16,20 +13,28 @@ enum FileThumbnailGenerator {
     }
 
     /// Best Quick Look thumbnail, center-cropped to a square (aspect fill), encoded as PNG.
-    /// Never upscales: output side is `min(shorter edge, maxIconPixels)`.
+    /// Never upscales: output side is the thumbnail's shorter edge (its longer edge fits `IconMetrics.maxStoredPixels`).
     static func pngThumbnail(for url: URL) async -> Data? {
-        let scale = await MainActor.run {
-            NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        }
-        let pointSide = CGFloat(maxIconPixels) / scale
         let request = QLThumbnailGenerator.Request(
             fileAt: url,
-            size: CGSize(width: pointSide, height: pointSide),
-            scale: scale,
+            size: CGSize(width: IconMetrics.maxStoredPixels, height: IconMetrics.maxStoredPixels),
+            scale: 1, // `size` is already in pixels.
             representationTypes: .thumbnail
         )
         guard let image = await bestCGImage(for: request) else { return nil }
         return squarePNGData(from: image)
+    }
+
+    /// Quick Look's icon (not a content preview) for `url`, as Finder draws it.
+    static func icon(for url: URL, pointSize: CGFloat) async -> CGImage? {
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url,
+            size: CGSize(width: pointSize, height: pointSize),
+            scale: IconMetrics.renderScale,
+            representationTypes: .icon
+        )
+        request.iconMode = true
+        return await bestCGImage(for: request)
     }
 
     private static func contentType(of url: URL) -> UTType? {
@@ -54,7 +59,7 @@ enum FileThumbnailGenerator {
         return squarePNGData(from: image)
     }
 
-    /// Center-crop to square (aspect fill), then downscale only when larger than `maxIconPixels`.
+    /// Center-crop to square (aspect fill), then downscale only when larger than `IconMetrics.maxStoredPixels`.
     private static func squarePNGData(from source: CGImage) -> Data? {
         let pixelsWide = source.width
         let pixelsHigh = source.height
@@ -69,7 +74,7 @@ enum FileThumbnailGenerator {
         )
         guard let cropped = source.cropping(to: cropRect) else { return nil }
 
-        let outputSide = min(cropSide, maxIconPixels)
+        let outputSide = min(cropSide, IconMetrics.maxStoredPixels)
         if outputSide == cropSide {
             return NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:])
         }
