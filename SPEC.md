@@ -103,8 +103,9 @@ Paths below are under `Scatter/` unless noted.
 | Paint contrast / compositing | `Services/SurfaceContrast.swift` |
 | Item create from URL | `Services/LauncherItemFactory.swift` |
 | Launch-only bookmarks (no security scope) | `Services/MinimalBookmark.swift` |
-| Open / reveal / Open With | `Services/Open/*`, `Views/Canvas/CanvasView+OpenWithContextMenus.swift` |
-| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/NameList/NameListView+Ingest.swift`, `Views/Canvas/CanvasView+ContextMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
+| Open / reveal / Open With | `Services/Open/*`, `Views/ItemMenus/LauncherItemMenus+OpenWith.swift` |
+| Item context menus (grid, names, Recent) | `Views/ItemMenus/LauncherItemMenus.swift` |
+| Drop / paste / Add… ingest | `Views/Canvas/CanvasView+Ingest.swift`, `Views/NameList/NameListView+Ingest.swift`, `Views/ItemMenus/LauncherItemMenus.swift` (Paste / Copy Link), `Services/PasteboardIngest.swift`, `Services/Persistence/PastedImageStore.swift` |
 | ImageIO header (pixels, type, DPI) | `Services/ImageHeaderReader.swift` |
 | Grid / placement / overflow | `Services/SnapToGrid.swift` (+ `SnapToGrid+Placement.swift`), `Views/Canvas/CanvasView+Overflow.swift` |
 | Canvas arrow neighbor | `Services/CanvasArrowNavigation.swift` (`AppStore.moveCanvasSelection`) |
@@ -285,6 +286,7 @@ Details: `NameListView` (+ `Drag` / `Ingest`), `NameListNavigation`, `NameListMe
 - Up to 5 single-line rows; collections get their height first, down to 2 rows (`RecentListMetrics.rowLimit`).
 - Click opens, ⌘-click reveals (no-op for URLs), Option keeps the window. Clicks never change canvas selection. Rows are not drag sources or drop targets, and have no keyboard navigation.
 - Icons carry no Open With / status badge at this size; unavailable targets only dim.
+- Context menu (`LauncherItemMenus.recentMenu`): the item menu’s Open / Reveal / Quick Look / Copy Link / Open With groups, plus **Show in Collection** (switches to the item’s collection and sole-selects it) and **Remove from Recent** (clears `lastOpenedAt`; the item stays). Never Rename / Background / More / Move / Remove from Collection there: they need the item’s tile or act on the open collection. Stands down under search and blocking UI like the canvas menus.
 
 ### Layout / ingest
 

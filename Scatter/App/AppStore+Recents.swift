@@ -27,6 +27,25 @@ extension AppStore {
     /// Stamp a confirmed open. The Recent list picks it up on the next show, so rows never move
     /// under the pointer.
     func recordOpen(_ itemID: UUID, at date: Date = Date()) {
+        setLastOpenedAt(date, for: itemID)
+    }
+
+    /// Forget that the item was opened. It stays in its collection and returns on the next open.
+    func removeFromRecents(_ itemID: UUID) {
+        setLastOpenedAt(nil, for: itemID)
+        recentItemIDs.removeAll { $0 == itemID }
+    }
+
+    /// Open the item's own collection and make it the sole selection.
+    func showInCollection(_ itemID: UUID) {
+        guard let collection = state.collections.first(where: { $0.items.contains { $0.id == itemID } }) else {
+            return
+        }
+        selectCollection(collection.id)
+        setCanvasSelection(itemID)
+    }
+
+    private func setLastOpenedAt(_ date: Date?, for itemID: UUID) {
         guard findItem(itemID) != nil else { return }
         mutate {
             for ci in $0.collections.indices {

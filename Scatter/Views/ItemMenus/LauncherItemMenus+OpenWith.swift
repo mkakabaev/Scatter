@@ -16,7 +16,7 @@ extension LauncherItemMenus {
     }
 
     /// URL Open With / Always Open in — Finder-like default row + other browsers + Other….
-    static func urlOpenWithAppKitMenus(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
+    static func urlOpenWithItems(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
         let selected = OpenWithResolver.resolve(for: item)?.url.standardizedFileURL
         return [
             .submenu(title: "Open With", children: urlOpenWithChoices(for: item, selected: selected, store: store)),
@@ -105,7 +105,7 @@ extension LauncherItemMenus {
     }
 
     /// File/folder Open With only — Always Open in is via Other… panel checkbox.
-    static func fileOpenWithAppKitMenus(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
+    static func fileOpenWithItems(for item: LauncherItem, store: AppStore) -> [WindowBackgroundDragView.MenuItem] {
         let selected = OpenWithResolver.resolve(for: item)?.url.standardizedFileURL
         return [
             .submenu(title: "Open With", children: fileOpenWithChoices(for: item, selected: selected, store: store)),

@@ -134,6 +134,53 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(relaunched.recentItems(limit: 5).map(\.id), [f.items[0]])
     }
 
+    func testRemoveFromRecentsKeepsTheItem() {
+        let f = makeFixture()
+        f.store.recordOpen(f.items[0], at: Date(timeIntervalSinceReferenceDate: 100))
+        f.store.recordOpen(f.items[1], at: Date(timeIntervalSinceReferenceDate: 200))
+        f.store.showMainWindow()
+
+        f.store.removeFromRecents(f.items[1])
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.id), [f.items[0]], "gone at once")
+        XCTAssertNotNil(f.store.findItem(f.items[1]))
+
+        f.store.hideMainWindow()
+        f.store.showMainWindow()
+        XCTAssertEqual(f.store.recentItems(limit: 5).map(\.id), [f.items[0]], "stays gone after a re-show")
+    }
+
+    func testShowInCollectionOpensTheItemsCollectionAndSelectsOnlyIt() {
+        let f = makeFixture()
+        f.store.selectCollection(f.other)
+        f.store.showInCollection(f.items[1])
+        XCTAssertEqual(f.store.selectedCollection?.id, f.open)
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[1]])
+
+        f.store.toggleItemSelection(f.items[2])
+        f.store.showInCollection(f.items[0])
+        XCTAssertEqual(f.store.selectedItemIDs, [f.items[0]], "replaces a multi-selection in the open collection")
+    }
+
+    func testRecentMenuOffersOnlyCommandsThatWorkFromAnyCollection() throws {
+        let f = makeFixture()
+        let link = try XCTUnwrap(f.store.findItem(f.items[0]))
+        let app = LauncherItem(kind: .app, displayName: "App", position: .zero)
+        func titles(_ item: LauncherItem) -> [String] {
+            LauncherItemMenus.recentMenu(for: item, store: f.store).map { $0.isSeparator ? "-" : $0.title }
+        }
+
+        XCTAssertEqual(titles(link), [
+            "Open", "Show in Collection", "Quick Look", "-",
+            "Copy Link", "-",
+            "Open With", "Always Open in", "-",
+            "Remove from Recent",
+        ])
+        XCTAssertEqual(titles(app), [
+            "Open", "Reveal in Finder", "Show in Collection", "Quick Look", "-",
+            "Remove from Recent",
+        ])
+    }
+
     func testRecentRowLimitLetsCollectionsGoFirst() {
         XCTAssertEqual(RecentListMetrics.rowLimit(sidebarHeight: 700, collectionCount: 6), 5)
         XCTAssertEqual(RecentListMetrics.rowLimit(sidebarHeight: 400, collectionCount: 6), 3)

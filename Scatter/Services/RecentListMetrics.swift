@@ -8,7 +8,7 @@ enum RecentListMetrics {
     private static let minRows = 2
 
     static let headerHeight: Double = 26
-    static let iconSize: Double = 20
+    static let iconSize: Double = 24
 
     /// Traffic-light strip, bottom strip, and padding under the collections.
     private static let sidebarChromeHeight: Double = 40

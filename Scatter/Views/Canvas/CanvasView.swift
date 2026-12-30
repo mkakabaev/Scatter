@@ -102,7 +102,7 @@ struct CanvasView: View {
                         // An empty menu makes the right-mouse monitor pass the event on untouched.
                         guard !canvasContextMenusBlocked,
                               let item = orderedItems.first(where: { $0.id == itemID }) else { return [] }
-                        return itemAppKitContextMenu(item)
+                        return itemContextMenuItems(item)
                     },
                     itemContextMenuBlockedRects: contextMenuBlockedRects,
                     itemDragHandling: itemDragHandling,

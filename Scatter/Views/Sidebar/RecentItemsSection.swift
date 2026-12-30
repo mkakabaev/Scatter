@@ -29,8 +29,33 @@ struct RecentItemsSection: View {
                     row(recent)
                 }
             }
+            .background { contextMenuSurface }
         }
         .padding(.horizontal, 8)
+    }
+
+    /// Right-click only: pops item menus the same way as the canvas. Clicks pass through to the rows.
+    private var contextMenuSurface: some View {
+        GeometryReader { geo in
+            WindowBackgroundDragView(
+                onClick: {},
+                passesMouseEventsThrough: true,
+                itemFrames: recents.enumerated().map { index, recent in
+                    .init(id: recent.id, frame: CGRect(
+                        x: 0,
+                        y: Double(index) * SidebarRowMetrics.pitch,
+                        width: geo.size.width,
+                        height: SidebarRowMetrics.height
+                    ))
+                },
+                itemContextMenuItems: { itemID in
+                    // An empty menu makes the right-mouse monitor pass the event on untouched.
+                    guard !store.isSearching, !store.isPresentingBlockingUI,
+                          let item = store.findItem(itemID) else { return [] }
+                    return LauncherItemMenus.recentMenu(for: item, store: store)
+                }
+            )
+        }
     }
 
     private func row(_ recent: RecentItem) -> some View {
