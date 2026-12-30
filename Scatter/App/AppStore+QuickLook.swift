@@ -37,7 +37,7 @@ extension AppStore {
 
     /// Arrow keys while Quick Look is up: same canvas neighbor rules, then reload the preview.
     /// Navigates from the previewed tile (context Quick Look may not match canvas selection).
-    /// Unpreviewable neighbor or no neighbor → `false` (caller beeps); selection and preview stay.
+    /// Unpreviewable neighbor or no neighbor → `false`; selection and preview stay.
     @discardableResult
     func moveQuickLookSelection(_ direction: CanvasArrowNavigation.Direction) -> Bool {
         guard QuickLookPreview.shared.isSessionActive else {

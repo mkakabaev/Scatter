@@ -253,7 +253,7 @@ Canonical rules (do not restate elsewhere). Mutations: `App/AppStore+Selection.s
 | ⌘1–9 | Jump to collection N (not searching) |
 | ⌘, | Settings |
 | ⌘V | Same ingest as drop (beep if empty); bitmap → `pasted-images/` file item when no file/URL payload; search field while searching |
-| Arrows | Grid: sole selection top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ nearest occupied row in that direction, then nearest column on that row — equal distance: ↑ prefers left, ↓ prefers right; ←/→ next occupied cell on the same row, else caret wrap). Names: first reading-order item if unset/stale, else `NameListNavigation` (↑/← previous, ↓/→ next). No neighbor → beep, selection stays. Multi → collapse to top-left (grid) or first reading-order selected item (names). Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor beeps and leaves selection and preview unchanged |
+| Arrows | Grid: sole selection top-left if unset/stale, else `CanvasArrowNavigation` (↑/↓ nearest occupied row in that direction, then nearest column on that row — equal distance: ↑ prefers left, ↓ prefers right; ←/→ next occupied cell on the same row, else caret wrap). Names: first reading-order item if unset/stale, else `NameListNavigation` (↑/← previous, ↓/→ next). No neighbor → selection stays, no beep. Multi → collapse to top-left (grid) or first reading-order selected item (names). Search moves highlight only. While Quick Look is up, same rules from the previewed tile; unpreviewable neighbor silently leaves selection and preview unchanged |
 | Type | Search overlay over all collections’ `displayName` + URL items’ `urlString` (letters/digits/`.`/`-`/`_`; not Space) |
 | Delete / ⌫ | **Never** removes canvas items (UI Remove / Dock Trash only — see [Must never](#must-never)) |
 
@@ -289,7 +289,7 @@ Details: `NameListView` (+ `Drag` / `Ingest`), `NameListNavigation`, `NameListMe
 - Icons carry no Open With / status badge at this size; unavailable targets only dim.
 - Item swatch paints a plate behind the icon only, never the row (a filled row reads as a selected collection); titles keep the sidebar ink.
 - Context menu (`LauncherItemMenus.recentMenu`): the item menu’s Open / Reveal / Quick Look / Copy Link / Open With groups, plus **Show in Collection** (switches to the item’s collection and sole-selects it) and **Remove from Recent** (clears `lastOpenedAt`; the item stays). Never Rename / Background / More / Move / Remove from Collection there: they need the item’s tile or act on the open collection. Stands down under search and blocking UI like the canvas menus.
-- Accepted limits: Show in Collection does not scroll the grid to a tile past the window edge (names mode scrolls to it); Quick Look arrows beep while the previewed item is outside the open collection.
+- Accepted limits: Show in Collection does not scroll the grid to a tile past the window edge (names mode scrolls to it); Quick Look arrows do nothing while the previewed item is outside the open collection.
 
 ### Layout / ingest
 

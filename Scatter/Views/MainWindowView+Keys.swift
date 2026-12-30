@@ -296,12 +296,10 @@ extension MainWindowView {
         default: direction = nil
         }
         guard let direction else { return }
-        let moved = QuickLookPreview.shared.isSessionActive
+        // Nowhere to go is silent: selection just stays.
+        _ = QuickLookPreview.shared.isSessionActive
             ? store.moveQuickLookSelection(direction)
             : store.moveCanvasSelection(direction)
-        if !moved {
-            Feedback.somethingWentWrong()
-        }
     }
 
     /// Arrow with no Command / Option / Control (Shift alone is fine).
