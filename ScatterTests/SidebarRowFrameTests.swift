@@ -27,9 +27,9 @@ final class SidebarRowFrameTests: XCTestCase {
         defer { window.orderOut(nil) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
 
-        var rows: [SidebarRowFrameNSView] = []
+        var rows: [CollectionRowFrameNSView] = []
         func collect(_ view: NSView) {
-            if let row = view as? SidebarRowFrameNSView { rows.append(row) }
+            if let row = view as? CollectionRowFrameNSView { rows.append(row) }
             view.subviews.forEach(collect)
         }
         collect(try XCTUnwrap(window.contentView))

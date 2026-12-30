@@ -46,6 +46,12 @@ Tiles can leave Scatter — drop them on Finder, other apps, or the Dock Trash.
 
 Items live in named collections in the sidebar — create, rename, reorder, and delete from the collection list. Jump with **⌘1–9**, step with **⌘↑** / **⌘↓**, or roll the mouse wheel (down = next, up = previous). In names mode the wheel over the list scrolls the names; over the sidebar it still steps collections. Drag a tile onto another collection to move it; **⌥-drag** copies it there instead.
 
+### Recent
+
+The last few items you opened, from any collection, sit at the bottom of the sidebar — up to five, fewer when collections need the room. The list refreshes each time Scatter shows, so rows don’t move while you’re aiming at them.
+
+Click a row to open it, **⌥-click** to keep the window open, **⌘-click** to reveal it in Finder. Right-click for **Show in Collection**, **Quick Look**, **Open With**, and **Remove from Recent** (the item stays in its collection).
+
 ### Opening items
 
 - **Click** — on the grid, select that tile alone and open (hides the window on success). In names mode, click selects; double-click opens

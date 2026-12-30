@@ -16,7 +16,7 @@ final class ItemDragSessionController {
     /// Sidebar collection under an in-progress item drag (drop hover). Transient; not persisted.
     private(set) var hoverCollectionID: UUID?
     /// Sidebar collection row views (icon-center hit-testing); frames are read live per probe.
-    @ObservationIgnored private var sidebarRowViews: [UUID: WeakSidebarRow] = [:]
+    @ObservationIgnored private var collectionRowViews: [UUID: WeakCollectionRow] = [:]
     /// Mouse position relative to the primary tile origin at drag start (flipped view coords).
     @ObservationIgnored private(set) var grabOffset: CGSize = .zero
     /// Primary item hit frame size at drag start (name-list icon center uses row height).
@@ -115,14 +115,14 @@ final class ItemDragSessionController {
         cachedGeometry = nil
     }
 
-    func registerSidebarRow(_ view: SidebarRowFrameNSView, for id: UUID) {
-        sidebarRowViews[id] = WeakSidebarRow(view: view)
+    func registerCollectionRow(_ view: CollectionRowFrameNSView, for id: UUID) {
+        collectionRowViews[id] = WeakCollectionRow(view: view)
     }
 
     /// Removes `id` only while it still points at `view` (a reused row may already re-register it).
-    func unregisterSidebarRow(_ view: SidebarRowFrameNSView, for id: UUID) {
-        guard sidebarRowViews[id]?.view === view else { return }
-        sidebarRowViews.removeValue(forKey: id)
+    func unregisterCollectionRow(_ view: CollectionRowFrameNSView, for id: UUID) {
+        guard collectionRowViews[id]?.view === view else { return }
+        collectionRowViews.removeValue(forKey: id)
     }
 
     /// Cross-collection sidebar destination under `point` in AppKit screen coordinates (never `openCollectionID`).
@@ -141,7 +141,7 @@ final class ItemDragSessionController {
 
     private func collectionID(atScreenPoint point: CGPoint, orderedCollectionIDs: [UUID]) -> UUID? {
         let frames: [(id: UUID, frame: CGRect)] = orderedCollectionIDs.compactMap { id in
-            guard let view = sidebarRowViews[id]?.view,
+            guard let view = collectionRowViews[id]?.view,
                   view.collectionID == id,
                   let frame = view.screenFrame
             else { return nil }
@@ -209,7 +209,7 @@ final class ItemDragSessionController {
         CGPoint(x: cursor.x - grabOffset.width, y: cursor.y - grabOffset.height)
     }
 
-    /// Dragged item icon center in AppKit screen coordinates (same space as sidebar row frames).
+    /// Dragged item icon center in AppKit screen coordinates (same space as collection row frames).
     /// Uses the primary (grabbed) tile so multi-drags keep a stable sidebar probe.
     func iconCenterScreenPoint(
         cursorInCanvasView: CGPoint,
@@ -254,6 +254,6 @@ final class ItemDragSessionController {
     }
 }
 
-private struct WeakSidebarRow {
-    weak var view: SidebarRowFrameNSView?
+private struct WeakCollectionRow {
+    weak var view: CollectionRowFrameNSView?
 }

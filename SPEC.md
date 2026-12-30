@@ -96,7 +96,7 @@ Paths below are under `Scatter/` unless noted.
 | Identity / Application Support / private drag UTI | `App/AppIdentity.swift` |
 | Windows, status item, visibility | `App/AppDelegate.swift`, `App/LauncherWindow.swift` (`shared` / `visible` / `isKey`) |
 | State mutations + transient UI session | `App/AppStore*.swift` |
-| In-flight canvas drag session (ghost/dim, sidebar row frames, hit-testing, hover) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
+| In-flight canvas drag session (ghost/dim, collection row frames, hit-testing, hover) | `Views/Drag/ItemDragSessionController.swift` (off `AppStore`) |
 | Persistence / seed / backups / sidecars / `.scatterlib` | `Services/Persistence/*` (`LibrarySnapshot`, `SnapshotRestoreAlert`) |
 | Domain types | `Models/LauncherItem.swift`, `Models/AppState.swift` |
 | Color persistence (sRGB channels; JSON hex) | `Models/HexColor.swift` |
@@ -189,9 +189,9 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Stay `.accessory` always.
 - Close traffic light only; resizable; no Dock miniaturize.
 - Content size persisted; each show goes to the **display under the mouse**, capped to that display’s visible frame (the capped size is not saved). Position: the top-left where the launcher last hid on that display (in memory only, never persisted), pulled fully inside the visible frame; centered on a display it never hid on. Show while already open only raises (no move).
-- Layout: left collections sidebar + right pane. Default pane is the icon grid; a names projection is a session toggle (see [Name list](#name-list)). Mode is memory-only, starts as grid each launch, and survives hide/show.
+- Layout: left sidebar (collections, then the [Recent list](#recent-list)) + right pane. Default pane is the icon grid; a names projection is a session toggle (see [Name list](#name-list)). Mode is memory-only, starts as grid each launch, and survives hide/show.
 - Overflow chevrons and empty-canvas double-click fit the window to the tiles: grow or shrink, clamped to the live window minimum (`contentMinSize`, at least `WindowMetrics`) and the display (`CanvasView+Overflow`). No tiles → that minimum. Post-drop past-edge still only expands (never shrinks).
-- Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, bottom strip) and the title-bar band — none left in the sidebar when the list fills it; accepted. The title-bar band wins over empty canvas / names-list chrome, including the names top inset when rows sit below the pointer; a tile or name row in that band still keeps the click. A title-bar click does not clear selection. The grab point stays under the cursor, including across displays. `isMovable` stays at its default (`true`), so WindowServer may run its own drag from the title-bar area; `LauncherWindow.trackUserMove` mouse-tracks the moves it receives. Background drags stay off (`isMovableByWindowBackground` default). After a tracked move the frame is constrained so the title bar stays reachable.
+- Empty canvas drag is the selection box (see [Selection](#selection)), never a window move. The window moves from sidebar chrome (traffic-light strip, filler below the list, Recent header, bottom strip) and the title-bar band — no filler left when the list fills the sidebar; accepted. The title-bar band wins over empty canvas / names-list chrome, including the names top inset when rows sit below the pointer; a tile or name row in that band still keeps the click. A title-bar click does not clear selection. The grab point stays under the cursor, including across displays. `isMovable` stays at its default (`true`), so WindowServer may run its own drag from the title-bar area; `LauncherWindow.trackUserMove` mouse-tracks the moves it receives. Background drags stay off (`isMovableByWindowBackground` default). After a tracked move the frame is constrained so the title bar stays reachable.
 - Starting a tracked window drag orders the launcher front and holds it above other apps’ windows until the drag ends (including a move onto another display), then restores its level. Settings / About / Colors / Quick Look stay above the launcher. Never `NSApp.activate` for this (`LauncherWindow`).
 - Sidebar: drag-reorder (`sortIndex`); New Collection is sidebar context only. The wheel switches collections instead of scrolling the list, so the selected row is scrolled into view on every selection change. The traffic-light strip sits above the scroll viewport (rows never scroll under it); rows scrolled out of view take no icon-center drops.
 - Rename/Delete target the **context-menu row**.
@@ -204,7 +204,7 @@ When `state.json` is missing, unreadable or undecodable (after backup), or has *
 - Canvas tile hover: `displayName`. Managed pastes also show pixel size, image type (`PNG` / `JPEG` / `WEBP` / …), DPI when ImageIO reports it, and file size. Stats are read when the tooltip is about to appear (`CanvasItemToolTip` / `ImageHeaderReader` / `NSViewToolTipOwner`), never while building `itemFrames`. Search / blocking UI suppress canvas tooltips. Names mode shows the same paste stats as a row subtitle instead of a tooltip (see [Name list](#name-list)).
 - Item **Background…** → `backgroundPicker` / `setItemsBackground` (`ItemBackgroundPicker`); shared `NSColorPanel` with Settings — chrome/placement in that type.
 
-Details: `AppDelegate`, `LauncherWindow`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `SidebarView` (+ `SidebarView+ItemDrop`), `CanvasView+Drag` / `+Overflow`.
+Details: `AppDelegate`, `LauncherWindow`, `MainWindowView` (+ `MainWindowView+Keys`, `SidebarSplitter`), `WindowBackgroundDragView`, `SidebarView` (+ `SidebarView+ItemDrop`, `CollectionsSection`, `RecentItemsSection`), `CanvasView+Drag` / `+Overflow`.
 
 ### Launching
 
@@ -287,6 +287,7 @@ Details: `NameListView` (+ `Drag` / `Ingest`), `NameListNavigation`, `NameListMe
 - Click opens, ⌘-click reveals (no-op for URLs), Option keeps the window. Clicks never change canvas selection. Rows are not drag sources or drop targets, and have no keyboard navigation.
 - Icons carry no Open With / status badge at this size; unavailable targets only dim.
 - Context menu (`LauncherItemMenus.recentMenu`): the item menu’s Open / Reveal / Quick Look / Copy Link / Open With groups, plus **Show in Collection** (switches to the item’s collection and sole-selects it) and **Remove from Recent** (clears `lastOpenedAt`; the item stays). Never Rename / Background / More / Move / Remove from Collection there: they need the item’s tile or act on the open collection. Stands down under search and blocking UI like the canvas menus.
+- Accepted limits: Show in Collection does not scroll the grid to a tile past the window edge (names mode scrolls to it); Quick Look arrows beep while the previewed item is outside the open collection.
 
 ### Layout / ingest
 
@@ -370,7 +371,7 @@ Daily build (release identity): `scripts/build.sh` → `build/stable/.../Install
 
 Xcode configs → dev identity (`Scatter Dev`). Do not override `PRODUCT_NAME` on the `xcodebuild` command line. Signing: automatic Apple Development, team `SCLWX5B849`; sandbox off. Swift 6.0 + `SWIFT_STRICT_CONCURRENCY = complete` in `project.yml`.
 
-Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, name-list mode, search, recents, Option-copy (`AppStoreTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
+Tests (`ScatterTests/`): keep coverage for grid/placement (`SnapToGridTests`), persistence/seed (`StatePersisterLogicTests`, `StatePersisterBootstrapTests`, `AppStatePersistTests`, `LibrarySnapshotTests`), session rules — Escape order, selection, arrows, name-list mode, search, recents, Option-copy (`AppStoreTests`), sidebar row frames for drops and the Recent menu (`SidebarRowFrameTests`), open/resolve (`ItemOpenerTests`, `ItemURLResolverTests`, `OpenWithResolverTests`), ingest (`PasteboardIngestTests`, `PastedImageStoreTests`), canvas paste tooltips (`CanvasItemToolTipTests`), web titles and icons (`WebHTMLTests`, `WebFaviconTests`), search translit (`SearchLayoutTranslitTests`), and editor eligibility (`EditorOpenableDetectorTests`). A new `AppStore` / `StatePersister` bootstraps on init and prunes icon and paste files it does not own, so tests create those files after it. Prefer extending those over ad-hoc manual-only checks when changing contracts they encode.
 
 ## Extension hooks
 
@@ -389,7 +390,7 @@ Cross-cutting traps only — local workarounds live as comments on the code.
 
 - SwiftUI `Settings` scene is an `EmptyView` stub — Settings and About are AppKit-only (`AppMain`, `AppDelegate`).
 - Key / Escape / wheel monitors run only while `LauncherWindow` is key and not blocked (`KeyMonitor`, `CollectionWheelMonitor`, `handleMainWindowCancel`). Alert / modal half of that gate: `AppStore.isPresentingBlockingUI` (`mainWindowAlert` + `activeBlockingModals`).
-- Canvas right-mouse monitor sees every window right-click. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
+- Each item-menu host (grid, names, Recent) installs a right-mouse monitor that sees every window right-click; it acts only on its own `itemFrames` and passes the event on when the menu is empty. Item / empty-canvas menus stand down under search, alerts, and palette rect (`itemContextMenuBlockedRects`).
 - Canvas tiles are display-only, so SwiftUI `.help` never fires. Tooltip rects register from `ItemFrame.toolTip`; displayed text comes from `itemToolTip` at show time. Do not stat or decode pasted images while mapping `itemFrames`.
 - Pasteboard: present but all-missing file paths → empty ingest (beep); fallthrough and bitmap-after-empty: see [Must never](#must-never) and `CanvasView+Ingest.pasteFromPasteboard`.
 - Screenshot floating preview drag offers file-promise types plus a temporary `public.file-url` under `/var/folders/…` and often `public.png`. Do not bookmark that temp path — materialize via `PasteboardIngest.readMaterializingFilePromises` on drop. If materializing fails, drop the temp URL instead of ingesting it.
