@@ -18,15 +18,13 @@ struct NameListRowView: View {
         pasteSubtitle ?? loadedPasteSubtitle
     }
 
-    /// Unselected: full-row swatch. Selected: `selectedControlColor`, swatch only behind the icon.
+    /// A filled row always means selected; the item swatch stays behind the icon.
     private var rowFill: Color {
-        if isSelected { return surface.selectedControlFill }
-        return item.backgroundColor?.color ?? .clear
+        isSelected ? surface.selectedControlFill : .clear
     }
 
     private var rowSurfaceFill: HexColor? {
-        if isSelected { return surface.selectedControlHex }
-        return item.backgroundColor
+        isSelected ? surface.selectedControlHex : nil
     }
 
     var body: some View {
@@ -38,9 +36,10 @@ struct NameListRowView: View {
             )
             .equatable()
             .background {
-                if isSelected, let swatch = item.backgroundColor?.color {
+                if let swatch = item.backgroundColor?.color {
                     RoundedRectangle(cornerRadius: NameListMetrics.iconPlateCornerRadius, style: .continuous)
                         .fill(swatch)
+                        .padding(-NameListMetrics.iconPlateOutset)
                 }
             }
 

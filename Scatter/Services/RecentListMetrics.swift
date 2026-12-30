@@ -9,6 +9,9 @@ enum RecentListMetrics {
 
     static let headerHeight: Double = 26
     static let iconSize: Double = 24
+    /// How far the item swatch reaches past the icon. Drawn outside the layout, so titles stay aligned.
+    static let iconPlateOutset: Double = 4
+    static let iconPlateCornerRadius: Double = 6
 
     /// Traffic-light strip, bottom strip, and padding under the collections.
     private static let sidebarChromeHeight: Double = 40

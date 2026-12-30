@@ -6,7 +6,9 @@ enum NameListMetrics {
     static let verticalPadding: CGFloat = 2
     static let iconTitleSpacing: CGFloat = 8
     static let rowCornerRadius: CGFloat = 6
-    static let iconPlateCornerRadius: CGFloat = 4
+    /// How far the item swatch reaches past the icon. Drawn outside the layout; at most `verticalPadding`.
+    static let iconPlateOutset: CGFloat = 2
+    static let iconPlateCornerRadius: CGFloat = 6
     static let listHorizontalInset: CGFloat = 8
     static let rowSpacing: CGFloat = 1
     /// Below the mode / Settings chrome so the overlay scrollbar does not cover those buttons.

@@ -59,13 +59,21 @@ struct RecentItemsSection: View {
     }
 
     private func row(_ recent: RecentItem) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             LauncherItemIconView(
                 item: recent.item,
                 size: RecentListMetrics.iconSize,
                 refreshToken: store.mainWindowShowCount,
                 showsBadge: false
             )
+            .background {
+                // Behind the icon only: a filled row would read as a selected collection.
+                if let swatch = recent.item.backgroundColor?.color {
+                    RoundedRectangle(cornerRadius: RecentListMetrics.iconPlateCornerRadius, style: .continuous)
+                        .fill(swatch)
+                        .padding(-RecentListMetrics.iconPlateOutset)
+                }
+            }
             Text(recent.item.displayName)
                 .foregroundStyle(.surfacePrimary)
                 .lineLimit(1)
