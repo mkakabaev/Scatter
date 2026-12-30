@@ -137,16 +137,6 @@ final class KeyMonitorTests: XCTestCase {
         _ = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
         defer { launcher.orderOut(nil) }
 
-        func pump(_ seconds: TimeInterval = 0.08) {
-            let deadline = Date().addingTimeInterval(seconds)
-            while Date() < deadline {
-                if let ev = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
-                    NSApp.sendEvent(ev)
-                    NSApp.updateWindows()
-                }
-            }
-        }
-
         func postKey(_ type: NSEvent.EventType, keyCode: UInt16, chars: String) throws {
             let winNum = NSApp.keyWindow?.windowNumber ?? launcher.windowNumber
             let ev = try XCTUnwrap(NSEvent.keyEvent(
@@ -164,9 +154,11 @@ final class KeyMonitorTests: XCTestCase {
             NSApp.postEvent(ev, atStart: false)
         }
 
-        pump(0.15)
         let ql = QuickLookPreview.shared
         let panel = try XCTUnwrap(QLPreviewPanel.shared())
+
+        // Keys are dropped until the launcher is key, and the window server grants that asynchronously.
+        try waitForFocus("Launcher must become key") { LauncherWindow.isKey }
 
         // Ensure a canvas item is selected.
         try postKey(.keyDown, keyCode: KeyCode.rightArrow.rawValue, chars: "\u{F703}")
@@ -174,12 +166,10 @@ final class KeyMonitorTests: XCTestCase {
 
         // Tap 1 (short tap < 0.5s): opens sticky Quick Look.
         try postKey(.keyDown, keyCode: KeyCode.space.rawValue, chars: " ")
-        pump(0.05)
-        XCTAssertTrue(ql.isAwaitingSpaceKeyUp)
+        XCTAssertTrue(pump(until: { ql.isAwaitingSpaceKeyUp }))
         try postKey(.keyUp, keyCode: KeyCode.space.rawValue, chars: " ")
-        pump(0.25)
-        XCTAssertTrue(ql.isSticky)
-        XCTAssertTrue(panel.isVisible)
+        XCTAssertTrue(pump(until: { ql.isSticky && panel.isVisible }))
+        try waitForFocus("Sticky Quick Look must become key") { panel.isKeyWindow }
 
         // Non-Space unmodified keys (e.g. Down arrow) must not close sticky Quick Look.
         try postKey(.keyDown, keyCode: KeyCode.downArrow.rawValue, chars: "\u{F701}")
@@ -187,20 +177,73 @@ final class KeyMonitorTests: XCTestCase {
         XCTAssertTrue(ql.isSticky, "Non-Space keyDown must not close sticky Quick Look")
         XCTAssertTrue(panel.isVisible, "Quick Look panel must stay visible after non-Space keyDown")
 
-        // Tap 2: closes sticky Quick Look cleanly (must not reopen).
+        // Tap 2: closes sticky Quick Look cleanly.
         try postKey(.keyDown, keyCode: KeyCode.space.rawValue, chars: " ")
-        pump(0.05)
         try postKey(.keyUp, keyCode: KeyCode.space.rawValue, chars: " ")
-        pump(0.35)
+        XCTAssertTrue(pump(until: { !ql.isSessionActive && !panel.isVisible }))
+        try waitForFocus("Launcher must get key back") { LauncherWindow.isKey }
 
+        // Must not reopen.
+        pump(0.2)
         XCTAssertFalse(ql.isSessionActive)
-        XCTAssertFalse(ql.isSticky)
         XCTAssertFalse(panel.isVisible)
-        // Key status comes back asynchronously after the panel closes (slower in a full run).
-        let keyDeadline = Date().addingTimeInterval(2)
-        while !LauncherWindow.isKey, Date() < keyDeadline {
-            pump(0.05)
+    }
+
+    /// The panel fades out after `close()`; its completion must not take down a session opened meanwhile.
+    func testQuickLookReopenedDuringFadeOutStaysOpen() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ql-\(UUID().uuidString).txt")
+        try Data("preview".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let ql = QuickLookPreview.shared
+        let panel = try XCTUnwrap(QLPreviewPanel.shared())
+
+        ql.showSticky(fileURL: file)
+        XCTAssertTrue(pump(until: { panel.isVisible }))
+        pump(0.3)
+
+        ql.close()
+        XCTAssertTrue(panel.isVisible, "Precondition: the panel is still fading out")
+        ql.beginSpacePress(fileURL: file)
+        ql.handleSpaceKeyUp()
+
+        // Well past the fade (~0.5s).
+        pump(1.2)
+        XCTAssertTrue(ql.isSticky)
+        XCTAssertTrue(panel.isVisible)
+
+        ql.close()
+        XCTAssertTrue(pump(until: { !panel.isVisible }))
+        XCTAssertFalse(ql.isSessionActive)
+    }
+
+    /// Waits for a key-window change. Skips when another app took keyboard focus: the window server
+    /// then withholds key status, which says nothing about Scatter.
+    private func waitForFocus(_ message: String, until condition: () -> Bool) throws {
+        if pump(until: condition) { return }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
+        try XCTSkipUnless(NSApp.isActive, "\(message) — skipped, \(front) took keyboard focus")
+        XCTFail(message)
+    }
+
+    /// Runs the app's event loop for `seconds`.
+    private func pump(_ seconds: TimeInterval) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if let ev = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(ev)
+                NSApp.updateWindows()
+            }
         }
-        XCTAssertTrue(LauncherWindow.isKey)
+    }
+
+    /// Runs the event loop until `condition` holds; `false` on timeout.
+    private func pump(until condition: () -> Bool, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            guard Date() < deadline else { return false }
+            pump(0.02)
+        }
+        return true
     }
 }

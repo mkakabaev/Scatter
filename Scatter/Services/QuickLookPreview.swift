@@ -27,6 +27,14 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     private var presentation: Presentation = .none
     private var commitWorkItem: DispatchWorkItem?
     private var ignoreSpaceInPanel = false
+    /// `orderOut` fades: the panel stays `isVisible` until QL's own completion releases its controller
+    /// and orders it out. That completion would take down a session opened meanwhile, so a new session
+    /// waits for it (`presentAfterFadeOut`). Cleared by the next presentation.
+    private var isFadingOut = false
+    private var fadeOutWait: DispatchWorkItem?
+    private static let fadeOutPollInterval: TimeInterval = 0.02
+    /// Present anyway past this, in case QL never finishes the fade.
+    private static let fadeOutTimeout: TimeInterval = 1
 
     /// Restores launcher key after the panel closes (set by `AppDelegate`).
     var onSessionEnd: (() -> Void)?
@@ -75,7 +83,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         }
         replacePreviewFile(url, cleanup: cleanup)
         let reloaded = MainActor.assumeIsolated { () -> Bool in
-            guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
+            guard !isFadingOut, let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
             panel.reloadData()
             return true
         }
@@ -92,7 +100,7 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         ignoreSpaceInPanel = false
         if presentation == .sticky {
             let reloaded = MainActor.assumeIsolated { () -> Bool in
-                guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
+                guard !isFadingOut, let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
                 panel.reloadData()
                 return true
             }
@@ -118,7 +126,11 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         cancelTimers()
         let orderedOut = MainActor.assumeIsolated { () -> Bool in
             guard let panel = QLPreviewPanel.shared(), panel.isVisible else { return false }
-            panel.orderOut(nil)
+            // Already on its way out — a second `orderOut` would only restart the fade.
+            if !isFadingOut {
+                isFadingOut = true
+                panel.orderOut(nil)
+            }
             return true
         }
         if isSessionActive {
@@ -151,6 +163,24 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
         commitWorkItem = nil
     }
 
+    /// Shows the current session once the previous panel's fade-out is over.
+    private func presentAfterFadeOut(deadline: Date) {
+        fadeOutWait?.cancel()
+        let wait = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.fadeOutWait = nil
+            guard self.isSessionActive else { return }
+            if self.isVisible, Date() < deadline {
+                self.presentAfterFadeOut(deadline: deadline)
+                return
+            }
+            self.isFadingOut = false
+            self.orderFrontIfNeeded(makeKey: self.presentation == .sticky)
+        }
+        fadeOutWait = wait
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeOutPollInterval, execute: wait)
+    }
+
     private func replacePreviewFile(_ url: URL, cleanup: (() -> Void)?) {
         runSessionCleanup()
         fileURL = url
@@ -168,6 +198,15 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
             || presentation == .peekingUntilUp
             || presentation == .sticky
         else { return }
+        if isFadingOut {
+            if isVisible {
+                if fadeOutWait == nil {
+                    presentAfterFadeOut(deadline: Date().addingTimeInterval(Self.fadeOutTimeout))
+                }
+                return
+            }
+            isFadingOut = false
+        }
         let presented = MainActor.assumeIsolated { () -> Bool in
             guard let panel = QLPreviewPanel.shared() else { return false }
             panel.dataSource = self
@@ -212,12 +251,16 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
             panel.dataSource = nil
             panel.delegate = nil
         }
+        // The previous session's fade finishing — not the end of the one waiting to be shown.
+        if isFadingOut, isSessionActive { return }
         let shouldNotify = isSessionActive
         endSession(notify: shouldNotify)
     }
 
     private func endSession(notify: Bool) {
         cancelTimers()
+        fadeOutWait?.cancel()
+        fadeOutWait = nil
         fileURL = nil
         runSessionCleanup()
         ignoreSpaceInPanel = false
