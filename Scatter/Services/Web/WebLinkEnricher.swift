@@ -22,7 +22,7 @@ final class WebLinkEnricher {
     }
 
     /// Start (or restart) enrichment for a URL item.
-    /// Title upgrade only when the tile still shows the host fallback — not after a pasteboard title or Rename.
+    /// Title upgrade only when the tile still shows the fallback label — not after a pasteboard title or Rename.
     func enrich(
         item: LauncherItem,
         pageURL: URL,
@@ -77,9 +77,9 @@ final class WebLinkEnricher {
 
     private func start(_ work: PendingEnrichment) {
         let itemID = work.item.id
-        let hostFallback = WebDisplayName.of(title: nil, url: work.pageURL)
+        let fallbackName = WebDisplayName.of(title: nil, url: work.pageURL)
         let initialName = work.item.displayName
-        let shouldUpgradeTitle = initialName == hostFallback
+        let shouldUpgradeTitle = initialName == fallbackName
         let token = UUID()
         runTokens[itemID] = token
         runningCount += 1
@@ -99,7 +99,7 @@ final class WebLinkEnricher {
             }
             if shouldUpgradeTitle, let title = assets.title {
                 let upgraded = WebDisplayName.of(title: title, url: work.pageURL)
-                guard upgraded != hostFallback else { return }
+                guard upgraded != fallbackName else { return }
                 work.setDisplayName(itemID, upgraded, initialName)
             }
         }

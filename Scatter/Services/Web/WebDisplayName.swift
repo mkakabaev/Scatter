@@ -1,6 +1,6 @@
 import Foundation
 
-/// HTTP(S) URL labels for launcher items — usable page titles + host fallback.
+/// HTTP(S) URL labels for launcher items — usable page titles + host / path fallback.
 /// Expects already-decoded text; lossy-decode markers are handled at the decode boundary.
 enum WebDisplayName {
     /// Nil when empty or whitespace-only. Control characters dropped; capped like HTML titles.
@@ -14,10 +14,11 @@ enum WebDisplayName {
     }
 
     static func of(title: String?, url: URL) -> String {
-        if let title = usableTitle(title), title != url.absoluteString {
-            return title
+        let fallback = WebTitleRewrite.pathLabel(for: url) ?? url.host ?? url.absoluteString
+        guard let title = usableTitle(title), !WebTitleRewrite.isPlaceholderTitle(title, for: url) else {
+            return fallback
         }
-        return url.host ?? url.absoluteString
+        return WebTitleRewrite.apply(title, to: url)
     }
 }
 
