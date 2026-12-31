@@ -94,9 +94,7 @@ struct SurfacePalette: Sendable {
     let hairline: Color
     /// Sidebar / canvas splitter.
     let divider: Color
-    /// Floating panels over the surface (background picker).
-    let windowBackground: Color
-    let windowBorder: Color
+    /// Shadow for floating panels cast on this surface (search overlay, background picker).
     let windowShadow: Color
 
     static let light = SurfacePalette(
@@ -107,8 +105,6 @@ struct SurfacePalette: Sendable {
         toolbarSelection: .black.opacity(0.08),
         hairline: .black.opacity(0.08),
         divider: .black.opacity(0.12),
-        windowBackground: .white,
-        windowBorder: .black.opacity(0.12),
         windowShadow: .black.opacity(0.22)
     )
 
@@ -120,8 +116,6 @@ struct SurfacePalette: Sendable {
         toolbarSelection: .white.opacity(0.08),
         hairline: .white.opacity(0.08),
         divider: .white.opacity(0.12),
-        windowBackground: Color(white: 0.1176),
-        windowBorder: .white.opacity(0.12),
         windowShadow: .black.opacity(0.4)
     )
 
@@ -138,8 +132,6 @@ struct SurfacePalette: Sendable {
             toolbarSelection: transparentGray.opacity(0.16),
             hairline: transparentGray.opacity(0.4),
             divider: base.divider,
-            windowBackground: base.windowBackground,
-            windowBorder: base.windowBorder,
             windowShadow: base.windowShadow
         )
     }
@@ -171,7 +163,7 @@ extension View {
 /// so content inside a view that applies `surfacePainted` to its own body still gets that view's surface.
 struct SurfaceInk: ShapeStyle {
     enum Role: Sendable {
-        case primary, secondary, tertiary, selectionWash, toolbarSelection, windowBackground, windowBorder
+        case primary, secondary, tertiary, selectionWash, toolbarSelection
     }
 
     let role: Role
@@ -184,8 +176,6 @@ struct SurfaceInk: ShapeStyle {
         case .tertiary: return palette.tertiary
         case .selectionWash: return palette.selectionWash
         case .toolbarSelection: return palette.toolbarSelection
-        case .windowBackground: return palette.windowBackground
-        case .windowBorder: return palette.windowBorder
         }
     }
 }
@@ -196,8 +186,6 @@ extension ShapeStyle where Self == SurfaceInk {
     static var surfaceTertiary: SurfaceInk { SurfaceInk(role: .tertiary) }
     static var surfaceSelectionWash: SurfaceInk { SurfaceInk(role: .selectionWash) }
     static var surfaceToolbarSelection: SurfaceInk { SurfaceInk(role: .toolbarSelection) }
-    static var surfaceWindowBackground: SurfaceInk { SurfaceInk(role: .windowBackground) }
-    static var surfaceWindowBorder: SurfaceInk { SurfaceInk(role: .windowBorder) }
 }
 
 private extension Color.Resolved {
