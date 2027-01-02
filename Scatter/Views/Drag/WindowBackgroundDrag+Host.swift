@@ -59,6 +59,12 @@ extension WindowBackgroundDragView {
         var activeItemDragAllowsExternalCopy = false
         /// Temp webloc / pasted-image link for the in-flight session.
         var activeDragEndCleanup: (() -> Void)?
+        /// Favicon stamps for URL weblocs in the in-flight session. Cleared in `endedAt`.
+        var activeWeblocIconStamps: [() -> Void] = []
+        /// Starts icns prep for those weblocs after `beginDraggingSession`.
+        var activeWeblocIconPreparations: [() -> Void] = []
+        /// True after the first leave-app stamp for this session.
+        var didStampWeblocIconsForSession = false
         /// Temps from finished sessions — kept until the next drag (or safety delay) so Finder
         /// “Keep Both” / slow copies still find the source (`-43` if we delete too soon).
         var pendingDragTempCleanups: [() -> Void] = []

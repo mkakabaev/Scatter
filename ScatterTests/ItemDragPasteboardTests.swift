@@ -50,6 +50,68 @@ final class ItemDragPasteboardTests: XCTestCase {
         XCTAssertEqual(pbItem.string(forType: .internalItem), item.id.uuidString)
     }
 
+    func testURLDragOffersTempWeblocAndDefersFaviconStamp() throws {
+        let png = try makePNG(width: 32, height: 32)
+        let item = LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/docs",
+            displayName: "Docs",
+            position: .zero,
+            iconPNGData: png
+        )
+        let writer = ItemDragPasteboard.makeDragWriter(itemID: item.id, item: item)
+        let cleanup = try XCTUnwrap(writer.cleanupAfterDrag)
+
+        let pbItem = try XCTUnwrap(writer.pasteboardWriter as? NSPasteboardItem)
+        XCTAssertTrue(writer.allowsExternalCopy)
+        XCTAssertEqual(pbItem.string(forType: .internalItem), item.id.uuidString)
+        let offered = try XCTUnwrap(pbItem.string(forType: .fileURL).flatMap(URL.init(string:)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: offered.path), "temp webloc is on the pasteboard at drag start")
+        XCTAssertTrue(offered.path.contains("scatter-webloc-"), "Finder file must be the temp webloc")
+        XCTAssertFalse(
+            offered.path.hasPrefix(AppIdentity.applicationSupportDirectory.path),
+            "live library paths are never offered"
+        )
+        XCTAssertEqual(offered.pathExtension, "webloc")
+        XCTAssertNotNil(writer.stampWeblocIcon, "favicon stamp waits until the session leaves Scatter")
+        XCTAssertNotNil(writer.beginWeblocIconPreparation)
+
+        let before = NSWorkspace.shared.icon(forFile: offered.path).tiffRepresentation
+        writer.beginWeblocIconPreparation?()
+        writer.stampWeblocIcon?()
+        XCTAssertNotEqual(
+            NSWorkspace.shared.icon(forFile: offered.path).tiffRepresentation,
+            before,
+            "leave-app stamp applies the tile favicon"
+        )
+        XCTAssertEqual(
+            try offered.resourceValues(forKeys: [.hasHiddenExtensionKey]).hasHiddenExtension,
+            true
+        )
+
+        cleanup()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: offered.path))
+    }
+
+    func testURLDragWithoutFaviconHasNoStampHook() throws {
+        let item = LauncherItem(
+            kind: .url,
+            urlString: "https://example.com/plain",
+            displayName: "Plain",
+            position: .zero
+        )
+        let writer = ItemDragPasteboard.makeDragWriter(itemID: item.id, item: item)
+        let cleanup = try XCTUnwrap(writer.cleanupAfterDrag)
+
+        XCTAssertTrue(writer.allowsExternalCopy)
+        XCTAssertNil(writer.stampWeblocIcon)
+        XCTAssertNil(writer.beginWeblocIconPreparation)
+        let pbItem = try XCTUnwrap(writer.pasteboardWriter as? NSPasteboardItem)
+        let offered = try XCTUnwrap(pbItem.string(forType: .fileURL).flatMap(URL.init(string:)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: offered.path))
+        cleanup()
+    }
+
     func testUnmanagedFileOffersItsOwnPath() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("scatter-drag-\(UUID().uuidString).txt")
@@ -80,6 +142,27 @@ final class ItemDragPasteboardTests: XCTestCase {
             displayName: url.deletingPathExtension().lastPathComponent,
             position: .zero
         )
+    }
+
+    private func makePNG(width: Int, height: Int) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.systemBlue.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: width, height: height)).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 }
 

@@ -9,8 +9,21 @@ final class ItemURLWebloc: NSObject {
     /// The `.webloc` file inside a unique temp folder (folder deleted on `cleanup()`).
     let weblocFileURL: URL
     private let tempDirectoryURL: URL
+    /// Tile favicon PNG. Drag prepares a grid-look icns from this; Quick Look leaves it nil.
+    private let iconPNGData: Data?
+    private let iconPrep = IconPreparation()
 
-    /// Write temp webloc + optional favicon (drag package or Quick Look). Nil if the write fails.
+    /// Lock-protected icns prep state so packing can run off the main thread.
+    private final class IconPreparation: @unchecked Sendable {
+        let lock = NSLock()
+        let group = DispatchGroup()
+        var started = false
+        var icns: Data?
+    }
+
+    /// Write a temp webloc (drag package or Quick Look). Nil if the write fails.
+    /// Does not stamp a favicon — drag prepares the icns after the session starts and
+    /// calls `stampIcon` when the cursor leaves Scatter.
     /// Caller retains until done (Finder drag delay / QL session end), then `cleanup()`.
     static func make(
         itemID: UUID,
@@ -19,7 +32,7 @@ final class ItemURLWebloc: NSObject {
         iconPNGData: Data?
     ) -> ItemURLWebloc? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let written = writeTemp(pageURL: pageURL, title: trimmed, iconPNGData: iconPNGData) else {
+        guard let written = writeTemp(pageURL: pageURL, title: trimmed) else {
             return nil
         }
         return ItemURLWebloc(
@@ -27,15 +40,71 @@ final class ItemURLWebloc: NSObject {
             pageURL: pageURL,
             title: trimmed,
             weblocFileURL: written.weblocFileURL,
-            tempDirectoryURL: written.directoryURL
+            tempDirectoryURL: written.directoryURL,
+            iconPNGData: iconPNGData
         )
+    }
+
+    /// Render the grid-look master on the main thread, then pack the icns off the main thread.
+    /// Safe to call more than once; later calls do nothing.
+    func beginIconPreparation() {
+        let prep = iconPrep
+        prep.lock.lock()
+        if prep.started {
+            prep.lock.unlock()
+            return
+        }
+        prep.started = true
+        prep.lock.unlock()
+
+        prep.group.enter()
+        guard let iconPNGData,
+              let pixelSide = ItemURLWeblocIcon.canvasPixelSide(forPNG: iconPNGData),
+              let master = Self.renderMaster(pngData: iconPNGData, pixelSide: pixelSide)
+        else {
+            prep.group.leave()
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let icns = ItemURLWeblocIcon.icnsData(from: master, maxPixels: pixelSide)
+            prep.lock.lock()
+            prep.icns = icns
+            prep.lock.unlock()
+            prep.group.leave()
+        }
+    }
+
+    /// Assign the prepared favicon icns. Call before Finder copies the file.
+    /// Prepares synchronously when `beginIconPreparation` has not run yet.
+    func stampIcon() {
+        beginIconPreparation()
+        iconPrep.group.wait()
+        iconPrep.lock.lock()
+        let icns = iconPrep.icns
+        iconPrep.lock.unlock()
+        guard let icns else { return }
+        if !ItemURLWeblocIcon.assign(icns, to: weblocFileURL) {
+            Feedback.report("webloc icon stamp failed")
+        }
+        try? Self.hideExtension(at: weblocFileURL)
+    }
+
+    /// Grid framing matches the canvas tile. ImageRenderer is main-actor.
+    private static func renderMaster(pngData: Data, pixelSide: Int) -> CGImage? {
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                IconProvider.weblocIconBitmap(pngData: pngData, pixelSide: pixelSide)
+            }
+        }
+        return DispatchQueue.main.sync {
+            IconProvider.weblocIconBitmap(pngData: pngData, pixelSide: pixelSide)
+        }
     }
 
     /// Writes a temp `.webloc` under `temporaryDirectory` / `scatter-webloc-<uuid>/`.
     private static func writeTemp(
         pageURL: URL,
-        title: String,
-        iconPNGData: Data? = nil
+        title: String
     ) -> (weblocFileURL: URL, directoryURL: URL)? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fileName = sanitizedFileName(title: trimmed, fallbackHost: pageURL.host)
@@ -51,17 +120,9 @@ final class ItemURLWebloc: NSObject {
                 options: 0
             )
             try data.write(to: fileURL, options: .atomic)
-            var weblocURL = fileURL
-            if let iconPNGData, let image = NSImage(data: iconPNGData) {
-                // Favicons are often non-standard sizes (e.g. 152×152 apple-touch). IconServices may
-                // log "Invalid image size X: … Y: …" while still applying the icon — harmless.
-                NSWorkspace.shared.setIcon(image, forFile: weblocURL.path, options: [])
-            }
-            // After icon — Finder “Hide extension” (must keep `.webloc` on disk).
-            var hideExt = URLResourceValues()
-            hideExt.hasHiddenExtension = true
-            try weblocURL.setResourceValues(hideExt)
-            return (weblocURL, dir)
+            // Finder “Hide extension” (must keep `.webloc` on disk). Re-applied after a later stamp.
+            try hideExtension(at: fileURL)
+            return (fileURL, dir)
         } catch {
             Feedback.report("webloc temp write failed", error: error)
             try? FileManager.default.removeItem(at: dir)
@@ -69,18 +130,27 @@ final class ItemURLWebloc: NSObject {
         }
     }
 
+    private static func hideExtension(at url: URL) throws {
+        var hideExt = URLResourceValues()
+        hideExt.hasHiddenExtension = true
+        var weblocURL = url
+        try weblocURL.setResourceValues(hideExt)
+    }
+
     private init(
         itemID: UUID,
         pageURL: URL,
         title: String,
         weblocFileURL: URL,
-        tempDirectoryURL: URL
+        tempDirectoryURL: URL,
+        iconPNGData: Data?
     ) {
         self.itemID = itemID
         self.pageURL = pageURL
         self.title = title
         self.weblocFileURL = weblocFileURL
         self.tempDirectoryURL = tempDirectoryURL
+        self.iconPNGData = iconPNGData
         super.init()
     }
 

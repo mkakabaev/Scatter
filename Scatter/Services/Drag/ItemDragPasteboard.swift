@@ -10,6 +10,10 @@ enum ItemDragPasteboard {
         var allowsExternalCopy: Bool
         /// Temp files (webloc / pasted-image copy) cleaned up after the session ends.
         var cleanupAfterDrag: (() -> Void)? = nil
+        /// URL webloc favicon stamp. Run once when the drag first leaves Scatter.
+        var stampWeblocIcon: (() -> Void)? = nil
+        /// Starts grid-look icns prep after the drag session is up. Assign still waits for leave.
+        var beginWeblocIconPreparation: (() -> Void)? = nil
     }
 
     /// Private id only (no public types).
@@ -20,7 +24,8 @@ enum ItemDragPasteboard {
     }
 
     /// Always writes the private id. Apps and trashed / missing targets stay private-only.
-    /// Files/folders get `fileURL` (managed pastes use a temp copy); URL items get a temp `.webloc`.
+    /// Files/folders get `fileURL` (managed pastes use a temp copy); URL items get a temp `.webloc`
+    /// (favicon stamped later, when the session leaves Scatter).
     static func makeDragWriter(itemID: UUID, item: LauncherItem?) -> DragWriter {
         guard let item else {
             return DragWriter(
@@ -74,7 +79,9 @@ enum ItemDragPasteboard {
                 return DragWriter(
                     pasteboardWriter: package.makePasteboardItem(),
                     allowsExternalCopy: true,
-                    cleanupAfterDrag: { package.cleanup() }
+                    cleanupAfterDrag: { package.cleanup() },
+                    stampWeblocIcon: iconData == nil ? nil : { package.stampIcon() },
+                    beginWeblocIconPreparation: iconData == nil ? nil : { package.beginIconPreparation() }
                 )
             }
             // Temp webloc failed — still offer the link without a Finder file.

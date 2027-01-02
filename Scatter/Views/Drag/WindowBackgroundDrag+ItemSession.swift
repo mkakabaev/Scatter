@@ -10,11 +10,17 @@ extension WindowBackgroundDragView.Host {
         if context == .withinApplication {
             return [.move, .copy]
         }
+        // AppKit asks for the outside mask at `beginDraggingSession`, while the cursor is
+        // still inside Scatter. Stamp only after the drag has actually left the launcher.
+        stampWeblocIconsIfDragLeftApp()
         // Outside: never `.move`. Apps / unresolved → Trash-only; others also `.copy`.
         return activeItemDragAllowsExternalCopy ? [.copy, .delete] : [.delete]
     }
 
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        // Finder may inspect the webloc before a later outside-mask query. Stamp as soon as
+        // the cursor leaves the launcher window; do not wait for drop / `endedAt`.
+        stampWeblocIconsIfDragLeftApp(screenPoint: screenPoint)
         let hideSource = !NSEvent.modifierFlags.contains(.option)
         itemDragHandling?.onHideSourceChanged(hideSource)
         guard let window, let handling = itemDragHandling else { return }
@@ -32,6 +38,9 @@ extension WindowBackgroundDragView.Host {
         let deletedIDs = (operation == .delete) ? draggedIDs : []
         activeItemDragIDs = []
         activeItemDragAllowsExternalCopy = false
+        activeWeblocIconStamps = []
+        activeWeblocIconPreparations = []
+        didStampWeblocIconsForSession = false
         if let cleanup = activeDragEndCleanup {
             activeDragEndCleanup = nil
             pendingDragTempCleanups.append(cleanup)
@@ -47,6 +56,25 @@ extension WindowBackgroundDragView.Host {
             _ = itemDragHandling?.onSidebarHoverCommit?(draggedIDs, isCopy)
         }
         itemDragHandling?.onSessionEnded()
+    }
+
+    /// Apply URL webloc favicons once per session, before Finder copies the temp files.
+    private func stampWeblocIconsIfNeeded() {
+        guard !didStampWeblocIconsForSession else { return }
+        didStampWeblocIconsForSession = true
+        activeWeblocIconStamps.forEach { $0() }
+    }
+
+    /// True when `screenPoint` (or the current mouse) is outside the launcher window.
+    private func dragHasLeftLauncher(screenPoint: NSPoint? = nil) -> Bool {
+        guard let window else { return false }
+        let point = screenPoint ?? NSEvent.mouseLocation
+        return !window.frame.contains(point)
+    }
+
+    private func stampWeblocIconsIfDragLeftApp(screenPoint: NSPoint? = nil) {
+        guard dragHasLeftLauncher(screenPoint: screenPoint) else { return }
+        stampWeblocIconsIfNeeded()
     }
 
     /// Escape also ends the session with no operation, but inside AppKit's drag loop — local key
@@ -164,6 +192,8 @@ extension WindowBackgroundDragView.Host {
 
         var draggingItems: [NSDraggingItem] = []
         var cleanups: [() -> Void] = []
+        var stamps: [() -> Void] = []
+        var preparations: [() -> Void] = []
         var allowsExternalCopy = false
 
         for id in ids {
@@ -172,6 +202,12 @@ extension WindowBackgroundDragView.Host {
             if writer.allowsExternalCopy { allowsExternalCopy = true }
             if let cleanup = writer.cleanupAfterDrag {
                 cleanups.append(cleanup)
+            }
+            if let stamp = writer.stampWeblocIcon {
+                stamps.append(stamp)
+            }
+            if let prepare = writer.beginWeblocIconPreparation {
+                preparations.append(prepare)
             }
             let draggingItem = NSDraggingItem(pasteboardWriter: writer.pasteboardWriter)
             let image = handling.dragImage(id)
@@ -193,6 +229,9 @@ extension WindowBackgroundDragView.Host {
 
         activeItemDragIDs = Set(ids)
         activeItemDragAllowsExternalCopy = allowsExternalCopy
+        activeWeblocIconStamps = stamps
+        activeWeblocIconPreparations = preparations
+        didStampWeblocIconsForSession = false
         activeDragEndCleanup = cleanups.isEmpty ? nil : {
             cleanups.forEach { $0() }
         }
@@ -201,5 +240,7 @@ extension WindowBackgroundDragView.Host {
         // `endedAt` must run at the mouse-up / Escape itself (`sessionEndedByCancel`): after a
         // slide-back the button may already be up on a cancel, which would commit the hover.
         session.animatesToStartingPositionsOnCancelOrFail = false
+        // Prep after the session is up so drag lift does not wait on icns packing.
+        activeWeblocIconPreparations.forEach { $0() }
     }
 }

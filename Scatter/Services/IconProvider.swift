@@ -143,6 +143,19 @@ enum IconProvider {
         return CodeWorkspaceAppLocator.application?.url
     }
 
+    /// Grid-framed favicon bitmap for a webloc custom icon. `pixelSide` is the canvas size in pixels.
+    @MainActor
+    static func weblocIconBitmap(pngData: Data, pixelSide: Int) -> CGImage? {
+        guard pixelSide >= 1,
+              let rendered = insetLikeMacOSIcon(
+                pngData: pngData,
+                pointSize: CGFloat(pixelSide) / IconMetrics.renderScale
+              )
+        else { return nil }
+        var rect = CGRect(origin: .zero, size: rendered.size)
+        return rendered.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+
     /// Draw `pngData` at the icon-grid body size so a full-bleed favicon matches neighboring app icons.
     /// Checks `renderedIconCache` before decoding PNG bytes.
     /// Web icons get a continuous (squircle) clip via SwiftUI `RoundedRectangle(..., style: .continuous)`.
