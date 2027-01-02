@@ -151,6 +151,8 @@ final class AppStore {
     @ObservationIgnored var suppressHideFromCancel = false
     /// Items whose favicon / title / poster work hide cancelled; resumed on the next show.
     @ObservationIgnored var interruptedEnrichmentIDs: Set<UUID> = []
+    /// Live launcher content size. Memory only: a show may cap the window without saving that size.
+    @ObservationIgnored var liveWindowContentSize: CGSize?
 
     // AppKit window lifecycle hooks wired by `AppDelegate`.
     @ObservationIgnored var onMainWindowVisibilityChanged: ((Bool) -> Void)?

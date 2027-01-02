@@ -973,6 +973,106 @@ final class AppStoreTests: XCTestCase {
         }
     }
 
+    func testCrossCollectionCopyUsesLiveCappedCanvas() throws {
+        let f = makeFixture()
+        f.store.updateSettings {
+            $0.windowWidth = 1_200
+            $0.windowHeight = 800
+        }
+        let live = CGSize(width: 640, height: 380)
+        f.store.noteLiveWindowContentSize(live)
+        let liveCanvas = canvasSize(window: live, settings: f.store.state.settings)
+        let savedCanvas = canvasSize(
+            window: CGSize(width: 1_200, height: 800),
+            settings: f.store.state.settings
+        )
+        let liveBounds = SnapToGrid.placementGridBounds(
+            canvasSize: liveCanvas,
+            settings: f.store.state.settings
+        )
+        let savedBounds = SnapToGrid.placementGridBounds(
+            canvasSize: savedCanvas,
+            settings: f.store.state.settings
+        )
+        XCTAssertGreaterThan(savedBounds.column, liveBounds.column)
+
+        var destItems: [LauncherItem] = []
+        for column in 0...liveBounds.column {
+            destItems.append(
+                LauncherItem(
+                    kind: .url,
+                    urlString: "https://example.com/dest-\(column)",
+                    displayName: "Dest \(column)",
+                    position: .zero,
+                    gridColumn: column,
+                    gridRow: 0
+                )
+            )
+        }
+        let savedFree = SnapToGrid.nextFreePlacement(
+            items: destItems,
+            settings: f.store.state.settings,
+            canvasSize: savedCanvas
+        )
+        XCTAssertEqual(savedFree.cell.row, 0)
+        XCTAssertGreaterThan(savedFree.cell.column, liveBounds.column)
+
+        f.store.mutate { state in
+            guard let ci = state.collections.firstIndex(where: { $0.id == f.other }) else { return }
+            state.collections[ci].items = destItems
+        }
+
+        XCTAssertTrue(f.store.copyItems([f.items[0]], toCollection: f.other))
+        let copied = try XCTUnwrap(
+            f.store.state.collections.first { $0.id == f.other }?.items.first { $0.displayName == "Item 0" }
+        )
+        XCTAssertEqual(SnapToGrid.cell(of: copied), .init(column: 0, row: 1))
+        XCTAssertEqual(f.store.state.settings.windowWidth, 1_200, "the show cap is not saved")
+    }
+
+    func testFinderDropUsesLiveCappedCanvasHeight() throws {
+        let f = makeFixture()
+        f.store.updateSettings {
+            $0.windowWidth = 1_200
+            $0.windowHeight = 900
+        }
+        let live = CGSize(width: 640, height: 380)
+        f.store.noteLiveWindowContentSize(live)
+        let liveCanvas = canvasSize(window: live, settings: f.store.state.settings)
+        let liveBounds = SnapToGrid.gridBounds(canvasSize: liveCanvas, settings: f.store.state.settings)
+        let savedBounds = SnapToGrid.gridBounds(
+            canvasSize: canvasSize(
+                window: CGSize(width: 1_200, height: 900),
+                settings: f.store.state.settings
+            ),
+            settings: f.store.state.settings
+        )
+        XCTAssertGreaterThan(savedBounds.row, liveBounds.row)
+
+        let file = tempDir.appendingPathComponent("drop-\(UUID().uuidString).txt")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        let drop = CGPoint(x: SnapToGrid.origin.x, y: liveCanvas.height - 1)
+        let liveLanding = SnapToGrid.cell(
+            for: drop,
+            items: f.store.visibleItems,
+            settings: f.store.state.settings,
+            bounds: liveBounds
+        )
+        let savedLanding = SnapToGrid.cell(
+            for: drop,
+            items: f.store.visibleItems,
+            settings: f.store.state.settings,
+            bounds: savedBounds
+        )
+        XCTAssertGreaterThan(savedLanding.row, liveLanding.row)
+
+        let incoming = try XCTUnwrap(LauncherItemFactory.makeItem(from: file, at: drop))
+        f.store.addItemFromFinder(incoming)
+        let landed = try XCTUnwrap(f.store.findItem(incoming.id))
+        XCTAssertEqual(SnapToGrid.cell(of: landed), liveLanding)
+        XCTAssertEqual(f.store.state.settings.windowHeight, 900, "the show cap is not saved")
+    }
+
     // MARK: - Helpers
 
     private func item(_ f: Fixture, _ index: Int) throws -> LauncherItem {
@@ -1034,17 +1134,26 @@ final class AppStoreTests: XCTestCase {
     }
 
     private func storeCanvasSize(_ f: Fixture) -> CGSize {
-        let settings = f.store.state.settings
+        canvasSize(
+            window: CGSize(
+                width: f.store.state.settings.windowWidth,
+                height: f.store.state.settings.windowHeight
+            ),
+            settings: f.store.state.settings
+        )
+    }
+
+    private func canvasSize(window: CGSize, settings: AppState.Settings) -> CGSize {
         let sidebar = WindowMetrics.clampedSidebarWidth(
             settings.sidebarWidth,
-            containerWidth: settings.windowWidth
+            containerWidth: window.width
         )
         return CGSize(
             width: max(
                 WindowMetrics.minCanvasWidth,
-                settings.windowWidth - sidebar - WindowMetrics.splitterThickness
+                window.width - sidebar - WindowMetrics.splitterThickness
             ),
-            height: settings.windowHeight - WindowMetrics.canvasTopInset
+            height: window.height - WindowMetrics.canvasTopInset
         )
     }
 

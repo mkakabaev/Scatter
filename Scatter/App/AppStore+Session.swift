@@ -52,6 +52,12 @@ extension AppStore {
         return action
     }
 
+    /// Record the launcher’s live content size so ingest / auto-place match the window on screen.
+    func noteLiveWindowContentSize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        liveWindowContentSize = size
+    }
+
     func showMainWindow() {
         let wasVisible = isMainWindowVisible
         isMainWindowVisible = true

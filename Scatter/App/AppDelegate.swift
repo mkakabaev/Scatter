@@ -354,6 +354,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isApplyingRestoredSize = true
         window.setContentSize(size)
         isApplyingRestoredSize = false
+        recordLiveContentSize(of: window)
+    }
+
+    /// Placement uses the on-screen size, including a show cap that is not written to settings.
+    private func recordLiveContentSize(of window: NSWindow) {
+        let size = window.contentView?.bounds.size ?? window.contentLayoutRect.size
+        store.noteLiveWindowContentSize(size)
     }
 
     /// Screen containing the mouse cursor (the display the user is working on).
@@ -596,6 +603,7 @@ extension AppDelegate: NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        recordLiveContentSize(of: window)
         // Every settings write invalidates all `store.state` readers; persist once when the drag ends.
         guard !window.inLiveResize, !isApplyingRestoredSize else { return }
         persistMainWindowSize(window)
@@ -603,6 +611,7 @@ extension AppDelegate: NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === mainWindow else { return }
+        recordLiveContentSize(of: window)
         persistMainWindowSize(window)
     }
 

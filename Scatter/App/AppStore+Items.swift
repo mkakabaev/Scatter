@@ -542,18 +542,21 @@ extension AppStore {
     }
 
 
-    /// Canvas size implied by persisted window + sidebar (for placement without a live GeometryReader).
+    /// Canvas size for placement without a live GeometryReader.
+    /// Prefer the live window (a show may cap it without saving); fall back to persisted size.
     private func canvasSizeFromWindowSettings() -> CGSize {
+        let windowWidth = liveWindowContentSize.map { Double($0.width) } ?? state.settings.windowWidth
+        let windowHeight = liveWindowContentSize.map { Double($0.height) } ?? state.settings.windowHeight
         let sidebar = WindowMetrics.clampedSidebarWidth(
             state.settings.sidebarWidth,
-            containerWidth: state.settings.windowWidth
+            containerWidth: windowWidth
         )
         return CGSize(
             width: max(
                 WindowMetrics.minCanvasWidth,
-                state.settings.windowWidth - sidebar - WindowMetrics.splitterThickness
+                windowWidth - sidebar - WindowMetrics.splitterThickness
             ),
-            height: state.settings.windowHeight - WindowMetrics.canvasTopInset
+            height: windowHeight - WindowMetrics.canvasTopInset
         )
     }
 
