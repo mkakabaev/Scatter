@@ -233,5 +233,6 @@ final class StatePersisterLogicTests: XCTestCase {
         let problem = StatePersister.LoadProblem(skippedItemCount: nil, backupURL: nil)
         XCTAssertTrue(problem.message.contains("starter layout"))
         XCTAssertTrue(problem.message.contains("could not be made"))
+        XCTAssertTrue(problem.message.contains("left in place"))
     }
 }

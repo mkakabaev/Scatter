@@ -44,6 +44,85 @@ final class StatePersisterBootstrapTests: XCTestCase {
         XCTAssertEqual(try savedState().collections.map(\.name), ["Apps"])
     }
 
+    func testUndecodableFileIsLeftInPlaceWhenBackupFails() throws {
+        try Data("not json".utf8).write(to: stateURL)
+
+        let persister = StatePersister(fileURL: stateURL)
+        persister.failBackupsForTesting = true
+        let state = persister.bootstrap()
+
+        let problem = try XCTUnwrap(persister.loadProblem)
+        XCTAssertNil(problem.skippedItemCount)
+        XCTAssertNil(problem.backupURL)
+        XCTAssertTrue(problem.message.contains("left in place"))
+        XCTAssertEqual(state.collections.map(\.name), ["Apps"], "session still gets the starter layout")
+        XCTAssertEqual(try String(contentsOf: stateURL, encoding: .utf8), "not json")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("state.json.bak").path)
+        )
+
+        XCTAssertFalse(persister.flush(state), "later writes must not replace the unpreserved original")
+        XCTAssertEqual(try String(contentsOf: stateURL, encoding: .utf8), "not json")
+
+        persister.failBackupsForTesting = false
+        XCTAssertTrue(persister.flush(state))
+        XCTAssertEqual(try String(contentsOf: tempDir.appendingPathComponent("state.json.bak"), encoding: .utf8), "not json")
+        XCTAssertEqual(try savedState().collections.map(\.name), ["Apps"])
+    }
+
+    func testUnreadableFileIsLeftInPlaceWhenBackupFails() throws {
+        try Data("secret-layout".utf8).write(to: stateURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: stateURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: stateURL.path)
+        }
+
+        let persister = StatePersister(fileURL: stateURL)
+        persister.failBackupsForTesting = true
+        let state = persister.bootstrap()
+
+        let problem = try XCTUnwrap(persister.loadProblem)
+        XCTAssertNil(problem.backupURL)
+        XCTAssertEqual(state.collections.map(\.name), ["Apps"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: stateURL.path)
+        XCTAssertEqual(try String(contentsOf: stateURL, encoding: .utf8), "secret-layout")
+        XCTAssertFalse(persister.flush(state))
+        XCTAssertEqual(try String(contentsOf: stateURL, encoding: .utf8), "secret-layout")
+    }
+
+    func testLossyLoadDoesNotRewriteWhenBackupFails() throws {
+        let goodID = UUID()
+        let skippedID = UUID()
+        let json = """
+        {
+          "collections": [
+            {
+              "id": "\(UUID().uuidString)",
+              "name": "Mine",
+              "sortIndex": 0,
+              "items": [
+                { "id": "\(goodID.uuidString)", "kind": "url", "displayName": "Good",
+                  "urlString": "https://example.com/" },
+                { "id": "\(skippedID.uuidString)", "kind": "from-a-newer-build", "displayName": "Skipped" }
+              ]
+            }
+          ],
+          "settings": {}
+        }
+        """
+        try Data(json.utf8).write(to: stateURL)
+
+        let persister = StatePersister(fileURL: stateURL)
+        persister.failBackupsForTesting = true
+        let state = persister.bootstrap()
+
+        let problem = try XCTUnwrap(persister.loadProblem)
+        XCTAssertEqual(problem.skippedItemCount, 1)
+        XCTAssertNil(problem.backupURL)
+        XCTAssertEqual(state.collections.first?.items.map(\.id), [goodID])
+        XCTAssertEqual(StatePersister.rawCounts(in: try Data(contentsOf: stateURL))?.items, 2, "original bytes stay")
+    }
+
     func testMissingStateBesideBackupIsALoadProblemNotFirstLaunch() throws {
         try Data("not json".utf8).write(to: stateURL)
         let first = StatePersister(fileURL: stateURL)

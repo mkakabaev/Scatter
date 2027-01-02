@@ -13,9 +13,23 @@ final class StatePersister {
     /// A `bootstrap` write (seed / refresh) failed. Not routed through `onSaveFailure` — at launch it
     /// is not wired yet, and after a restore the session reset would clear the alert; callers surface it.
     private(set) var bootstrapSaveFailed = false
+    /// Original `state.json` bytes still on disk because backup failed. Writes must not replace them.
+    private var unpreservedOriginal: UnpreservedOriginal?
+
+    private enum UnpreservedOriginal {
+        /// Bytes could not be read; backup must move the file aside.
+        case unreadable
+        /// Decode / lossy load already read these bytes; backup must copy them.
+        case bytes(Data)
+    }
+
+    #if DEBUG
+    /// Forces backup rotation to fail so tests can cover a backup that cannot be made.
+    var failBackupsForTesting = false
+    #endif
 
     struct LoadProblem {
-        /// `nil` when the whole file was unusable and the starter layout replaced it;
+        /// `nil` when the whole file was unusable and the session started from the starter layout;
         /// otherwise how many items could not be decoded and were left out.
         var skippedItemCount: Int?
         /// Collection shells that could not be decoded (their items count in `skippedItemCount`).
@@ -39,7 +53,7 @@ final class StatePersister {
                 what = "The saved layout could not be read, so \(AppIdentity.displayName) started with the starter layout."
             }
             guard let backupURL else {
-                return "\(what) A backup of the previous file could not be made."
+                return "\(what) A backup of the previous file could not be made. The previous file was left in place."
             }
             let path = (backupURL.path as NSString).abbreviatingWithTildeInPath
             return "\(what) The previous file was kept at \(path)."
@@ -63,6 +77,7 @@ final class StatePersister {
     /// `pasted-images/` copies (`adoptRestoredPastes`). Never on a normal launch.
     func bootstrap(adoptingRestoredPastes: Bool = false) -> AppState {
         bootstrapSaveFailed = false
+        unpreservedOriginal = nil
         var (state, needsStarterSeed) = loadRaw()
 
         Self.hydrateIcons(&state)
@@ -71,14 +86,19 @@ final class StatePersister {
 
         if needsStarterSeed || state.collections.isEmpty {
             state = Self.makeStarterState()
-            persistDuringBootstrap(state)
+            // Starter stays in memory so the session can run; disk keeps the unreadable original
+            // until a backup succeeds.
+            if unpreservedOriginal == nil {
+                persistDuringBootstrap(state)
+            }
         }
 
         Self.normalizeSelectedCollectionID(&state)
 
         let movedCells = Self.refreshPositionsOnLaunch(&state)
         // A lossy load already backed up the original bytes; rewrite so the next launch loads clean.
-        if movedCells || clearedOpenWith || adoptedPastes || loadProblem != nil {
+        // If that backup failed, leave the original file in place.
+        if unpreservedOriginal == nil, movedCells || clearedOpenWith || adoptedPastes || loadProblem != nil {
             persistDuringBootstrap(state)
         }
 
@@ -240,6 +260,21 @@ final class StatePersister {
 
     @discardableResult
     private func persistImmediately(_ state: AppState, reportFailure: Bool = true) -> Bool {
+        if unpreservedOriginal != nil, !preserveUnreadableOriginal() {
+            let error = NSError(
+                domain: "StatePersister",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Refusing to overwrite state.json because the previous file could not be backed up."
+                ]
+            )
+            Feedback.report("refusing to overwrite unpreserved state.json", error: error)
+            if reportFailure {
+                onSaveFailure?(error)
+            }
+            return false
+        }
         do {
             let data = try JSONEncoder().encode(state)
             try data.write(to: fileURL, options: [.atomic])
@@ -252,6 +287,29 @@ final class StatePersister {
             }
             return false
         }
+    }
+
+    /// Retry backing up an original that could not be preserved at load. True when a write may proceed.
+    private func preserveUnreadableOriginal() -> Bool {
+        guard let pending = unpreservedOriginal else { return true }
+        let data: Data?
+        switch pending {
+        case .unreadable: data = nil
+        case .bytes(let bytes): data = bytes
+        }
+        guard rotateBackups(writing: data) != nil else { return false }
+        unpreservedOriginal = nil
+        return true
+    }
+
+    private func rotateBackups(writing data: Data?) -> URL? {
+        #if DEBUG
+        if failBackupsForTesting {
+            Feedback.report("state.json backup failed")
+            return nil
+        }
+        #endif
+        return Self.rotateStateBackups(writing: data, beside: fileURL)
     }
 
     // MARK: - Load
@@ -270,15 +328,21 @@ final class StatePersister {
         }
         guard let data = try? Data(contentsOf: fileURL) else {
             // Present but unreadable (permissions, I/O): move it aside so the seed does not replace it.
-            let backup = Self.rotateStateBackups(writing: nil, beside: fileURL)
+            let backup = rotateBackups(writing: nil)
             Feedback.report("could not read state.json; rotated state.json.bak*")
+            if backup == nil {
+                unpreservedOriginal = .unreadable
+            }
             loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
             return (.empty, true)
         }
         guard let decoded = try? JSONDecoder().decode(AppState.self, from: data) else {
             // Preserve unreadable bytes before seeding so a bad decode does not destroy the layout.
-            let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
+            let backup = rotateBackups(writing: data)
             Feedback.report("could not decode state.json; rotated state.json.bak*")
+            if backup == nil {
+                unpreservedOriginal = .bytes(data)
+            }
             loadProblem = LoadProblem(skippedItemCount: nil, backupURL: backup)
             return (.empty, true)
         }
@@ -288,10 +352,13 @@ final class StatePersister {
             // The next save drops what this build could not decode — keep the original bytes.
             let skippedItems = max(0, raw.items - decodedItems)
             let skippedCollections = max(0, raw.collections - decoded.collections.count)
-            let backup = Self.rotateStateBackups(writing: data, beside: fileURL)
+            let backup = rotateBackups(writing: data)
             Feedback.report(
                 "skipped \(skippedItems) item(s), \(skippedCollections) collection(s); rotated state.json.bak*"
             )
+            if backup == nil {
+                unpreservedOriginal = .bytes(data)
+            }
             loadProblem = LoadProblem(
                 skippedItemCount: skippedItems,
                 skippedCollectionCount: skippedCollections,
