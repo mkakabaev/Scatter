@@ -35,9 +35,10 @@ extension AppStore {
         presentQuickLook(target, itemID: item.id, spacePress: false)
     }
 
-    /// Arrow keys while Quick Look is up: same canvas neighbor rules, then reload the preview.
+    /// Arrow keys while Quick Look is up: same grid or names neighbor rules, then reload the preview.
     /// Navigates from the previewed tile (context Quick Look may not match canvas selection).
-    /// Unpreviewable neighbor or no neighbor → `false`; selection and preview stay.
+    /// Unpreviewable tiles (missing / unresolved) are skipped in that direction.
+    /// No remaining previewable neighbor → `false`; selection and preview stay.
     @discardableResult
     func moveQuickLookSelection(_ direction: CanvasArrowNavigation.Direction) -> Bool {
         guard QuickLookPreview.shared.isSessionActive else {
@@ -52,22 +53,27 @@ extension AppStore {
         guard let current = items.first(where: { $0.id == currentID }) else {
             return false
         }
-        let neighbor = canvasViewMode == .names
-            ? NameListNavigation.neighbor(from: current, in: items, direction: direction)
-            : CanvasArrowNavigation.neighbor(from: current, in: items, direction: direction)
-        guard let neighbor else {
-            return false
+        var cursor = current
+        var visited: Set<UUID> = [current.id]
+        while true {
+            let neighbor = canvasViewMode == .names
+                ? NameListNavigation.neighbor(from: cursor, in: items, direction: direction)
+                : CanvasArrowNavigation.neighbor(from: cursor, in: items, direction: direction)
+            guard let neighbor, visited.insert(neighbor.id).inserted else {
+                return false
+            }
+            guard let target = quickLookTarget(for: neighbor) else {
+                cursor = neighbor
+                continue
+            }
+            setCanvasSelection(neighbor.id)
+            quickLookPreviewItemID = neighbor.id
+            QuickLookPreview.shared.reloadVisiblePreview(
+                fileURL: target.previewFileURL,
+                cleanup: { target.cleanup() }
+            )
+            return true
         }
-        guard let target = quickLookTarget(for: neighbor) else {
-            return false
-        }
-        setCanvasSelection(neighbor.id)
-        quickLookPreviewItemID = neighbor.id
-        QuickLookPreview.shared.reloadVisiblePreview(
-            fileURL: target.previewFileURL,
-            cleanup: { target.cleanup() }
-        )
-        return true
     }
 
     func clearQuickLookPreviewItem() {

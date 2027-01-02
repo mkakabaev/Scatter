@@ -189,6 +189,65 @@ final class KeyMonitorTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
+    /// Sticky QL is key, so names-mode arrows must still walk reading order through the local monitor.
+    func testNameListQuickLookArrowsWalkReadingOrderFromTheKeyMonitor() throws {
+        let launcher = try XCTUnwrap(LauncherWindow.shared)
+        let delegate = try XCTUnwrap(launcher.delegate as? AppDelegate)
+        _ = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        let store = try hostStore(from: delegate)
+        let originalMode = store.canvasViewMode
+        let originalSelection = store.selectedItemIDs
+        defer {
+            QuickLookPreview.shared.close()
+            store.setCanvasViewMode(originalMode)
+            store.replaceCanvasSelection(originalSelection)
+            launcher.orderOut(nil)
+        }
+
+        func postKey(_ type: NSEvent.EventType, keyCode: UInt16, chars: String) throws {
+            let winNum = NSApp.keyWindow?.windowNumber ?? launcher.windowNumber
+            let ev = try XCTUnwrap(NSEvent.keyEvent(
+                with: type,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: winNum,
+                context: nil,
+                characters: chars,
+                charactersIgnoringModifiers: chars,
+                isARepeat: false,
+                keyCode: keyCode
+            ))
+            NSApp.postEvent(ev, atStart: false)
+        }
+
+        try waitForFocus("Launcher must become key") { LauncherWindow.isKey }
+
+        let items = store.visibleItemsInReadingOrder
+        try XCTSkipUnless(items.count >= 2, "Need two starter tiles to distinguish names Down from grid Down")
+        let first = items[0]
+        let second = items[1]
+        XCTAssertEqual(first.gridRow, second.gridRow, "Starter tiles share a row, so grid Down has nowhere to go")
+
+        store.setCanvasViewMode(.names)
+        store.setCanvasSelection(first.id)
+        store.showQuickLook(for: first)
+
+        let ql = QuickLookPreview.shared
+        let panel = try XCTUnwrap(QLPreviewPanel.shared())
+        XCTAssertTrue(pump(until: { ql.isSticky && panel.isVisible }))
+        try waitForFocus("Sticky Quick Look must become key") { panel.isKeyWindow }
+
+        try postKey(.keyDown, keyCode: KeyCode.downArrow.rawValue, chars: "\u{F701}")
+        XCTAssertTrue(
+            pump(until: { store.selectedItemID == second.id }),
+            "names-mode Quick Look Down must walk to the next reading-order tile"
+        )
+        XCTAssertEqual(store.quickLookPreviewItemID, second.id)
+        XCTAssertTrue(ql.isSticky, "arrow must not dismiss Quick Look")
+        XCTAssertTrue(panel.isVisible)
+    }
+
     /// The panel fades out after `close()`; its completion must not take down a session opened meanwhile.
     func testQuickLookReopenedDuringFadeOutStaysOpen() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("ql-\(UUID().uuidString).txt")
@@ -215,6 +274,12 @@ final class KeyMonitorTests: XCTestCase {
         ql.close()
         XCTAssertTrue(pump(until: { !panel.isVisible }))
         XCTAssertFalse(ql.isSessionActive)
+    }
+
+    private func hostStore(from delegate: AppDelegate) throws -> AppStore {
+        let value = Mirror(reflecting: delegate).children.first { $0.label == "store" }?.value
+        if let store = value as? AppStore { return store }
+        return try XCTUnwrap(try XCTUnwrap(value as? AppStore?))
     }
 
     /// Waits for a key-window change. Skips when another app took keyboard focus: the window server

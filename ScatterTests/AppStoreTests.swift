@@ -498,6 +498,28 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(f.store.pendingGridAction, .paste)
     }
 
+    func testNameListQuickLookArrowsWalkReadingOrder() throws {
+        let f = makeFixture(items: { Self.arrowGrid() })
+        f.store.setCanvasViewMode(.names)
+        f.store.setCanvasSelection(f.items[0])
+        f.store.showQuickLook(for: try item(f, 0))
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "down walks to the next reading-order row, not the grid neighbor below")
+        XCTAssertEqual(f.store.quickLookPreviewItemID, f.items[1])
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, f.items[2], "right is also next in reading order")
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.up))
+        XCTAssertEqual(f.store.selectedItemID, f.items[1], "up walks back in reading order")
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, f.items[0])
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+    }
+
     func testQuickLookArrowsMoveSelectionAndKeepTheSession() throws {
         let f = makeFixture()
         let first = try item(f, 0)
@@ -529,7 +551,77 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(f.store.quickLookPreviewItemID, f.items[1])
     }
 
-    func testQuickLookArrowStaysWhenNeighborIsNotPreviewable() throws {
+    func testQuickLookArrowSkipsUnpreviewableNeighbor() throws {
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("gone.txt").path,
+            displayName: "Gone",
+            position: .zero,
+            gridColumn: 1
+        )
+        let first = Self.link("Here", column: 0, row: 0)
+        let third = Self.link("Next", column: 2, row: 0)
+        let f = makeFixture(items: { [first, missing, third] })
+        f.store.setCanvasSelection(first.id)
+        f.store.showQuickLook(for: first)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.right))
+        XCTAssertEqual(f.store.selectedItemID, third.id)
+        XCTAssertEqual(f.store.quickLookPreviewItemID, third.id)
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.left))
+        XCTAssertEqual(f.store.selectedItemID, first.id)
+        XCTAssertEqual(f.store.quickLookPreviewItemID, first.id)
+    }
+
+    func testQuickLookArrowDownSkipsUnpreviewableRow() throws {
+        let first = Self.link("Top", column: 0, row: 0)
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("gone.txt").path,
+            displayName: "Gone",
+            position: .zero,
+            gridColumn: 0,
+            gridRow: 1
+        )
+        let below = Self.link("Bottom", column: 0, row: 2)
+        let f = makeFixture(items: { [first, missing, below] })
+        f.store.setCanvasSelection(first.id)
+        f.store.showQuickLook(for: first)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, below.id, "grid Down skips a missing tile on the next row")
+        XCTAssertEqual(f.store.quickLookPreviewItemID, below.id)
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+    }
+
+    func testNameListQuickLookArrowSkipsUnpreviewableNeighbor() throws {
+        let missing = LauncherItem(
+            kind: .file,
+            urlString: tempDir.appendingPathComponent("gone.txt").path,
+            displayName: "Gone",
+            position: .zero,
+            gridColumn: 1
+        )
+        let first = Self.link("Here", column: 0, row: 0)
+        let third = Self.link("Next", column: 2, row: 0)
+        let f = makeFixture(items: { [first, missing, third] })
+        f.store.setCanvasViewMode(.names)
+        f.store.setCanvasSelection(first.id)
+        f.store.showQuickLook(for: first)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.down))
+        XCTAssertEqual(f.store.selectedItemID, third.id, "names Down skips the missing row")
+        XCTAssertEqual(f.store.quickLookPreviewItemID, third.id)
+
+        XCTAssertTrue(f.store.moveQuickLookSelection(.up))
+        XCTAssertEqual(f.store.selectedItemID, first.id)
+        XCTAssertEqual(f.store.quickLookPreviewItemID, first.id)
+        XCTAssertTrue(QuickLookPreview.shared.isSessionActive)
+    }
+
+    func testQuickLookArrowStaysWhenNoPreviewableNeighborRemains() throws {
         let missing = LauncherItem(
             kind: .file,
             urlString: tempDir.appendingPathComponent("gone.txt").path,
